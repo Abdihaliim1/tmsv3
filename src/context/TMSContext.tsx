@@ -52,7 +52,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
-import { isSettlementLocked } from '../services/settlementRulesT2';
+import { isSettlementLocked, buildAddLoadsPlan } from '../services/settlementRulesT2';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -141,6 +141,7 @@ interface TMSContextType {
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ) => Promise<string>;
   updateSettlement: (id: string, settlement: Partial<Settlement>) => void;
+  addLoadsToSettlement: (settlementId: string, loadIds: string[]) => Promise<void>;
   deleteSettlement: (id: string, force?: boolean) => void;
   addExpense: (expense: NewExpenseInput) => Promise<void>;
   updateExpense: (id: string, expense: Partial<Expense> & {
@@ -248,6 +249,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
         updateExpense: async () => { },
@@ -2333,6 +2335,26 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
+  const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
+    const settlement = settlements.find(s => s.id === settlementId);
+    if (!settlement || isSettlementLocked(settlement.status)) return;
+    const driver = settlement.type === 'driver' ? employees.find(e => e.id === settlement.driverId) as Driver | undefined : undefined;
+    const dispatcher = settlement.type === 'dispatcher' ? employees.find(e => e.id === (settlement.dispatcherId || settlement.payeeId)) : undefined;
+    const plan = buildAddLoadsPlan({
+      settlement, allLoads: loads, addedLoadIds: newLoadIds,
+      driver, dispatcher: dispatcher as never, expenses,
+    });
+    if (!plan.ok || !plan.updatedSettlement) throw new Error(plan.reason || 'Unable to add loads.');
+    for (const link of plan.linkFields || []) {
+      await updateLoad(link.loadId, link.fields);
+    }
+    for (const expenseId of plan.recoveredExpenseIds || []) {
+      await updateExpense(expenseId, { settlementId });
+    }
+    setSettlements(prev => prev.map(s => s.id === settlementId ? plan.updatedSettlement! : s));
+    await saveSettlement(tenantId || 'default', plan.updatedSettlement);
+  };
+
   const deleteSettlement = (id: string, force: boolean = false) => {
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
@@ -3807,6 +3829,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       deleteInvoice,
       addSettlement,
       updateSettlement,
+      addLoadsToSettlement,
       deleteSettlement,
       addExpense,
       updateExpense,

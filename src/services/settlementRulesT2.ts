@@ -1,4 +1,6 @@
 import { Driver, Expense, Load, Settlement } from '../types';
+import { calculateDriverPay, getLumperAmount, resolveDispatcherCommission } from './businessLogic';
+import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
 
@@ -111,4 +113,211 @@ export function getRecoverableOOExpenses(
     const d = new Date(String(exp.date || exp.createdAt || ''));
     return !Number.isNaN(d.getTime()) && d >= start && d <= end;
   });
+}
+
+
+export type BuildSettlementTotalsInput = {
+  type: 'driver' | 'dispatcher';
+  driver?: Driver;
+  dispatcher?: { id: string; firstName?: string; lastName?: string; dispatcherCommissionType?: string; dispatcherCommissionRate?: number; defaultCommissionType?: string; defaultCommissionRate?: number; commissionBase?: 'gross' | 'linehaul' } | null;
+  loads: Load[];
+  expenses?: Expense[];
+  manualDeductions?: Settlement['deductions'];
+  taxType?: 'w2' | '1099';
+  weeklyInsurance?: number;
+  insuranceEnabled?: boolean;
+  /** Existing recovered expenses to preserve during add-loads. */
+  recoveredExpenses?: Array<{ expenseId: string; date?: string; description: string; amount: number }>;
+  /** Only recover expenses for these newly-added loads. Defaults to all loads. */
+  recoveryLoadIds?: string[];
+  settlementId?: string;
+  periodStart?: string;
+  periodEnd?: string;
+};
+
+export type BuildSettlementTotalsResult = {
+  loadIds: string[];
+  loads: NonNullable<Settlement['loads']>;
+  grossPay: number;
+  lumperReimbursement: number;
+  taxes: Settlement['taxes'];
+  deductions: Settlement['deductions'];
+  totalDeductions: number;
+  netPay: number;
+  periodStart?: string;
+  periodEnd?: string;
+  recoveredExpenses: Array<{ expenseId: string; date?: string; description: string; amount: number }>;
+  expenseIds: string[];
+};
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildSettlementTotalsResult {
+  const loads = input.loads || [];
+  const manual = input.manualDeductions || {};
+  const isDispatcher = input.type === 'dispatcher';
+  const loadPays = loads.map(load => {
+    if (isDispatcher) {
+      const resolved = resolveDispatcherCommission(load, input.dispatcher as never);
+      return { basePay: resolved.amount, detention: 0, layover: 0, tonu: 0, lumperReimbursement: 0 };
+    }
+    return {
+      basePay: input.driver ? calculateDriverPay(load, input.driver) : 0,
+      detention: load.detentionAmount || 0,
+      layover: load.layoverAmount || 0,
+      tonu: load.tonuFee || 0,
+      lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0,
+    };
+  });
+
+  const pay = computeSettlementPay(loadPays, {
+    insurance: manual.insurance || 0,
+    fuel: manual.fuel || 0,
+    dispatch: isDispatcher ? 0 : (manual.dispatch || 0),
+    advances: manual.cashAdvance || 0,
+    other: manual.other || 0,
+    insuranceEnabled: !isDispatcher && !!input.insuranceEnabled,
+    weeklyInsurance: input.weeklyInsurance,
+    taxType: isDispatcher ? undefined : input.taxType,
+    driverType: input.driver?.type,
+  }, { includeDriverDeductions: !isDispatcher });
+
+  const recoveryIds = input.recoveryLoadIds ? new Set(input.recoveryLoadIds.map(String)) : null;
+  const recoveryLoads = recoveryIds ? loads.filter(l => recoveryIds.has(String(l.id))) : loads;
+  const newRecovered = (!isDispatcher && input.driver && input.driver.type === 'OwnerOperator')
+    ? getRecoverableOOExpenses(input.expenses || [], input.driver, new Date(input.periodStart || 0), new Date(input.periodEnd || 8640000000000000))
+      .filter(exp => !recoveryIds || recoveryIds.has(String(exp.loadId || '')))
+    : [];
+  const existingRecovered = input.recoveredExpenses || [];
+  const recoveredMap = new Map(existingRecovered.map(r => [r.expenseId, r]));
+  newRecovered.forEach(exp => recoveredMap.set(exp.id, { expenseId: exp.id, date: exp.date, description: exp.description, amount: exp.amount }));
+  const recoveredExpenses = Array.from(recoveredMap.values());
+  const recoveredByType = { fuel: 0, insurance: 0, maintenance: 0, other: 0 };
+  recoveredExpenses.forEach(exp => {
+    const source = (input.expenses || []).find(e => e.id === exp.expenseId);
+    const type = String(source?.type || source?.category || '').toLowerCase();
+    if (type === 'fuel') recoveredByType.fuel += exp.amount;
+    else if (type === 'insurance') recoveredByType.insurance += exp.amount;
+    else if (type.includes('maintenance') || type.includes('repair')) recoveredByType.maintenance += exp.amount;
+    else recoveredByType.other += exp.amount;
+  });
+
+  const deductions: Settlement['deductions'] = {
+    insurance: r2((pay.deductions.insurance || 0) + recoveredByType.insurance),
+    fuel: r2((pay.deductions.fuel || 0) + recoveredByType.fuel),
+    dispatch: pay.deductions.dispatch || 0,
+    cashAdvance: pay.deductions.cashAdvance || 0,
+    escrow: 0,
+    other: r2((pay.deductions.other || 0) + recoveredByType.other),
+    repairs: recoveredByType.maintenance || undefined,
+  };
+  const recoveredTotal = r2(recoveredExpenses.reduce((sum, r) => sum + r.amount, 0));
+  const totalDeductions = r2(pay.totalDeductions + recoveredTotal);
+  const taxes = isDispatcher ? { federal: 0, state: 0, socialSecurity: 0, medicare: 0, total: 0 } : pay.taxes;
+  const netPay = r2(pay.grossPay + pay.lumperReimbursement - totalDeductions - taxes.total);
+
+  const dates = loads.map(l => l.deliveryDate || l.pickupDate).filter(Boolean).sort() as string[];
+  const snapshot = loads.map((load, i) => ({
+    loadId: load.id,
+    loadNumber: load.loadNumber,
+    deliveryDate: load.deliveryDate,
+    pickupDate: load.pickupDate,
+    originCity: load.originCity,
+    originState: load.originState,
+    destCity: load.destCity,
+    destState: load.destState,
+    companyGross: Number(load.grandTotal || load.rate || 0),
+    miles: load.miles,
+    basePay: loadPays[i].basePay,
+    detention: loadPays[i].detention,
+    layover: loadPays[i].layover,
+    tonu: loadPays[i].tonu,
+    dispatchFee: isDispatcher ? loadPays[i].basePay : load.dispatcherCommissionAmount,
+  }));
+
+  return {
+    loadIds: loads.map(l => l.id),
+    loads: snapshot,
+    grossPay: pay.grossPay,
+    lumperReimbursement: pay.lumperReimbursement,
+    taxes,
+    deductions,
+    totalDeductions,
+    netPay,
+    periodStart: dates[0] ? String(dates[0]).slice(0, 10) : input.periodStart,
+    periodEnd: dates.length ? String(dates[dates.length - 1]).slice(0, 10) : input.periodEnd,
+    recoveredExpenses,
+    expenseIds: newRecovered.map(e => e.id),
+  };
+}
+
+export type AddLoadsPlan = {
+  ok: boolean;
+  reason?: string;
+  linkFields?: Array<{ loadId: string; fields: Record<string, string | undefined> }>;
+  updatedSettlement?: Settlement;
+  recoveredExpenseIds?: string[];
+};
+
+export function buildAddLoadsPlan(input: {
+  settlement: Settlement;
+  allLoads: Load[];
+  addedLoadIds: string[];
+  driver?: Driver;
+  dispatcher?: BuildSettlementTotalsInput['dispatcher'];
+  expenses?: Expense[];
+}): AddLoadsPlan {
+  const { settlement, allLoads } = input;
+  if (isSettlementLocked(settlement.status)) {
+    return { ok: false, reason: 'Processed or paid settlements cannot be changed.' };
+  }
+  const added = (input.addedLoadIds || []).map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
+  if (!added.length) return { ok: false, reason: 'Choose at least one load.' };
+  const conflict = added.find(load => settlement.type === 'dispatcher'
+    ? !!load.dispatcherSettlementId && load.dispatcherSettlementId !== settlement.id
+    : !!load.settlementId && load.settlementId !== settlement.id);
+  if (conflict) return { ok: false, reason: 'One or more loads are already on another settlement.' };
+
+  const existingIds = settlement.loadIds || (settlement.loadId ? [settlement.loadId] : []);
+  const allIds = [...new Set([...existingIds, ...added.map(l => l.id)])];
+  const loads = allIds.map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
+  const built = buildSettlementTotals({
+    type: settlement.type,
+    driver: input.driver,
+    dispatcher: input.dispatcher,
+    loads,
+    expenses: input.expenses,
+    manualDeductions: settlement.deductions || {},
+    taxType: settlement.taxType || input.driver?.taxType,
+    weeklyInsurance: input.driver?.payment?.weeklyInsurance,
+    insuranceEnabled: !!input.driver && input.driver.type === 'OwnerOperator' && !!input.driver.deductionPreferences?.insurance,
+    recoveredExpenses: settlement.recoveredExpenses || [],
+    recoveryLoadIds: added.map(l => l.id),
+    settlementId: settlement.id,
+    periodStart: settlement.periodStart,
+    periodEnd: settlement.periodEnd,
+  });
+  const updated: Settlement = {
+    ...settlement,
+    loadIds: built.loadIds,
+    loads: built.loads,
+    expenseIds: [...new Set([...(settlement.expenseIds || []), ...built.expenseIds])],
+    recoveredExpenses: built.recoveredExpenses,
+    grossPay: built.grossPay,
+    lumperReimbursement: built.lumperReimbursement,
+    taxes: built.taxes,
+    deductions: built.deductions,
+    totalDeductions: built.totalDeductions,
+    netPay: built.netPay,
+    periodStart: built.periodStart || settlement.periodStart,
+    periodEnd: built.periodEnd || settlement.periodEnd,
+    updatedAt: new Date().toISOString(),
+  };
+  const linkFields = added.map(load => ({
+    loadId: load.id,
+    fields: settlement.type === 'dispatcher'
+      ? { dispatcherSettlementId: settlement.id, dispatcherSettlementNumber: settlement.settlementNumber }
+      : { settlementId: settlement.id, settlementNumber: settlement.settlementNumber },
+  }));
+  return { ok: true, linkFields, updatedSettlement: updated, recoveredExpenseIds: built.recoveredExpenses.map(r => r.expenseId) };
 }

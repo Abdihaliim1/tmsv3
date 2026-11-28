@@ -31,7 +31,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
-import { findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses } from '../services/settlementRulesT2';
+import { findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -179,7 +179,7 @@ function isLoadSettledForType(
 }
 
 const Settlements: React.FC = () => {
-  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, updateExpense, employees } = useTMS();
+  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, updateExpense, addLoadsToSettlement, employees } = useTMS();
   const { companyProfile } = useCompany();
   const { user } = useAuth();
   const { isPlatformAdmin } = useTenant();
@@ -944,26 +944,21 @@ const Settlements: React.FC = () => {
       alert('Set the weekly insurance amount in the driver profile.');
       return;
     }
+    if (selectedDriver && selectedDriver.type === 'Company' && !selectedDriver.taxType) {
+      alert('Set the tax type (W-2 or 1099) in the driver profile.');
+      return;
+    }
     const loadWeek = settlementWeekFromLoads(selectedLoadObjs);
     if (loadWeek && currentPayeeId) {
       const existing = findPendingSettlementForWeek(settlements, currentPayeeId, settlementType, loadWeek.start);
       if (existing) {
         const add = window.confirm('A pending settlement already exists for this week. Add these loads to the existing settlement instead?');
         if (add) {
-          const mergedIds = [...new Set([...(existing.loadIds || []), ...loadsToSettle])];
-          const mergedLoads = mergedIds
-            .map(id => loads.find(l => l.id === id))
-            .filter((l): l is Load => !!l);
-          const mergedPay = computeSettlementPay(mergedLoads.map(l => {
-            const basePay = calculateDriverPay(l, selectedDriver as Driver);
-            return { basePay, detention: l.detentionAmount || 0, layover: l.layoverAmount || 0, tonu: l.tonuFee || 0,
-              lumperReimbursement: l.lumperPaidBy === 'driver' ? getLumperAmount(l) : 0 };
-          }), moneyInputs, { includeDriverDeductions: true });
-          await updateSettlement(existing.id, {
-            loadIds: mergedIds, grossPay: mergedPay.grossPay, deductions: mergedPay.deductions,
-            lumperReimbursement: mergedPay.lumperReimbursement, taxes: mergedPay.taxes,
-            totalDeductions: mergedPay.totalDeductions, netPay: mergedPay.netPay,
-          });
+          try {
+            await addLoadsToSettlement(existing.id, loadsToSettle);
+          } catch (error) {
+            alert(error instanceof Error ? error.message : 'Failed to add loads to settlement.');
+          }
         }
         return;
       }
@@ -1046,6 +1041,22 @@ const Settlements: React.FC = () => {
       }
     }
 
+    const built = buildSettlementTotals({
+      type: settlementType,
+      driver: selectedDriver,
+      dispatcher: settlementType === 'dispatcher' ? employees.find(e => e.id === selectedDispatcherId) as never : null,
+      loads: selectedLoadObjs,
+      expenses,
+      manualDeductions: {
+        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
+        cashAdvance: advancesDeduction, other: otherDeduction,
+      },
+      taxType: selectedDriver?.taxType,
+      weeklyInsurance: selectedDriver?.payment?.weeklyInsurance,
+      insuranceEnabled: !!selectedDriver && selectedDriver.type === 'OwnerOperator' && !!selectedDriver.deductionPreferences?.insurance,
+      periodStart: formatLocalDate(weekStart), periodEnd: formatLocalDate(weekEnd),
+    });
+
     const newSettlement: Omit<Settlement, 'id'> = {
       settlementNumber,
       type: settlementType,
@@ -1054,22 +1065,22 @@ const Settlements: React.FC = () => {
       driverName: `${payee.firstName} ${payee.lastName}`,
       payType,
       payRateSnapshot,
-      loadIds: loadsToSettle,
-      loads: settlementLoads,
-      expenseIds,
-      grossPay: payResult.grossPay,
-      lumperReimbursement: payResult.lumperReimbursement,
-      recoveredExpenses: recoveredExpenses.map(exp => ({ expenseId: exp.id, date: exp.date, description: exp.description, amount: exp.amount })),
+      loadIds: built.loadIds,
+      loads: built.loads,
+      expenseIds: built.expenseIds,
+      grossPay: built.grossPay,
+      lumperReimbursement: built.lumperReimbursement,
+      recoveredExpenses: built.recoveredExpenses,
       taxType: selectedDriver?.taxType,
-      taxes: payResult.taxes,
-      deductions,
+      taxes: built.taxes,
+      deductions: built.deductions,
       otherEarnings: otherEarnings.length > 0 ? otherEarnings : undefined,
-      totalDeductions: finalTotalDeductions,
-      netPay: finalNetPay,
+      totalDeductions: built.totalDeductions,
+      netPay: built.netPay,
       totalMiles,
       status: 'pending',
-      periodStart: formatLocalDate(weekStart),
-      periodEnd: formatLocalDate(weekEnd),
+      periodStart: built.periodStart || formatLocalDate(weekStart),
+      periodEnd: built.periodEnd || formatLocalDate(weekEnd),
       createdAt: new Date().toISOString(),
       period: {
         start: formatLocalDate(weekStart),
@@ -1084,8 +1095,8 @@ const Settlements: React.FC = () => {
         linkLoadIds: loadsToSettle,
         linkAs: settlementType,
       });
-      for (const exp of recoveredExpenses) {
-        await updateExpense(exp.id, { settlementId: createdSettlementId });
+      for (const exp of built.recoveredExpenses) {
+        await updateExpense(exp.expenseId, { settlementId: createdSettlementId });
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create settlement';

@@ -779,6 +779,10 @@ const DriverModal: React.FC<DriverModalProps> = ({
 
     formData.employeeType = employeeType;
     formData.appRole = appRole;
+    if (driverType === 'Company' && !formData.taxType) {
+      alert('Set the tax type (W-2 or 1099) in the driver profile.');
+      return;
+    }
 
     if (isDriverOrOwnerOperator && canConfigurePay) {
       const percentageInput = paymentType === 'percentage'
