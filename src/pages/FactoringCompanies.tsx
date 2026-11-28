@@ -3,6 +3,7 @@ import { Plus, Building2, Edit, Trash2, Search, X, MapPin, DollarSign, FileText,
 import { useTMS } from '../context/TMSContext';
 import { FactoringCompany, NewFactoringCompanyInput, Load, Invoice } from '../types';
 import { useDebounce } from '../utils/debounce';
+import { resolveDefaultFactoringPercent } from '../services/businessLogic';
 import {
   buildMarkLoadFundedPatch,
   deriveInvoiceFundingFromLoads,
@@ -123,8 +124,8 @@ const FactoringCompanies: React.FC = () => {
     
     factoredData.forEach(item => {
       const factoredAmount = item.load.grandTotal || item.load.rate || 0;
-      // Get fee rate from factoring company (default to 2.5% if not set)
-      const feeRate = item.factoringCompany?.feePercentage || item.load.factoringFeePercent || 2.5;
+      // Get fee rate from factoring company, then the company Settings fee.
+      const feeRate = item.factoringCompany?.feePercentage || item.load.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       // Net Received = Factored Amount * (1 - Fee Rate / 100)
       const netReceived = factoredAmount * (1 - feeRate / 100);
       // Fee = Factored Amount - Net Received

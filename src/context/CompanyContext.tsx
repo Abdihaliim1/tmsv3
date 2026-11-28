@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useTenant } from './TenantContext';
 import { CompanyProfile } from '../types';
+import { setCompanyFactoringFeePercent } from '../services/businessLogic';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 // Tenant ID comes from TenantContext
@@ -113,6 +114,10 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
       document.title = 'TMS Pro';
     }
   }, [companyProfile.primaryColor, companyProfile.accentColor, companyProfile.companyName]);
+
+  useEffect(() => {
+    setCompanyFactoringFeePercent(companyProfile.factoringFeePercent ?? 2.5);
+  }, [companyProfile.factoringFeePercent]);
 
   // Load company profile from Firestore (with localStorage cache)
   useEffect(() => {

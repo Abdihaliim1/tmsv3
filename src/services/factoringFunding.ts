@@ -3,7 +3,7 @@
  */
 
 import { Load, Invoice, LoadFactoringStatus, InvoiceStatus } from '../types';
-import { getLoadRevenue } from './businessLogic';
+import { getLoadRevenue, resolveDefaultFactoringPercent } from './businessLogic';
 
 function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -26,7 +26,7 @@ export function getLoadFactoredAmount(load: Load): number {
 
   const pct =
     Number(load.factoringFeePercent) ||
-    2.5;
+    resolveDefaultFactoringPercent();
   const impliedNet = roundMoney(revenue * (1 - pct / 100));
   // Legacy: factoredAmount was saved as net (revenue − fee)
   if (Math.abs(stored - impliedNet) < 0.02 || stored < revenue - 0.005) {
@@ -45,7 +45,7 @@ export function getLoadFeePercent(
     Number(invoice?.factoringFeePercent) ||
     Number(companyFeePercent) ||
     0;
-  if (pct <= 0) pct = 2.5;
+  if (pct <= 0) pct = resolveDefaultFactoringPercent();
   if (pct > 100) pct = 100;
   return pct;
 }

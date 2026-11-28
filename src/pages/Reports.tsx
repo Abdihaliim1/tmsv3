@@ -15,6 +15,7 @@ import {
   isCompanyRecognizedExpense,
   calculateTruckPaymentsForPeriod,
   getLumperAmount,
+  calculatePeriodFinancials,
   getLoadBusinessDate,
 } from '../services/businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
@@ -543,12 +544,17 @@ const Reports: React.FC = () => {
     // Update total expenses to include factoring fees and dispatcher cost
     const totalExpensesWithFees = totalExpenses + factoringExpenses + dispatcherCost;
 
-    // Net profit (Revenue - Total Expenses - Driver Pay)
-    const netProfit = totalRevenue - totalExpensesWithFees - totalDriverPay;
-    const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100) : 0;
+    // Canonical P&L used by Dashboard/ReportsCombined.
+    const canonical = calculatePeriodFinancials({
+      loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
+      trucks: trucks || [], defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      periodStart: periodStart || new Date(0), periodEnd,
+    });
+    const netProfit = canonical.netProfit;
+    const profitMargin = canonical.revenue > 0 ? ((netProfit / canonical.revenue) * 100) : 0;
 
     return {
-      revenue: totalRevenue,
+      revenue: canonical.revenue,
       revenueBreakdown: { companyDriver: companyDriverRevenue, ownerOperator: ownerOperatorRevenue },
       miles: totalMiles,
       loads: loadsCompleted,

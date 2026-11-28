@@ -308,6 +308,11 @@ export function isCompanyRecognizedExpense(
 
 /** Default factoring fee when no company / invoice historical rate is available. */
 export const DEFAULT_FACTORING_FEE_PERCENT = 2.5;
+let companyFactoringFeePercent = DEFAULT_FACTORING_FEE_PERCENT;
+export function setCompanyFactoringFeePercent(value: number): void {
+  const n = Number(value);
+  companyFactoringFeePercent = Number.isFinite(n) && n > 0 ? Math.min(100, n) : DEFAULT_FACTORING_FEE_PERCENT;
+}
 /** Business model assumes 100% of revenue is factored. */
 export const DEFAULT_FACTORING_COVERAGE_TARGET_PERCENT = 100;
 
@@ -344,6 +349,8 @@ export type PeriodFinancials = {
   dispatcherCostEstimated: boolean;
   netProfit: number;
   profitMargin: number;
+  truckPayments: number;
+  lumperCost: number;
   revenueLoads: Load[];
 };
 
@@ -362,6 +369,9 @@ export function calculatePeriodFinancials(input: {
   employees?: Employee[];
   periodStart: Date;
   periodEnd: Date;
+  trucks?: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>;
+  defaultFactoringFeePercent?: number;
+  today?: Date;
 }): PeriodFinancials {
   const {
     loads,
@@ -373,10 +383,15 @@ export function calculatePeriodFinancials(input: {
     employees = drivers as unknown as Employee[],
     periodStart,
     periodEnd,
+    trucks = [],
+    defaultFactoringFeePercent,
+    today = new Date(),
   } = input;
 
   const revenueLoads = filterRevenueLoadsInPeriod(loads, periodStart, periodEnd);
-  const revenue = sumBookedRevenue(revenueLoads);
+  const brokerLumper = roundMoney(revenueLoads.reduce((sum, load) =>
+    (load.lumperPaidBy === 'broker' ? sum + getLumperAmount(load) : sum), 0));
+  const revenue = roundMoney(sumBookedRevenue(revenueLoads) - brokerLumper);
   const driverPay = calculateAccruedDriverPay(revenueLoads, settlements, drivers).total;
 
   const operatingExpenses = roundMoney(
@@ -390,7 +405,21 @@ export function calculatePeriodFinancials(input: {
       .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0)
   );
 
-  const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies);
+  const hasLumperExpense = (load: Load) => expenses.some(exp => {
+    if (String(exp.loadId || '') !== String(load.id)) return false;
+    const type = `${exp.type || ''} ${exp.category || ''}`.toLowerCase();
+    return type.includes('lumper');
+  });
+  const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => {
+    const paidBy = load.lumperPaidBy || 'company';
+    if (paidBy === 'broker') return sum;
+    if (hasLumperExpense(load)) return sum;
+    return sum + getLumperAmount(load);
+  }, 0));
+  const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
+  const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
+    defaultFeePercent: defaultFactoringFeePercent,
+  });
   const accruedDispatcher = calculateAccruedDispatcherCommission(
     revenueLoads,
     settlements,
@@ -398,15 +427,16 @@ export function calculatePeriodFinancials(input: {
   );
   const dispatcherCost = accruedDispatcher.total;
 
+  const totalOperatingExpenses = roundMoney(operatingExpenses + lumperCost + truckPayments);
   const netProfit = roundMoney(
-    revenue - operatingExpenses - factoring.total - dispatcherCost - driverPay
+    revenue - totalOperatingExpenses - factoring.total - dispatcherCost - driverPay
   );
   const profitMargin = revenue > 0 ? roundMoney((netProfit / revenue) * 100) : 0;
 
   return {
     revenue,
     driverPay,
-    operatingExpenses,
+    operatingExpenses: totalOperatingExpenses,
     factoringFees: factoring.total,
     factoringActualFees: factoring.actualFees,
     factoringAccruedFees: factoring.accruedFees,
@@ -420,6 +450,8 @@ export function calculatePeriodFinancials(input: {
     dispatcherCostEstimated: accruedDispatcher.isEstimated,
     netProfit,
     profitMargin,
+    truckPayments,
+    lumperCost,
     revenueLoads,
   };
 }
@@ -471,7 +503,7 @@ export function resolveDefaultFactoringPercent(
 ): number {
   const withFee = factoringCompanies.find(fc => Number(fc.feePercentage) > 0);
   let pct = Number(withFee?.feePercentage);
-  if (!Number.isFinite(pct) || pct <= 0) pct = DEFAULT_FACTORING_FEE_PERCENT;
+  if (!Number.isFinite(pct) || pct <= 0) pct = companyFactoringFeePercent;
   if (pct > 100) pct = 100;
   return pct;
 }
@@ -583,8 +615,10 @@ export function calculateFactoringAccrual(
   });
 
   const actualFees = calculateActualFactoringFees(factoredLoads, invoices, factoringCompanies);
-  const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads));
-  const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads));
+  const brokerLumper = (items: Load[]) => roundMoney(items.reduce((sum, load) =>
+    (load.lumperPaidBy === 'broker' ? sum + getLumperAmount(load) : sum), 0));
+  const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads) - brokerLumper(factoredLoads));
+  const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads) - brokerLumper(unfactoredLoads));
   const totalRevenue = roundMoney(factoredRevenue + unfactoredRevenue);
   const accruedFees = roundMoney(unfactoredRevenue * (defaultFeePercent / 100));
   const total = roundMoney(actualFees + accruedFees);
@@ -937,26 +971,28 @@ export function calculateSettlementLumperReimbursement(loads: Load[]): number {
 
 /** Monthly lease/loan payments due on truck start date and the 1st of later months. */
 export function calculateTruckPaymentsForPeriod(
-  trucks: Array<{ monthlyPayment?: number; purchaseDate?: string; createdAt?: string }>,
+  trucks: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>,
   periodStart: Date,
-  periodEnd: Date
+  periodEnd: Date,
+  today: Date = new Date()
 ): number {
   let total = 0;
   const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate(), 23, 59, 59, 999);
   for (const truck of trucks || []) {
     const payment = coerceMoney(truck.monthlyPayment);
     if (payment <= 0) continue;
-    const rawStart = truck.purchaseDate || truck.createdAt;
+    const rawStart = truck.leaseStartDate || truck.loanStartDate || truck.purchaseDate || truck.createdAt;
     if (!rawStart) continue;
     const start = tryParseDateOnlyLocal(String(rawStart)) || new Date(rawStart);
     if (Number.isNaN(start.getTime())) continue;
-    const first = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-    const cursor = new Date(first.getFullYear(), first.getMonth(), first.getDate());
+    const effectiveEnd = new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999).getTime()));
     let guard = 0;
-    while (cursor <= end && guard < 600) {
-      if (cursor >= periodStart && cursor <= end) total += payment;
-      cursor.setMonth(cursor.getMonth() + 1);
-      cursor.setDate(1);
+    for (let n = 0; guard < 600; n++) {
+      const cursor = n === 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate())
+        : new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if (cursor > effectiveEnd) break;
+      if (cursor >= periodStart) total += payment;
       guard++;
     }
   }

@@ -33,7 +33,7 @@ import { generateInvoicePDF } from '../services/invoicePDF';
 import { useDebounce } from '../utils/debounce';
 import { formatDateOnly, formatLocalDate, getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
-import { getFactoredLoads } from '../services/businessLogic';
+import { getFactoredLoads, resolveDefaultFactoringPercent } from '../services/businessLogic';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -540,7 +540,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   // Factoring options
   const [isFactored, setIsFactored] = useState(true);
   const [selectedFactoringCompany, setSelectedFactoringCompany] = useState<FactoringCompany | null>(null);
-  const [factoringFeePercent, setFactoringFeePercent] = useState(companyProfile.factoringFeePercent ?? 2.5);
+  const [factoringFeePercent, setFactoringFeePercent] = useState(companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [docOverrideModal, setDocOverrideModal] = useState<Array<{ load: Load; missing: string[] }> | null>(null);
 
@@ -722,8 +722,8 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
           notes: note || undefined,
           remitTo: remitTo.trim() || undefined,
           isFactored: true,
-          factoringFeePercent: companyProfile.factoringFeePercent ?? 2.5,
-          factoringFee: Math.round((amount * ((companyProfile.factoringFeePercent ?? 2.5) / 100) + Number.EPSILON) * 100) / 100,
+          factoringFeePercent: companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies),
+          factoringFee: Math.round((amount * ((companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies)) / 100) + Number.EPSILON) * 100) / 100,
         } as any);
         onSave();
       } catch (error) {
@@ -1083,7 +1083,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                   >
                     <option value="">Select factoring company...</option>
                     {factoringCompanies.map(company => (
-                      <option key={company.id} value={company.id}>{company.name} ({company.feePercentage || 2.5}%)</option>
+                      <option key={company.id} value={company.id}>{company.name} ({company.feePercentage || resolveDefaultFactoringPercent()}%)</option>
                     ))}
                   </select>
                 </div>
@@ -1533,7 +1533,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
       if (factoringTransactions.some(t => t.invoiceId === inv.id)) return;
       if (backfillFactoringInFlight.has(inv.id)) return;
       backfillFactoringInFlight.add(inv.id);
-      const feePct = inv.factoringFeePercent || 2.5;
+      const feePct = inv.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const fee = inv.factoringFee ?? (inv.amount * (feePct / 100));
       void (async () => {
         try {
@@ -2636,7 +2636,7 @@ const FactoringCompaniesTab: React.FC = () => {
     const totalFactored = companyLoads.reduce((sum, item) => sum + (item.load.grandTotal || item.load.rate || 0), 0);
     const totalFees = companyLoads.reduce((sum, item) => {
       const amount = item.load.grandTotal || item.load.rate || 0;
-      const fee = item.load.factoringFee || (amount * ((item.load.factoringFeePercent || 2.5) / 100));
+      const fee = item.load.factoringFee || (amount * ((item.load.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)) / 100));
       return sum + fee;
     }, 0);
     const activeLoads = companyLoads.filter(item => item.invoice?.status !== 'paid').length;
@@ -2687,7 +2687,7 @@ const FactoringCompaniesTab: React.FC = () => {
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="text-lg font-semibold text-slate-900">{company.name}</h3>
-                    <p className="text-sm text-slate-500">Fee: {company.feePercentage || 2.5}%</p>
+                    <p className="text-sm text-slate-500">Fee: {company.feePercentage || resolveDefaultFactoringPercent()}%</p>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -2766,7 +2766,7 @@ const FactoringCompaniesTab: React.FC = () => {
               const formData = new FormData(e.currentTarget);
               const companyData: NewFactoringCompanyInput = {
                 name: selectedCompanyName || (formData.get('name') as string) || editingCompany?.name || '',
-                feePercentage: parseFloat(formData.get('feePercentage') as string) || 2.5,
+                feePercentage: parseFloat(formData.get('feePercentage') as string) || resolveDefaultFactoringPercent(),
                 contactName: formData.get('contactName') as string || undefined,
                 phone: formData.get('phone') as string || undefined,
                 email: formData.get('email') as string || undefined,
@@ -2810,7 +2810,7 @@ const FactoringCompaniesTab: React.FC = () => {
                       name="feePercentage"
                       required
                       step="0.1"
-                      defaultValue={editingCompany?.feePercentage || 2.5}
+                      defaultValue={editingCompany?.feePercentage || resolveDefaultFactoringPercent()}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                     />
                     <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-500">%</span>

@@ -150,7 +150,8 @@ const QuarterScopedReportShell: React.FC<{
 };
 
 const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { loads, expenses, invoices, settlements, factoringCompanies, drivers, employees } = useTMS();
+  const { loads, expenses, invoices, settlements, factoringCompanies, drivers, employees, trucks } = useTMS();
+  const { companyProfile } = useCompany();
   return (
     <MonthScopedReportShell
       title="Tax Report"
@@ -168,6 +169,8 @@ const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           employees,
           periodStart,
           periodEnd,
+          trucks,
+          defaultFactoringFeePercent: companyProfile.factoringFeePercent,
         });
         const estimatedTaxBase = Math.max(0, financials.netProfit);
         return (

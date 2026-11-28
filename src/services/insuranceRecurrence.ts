@@ -13,6 +13,8 @@ function ymKey(year: number, monthIndex0: number): string {
 function parseStart(truck: Truck): Date {
   const raw =
     truck.insuranceRecurrenceStart ||
+    truck.leaseStartDate ||
+    truck.loanStartDate ||
     truck.purchaseDate ||
     truck.createdAt ||
     new Date().toISOString();
@@ -56,8 +58,11 @@ export function buildDueInsuranceExpenses(
 
     if (end && asOfMonth > end) continue;
 
-    const cursor = new Date(start);
-    while (cursor <= asOfMonth) {
+    for (let n = 0; ; n++) {
+      const cursor = n === 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate())
+        : new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if (cursor > asOfMonth) break;
       if (end && cursor > end) break;
       const key = `${truck.id}|insurance|${ymKey(cursor.getFullYear(), cursor.getMonth())}`;
       const exists = expenses.some(e => e.recurrenceKey === key) ||
@@ -91,7 +96,6 @@ export function buildDueInsuranceExpenses(
           recurrenceKey: key,
         });
       }
-      cursor.setMonth(cursor.getMonth() + 1);
     }
   }
 

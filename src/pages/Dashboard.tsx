@@ -25,6 +25,7 @@ import CompactAlertsWidget from '../components/CompactAlertsWidget';
 import CompactTasksWidget from '../components/CompactTasksWidget';
 import { LoadStatus } from '../types';
 import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
@@ -40,7 +41,8 @@ interface DashboardProps {
 }
 
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
-  const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, tasks } = useTMS();
+  const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
+  const { companyProfile } = useCompany();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Revenue trends (last 6 months) — booked grand total, same formula as Analytics/P&L
@@ -124,8 +126,10 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       employees,
       periodStart: start,
       periodEnd: end,
+      trucks,
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
     });
-  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices]);
+  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent]);
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">

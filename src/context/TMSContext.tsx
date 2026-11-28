@@ -57,6 +57,7 @@ import {
   computeStoredDriverPayFields,
   getDispatcherAssignmentFields,
   getLoadRevenue,
+  resolveDefaultFactoringPercent,
 } from '../services/businessLogic';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
@@ -1789,7 +1790,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       }, 0);
       input = { ...input, amount };
       if (input.isFactored) {
-        const feePct = input.factoringFeePercent || 2.5;
+        const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
         const feeAmount = amount * (feePct / 100);
         input = {
           ...input,
@@ -1814,7 +1815,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     let pendingFactoringTx: FactoringTransaction | null = null;
 
     if (input.isFactored) {
-      const feePct = input.factoringFeePercent || 2.5;
+      const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const gross = amount;
       const feeAmount = input.factoringFee ?? (gross * (feePct / 100));
       const netFunded = input.netFundedAmount ?? (gross - feeAmount);
@@ -1870,7 +1871,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                   factoringFeePercent: newInvoice.factoringFeePercent,
                   factoringFee:
                     (load.grandTotal || load.rate || 0) *
-                    ((newInvoice.factoringFeePercent || 2.5) / 100),
+                    ((newInvoice.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)) / 100),
                   factoredDate: newInvoice.factoredDate || newInvoice.factorSubmittedDate,
                 }
               : {};
