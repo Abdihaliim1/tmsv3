@@ -6,6 +6,8 @@
  * netPay = grossPay - totalDeductions
  */
 
+import { calculateSettlementTaxes, type SettlementTaxes, type TaxType } from './settlementRulesT2';
+
 export type SettlementMoneyInputs = {
   insurance?: number | string | null;
   fuel?: number | string | null;
@@ -17,6 +19,10 @@ export type SettlementMoneyInputs = {
   layover?: number | string | null;
   detention?: number | string | null;
   otherEarnings?: number | string | null;
+  taxType?: TaxType;
+  driverType?: string;
+  weeklyInsurance?: number | string | null;
+  insuranceEnabled?: boolean;
 };
 
 export type SettlementLoadPay = {
@@ -49,6 +55,7 @@ export type SettlementPayResult = {
   deductions: SettlementDeductionsStored;
   totalDeductions: number;
   lumperReimbursement: number;
+  taxes: SettlementTaxes;
   netPay: number;
   earningsBreakdown: {
     basePay: number;
@@ -147,7 +154,9 @@ export function computeSettlementPay(
   lumperReimbursement = roundCents(lumperReimbursement);
 
   const insurance = includeDriverDeductions
-    ? requireMoney('Insurance', inputs.insurance, errors)
+    ? (inputs.insuranceEnabled
+        ? roundCents(Number(inputs.weeklyInsurance) || 0)
+        : requireMoney('Insurance', inputs.insurance, errors))
     : 0;
   const fuel = includeDriverDeductions
     ? requireMoney('Fuel', inputs.fuel, errors)
@@ -190,7 +199,8 @@ export function computeSettlementPay(
       deductions.escrow
   );
 
-  const netPay = roundCents(grossPay + lumperReimbursement - totalDeductions);
+  const taxes = calculateSettlementTaxes(grossPay, inputs.taxType, inputs.driverType);
+  const netPay = roundCents(grossPay + lumperReimbursement - totalDeductions - taxes.total);
 
   return {
     loadBasePay,
@@ -205,6 +215,7 @@ export function computeSettlementPay(
     deductions,
     totalDeductions,
     lumperReimbursement,
+    taxes,
     netPay,
     earningsBreakdown: {
       basePay: loadBasePay,

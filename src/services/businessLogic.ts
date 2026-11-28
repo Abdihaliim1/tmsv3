@@ -286,20 +286,10 @@ export function isCompanyRecognizedExpense(
       driver?.employeeType === 'owner_operator' ||
       String(driver?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
     if (isOwnerOperator) {
-      const expenseType = (exp.type || '').toLowerCase();
-      const category = (exp.category || '').toLowerCase();
-      const description = (exp.description || '').toLowerCase();
-      const isPassThrough =
-        expenseType === 'fuel' ||
-        expenseType === 'insurance' ||
-        expenseType === 'toll' ||
-        expenseType === 'maintenance' ||
-        expenseType === 'repair' ||
-        category === 'repair' ||
-        category === 'maintenance' ||
-        description.includes('eld') ||
-        description.includes('repair');
-      if (isPassThrough) return false;
+      // Recovered from the driver's settlement: company has been made whole.
+      if (exp.settlementId) return false;
+      // Otherwise company-paid O/O costs remain company costs.
+      return true;
     }
   }
 

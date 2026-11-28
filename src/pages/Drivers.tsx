@@ -682,12 +682,14 @@ const DriverModal: React.FC<DriverModalProps> = ({
         detention: driver?.payment?.detention || 0,
         layover: driver?.payment?.layover || 0,
         fuelSurcharge: driver?.payment?.fuelSurcharge || false,
+        weeklyInsurance: driver?.payment?.weeklyInsurance || 0,
       };
     })(),
     payPercentage: hydrateDriverPaymentForm(driver || null).payPercentage,
     payType: hydrateDriverPaymentForm(driver || null).type,
     payRate: hydrateDriverPaymentForm(driver || null).payRate,
     rateOrSplit: hydrateDriverPaymentForm(driver || null).rateOrSplit,
+    taxType: driver?.taxType || (driver?.type === 'OwnerOperator' ? '1099' : 'w2'),
     deductionPreferences: {
       fuel: driver?.deductionPreferences?.fuel || false,
       insurance: driver?.deductionPreferences?.insurance || false,
@@ -795,7 +797,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
         alert('Percentage drivers require a pay percentage greater than 0.');
         return;
       }
-      formData.payment = normalized.payment;
+      formData.payment = { ...normalized.payment, weeklyInsurance: formData.payment?.weeklyInsurance || 0 };
       formData.payType = normalized.payType;
       formData.payRate = normalized.payRate;
       formData.rateOrSplit = normalized.rateOrSplit;
@@ -1060,6 +1062,22 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
+                {/* W-2 / 1099 tax type for company drivers */}
+                {driverType === 'Company' && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Tax type</label>
+                    <select
+                      name="taxType"
+                      value={formData.taxType || 'w2'}
+                      onChange={handleChange}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    >
+                      <option value="w2">W-2</option>
+                      <option value="1099">1099</option>
+                    </select>
+                  </div>
+                )}
+
                 {/* Tax ID Section - SSN or EIN for Owner Operators */}
                 <div className="col-span-1 md:col-span-2">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1356,6 +1374,14 @@ const DriverModal: React.FC<DriverModalProps> = ({
               <div className="border-t pt-6">
                 <h4 className="text-lg font-semibold text-slate-900 mb-4">Deduction Preferences (Owner Operator Only)</h4>
                 <p className="text-sm text-slate-600 mb-4">Select which expenses should be deducted from settlement.</p>
+                <div className="mb-4 max-w-xs">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Weekly insurance ($)</label>
+                  <input
+                    type="number" min="0" step="0.01" name="payment.weeklyInsurance"
+                    value={formData.payment?.weeklyInsurance ?? ''} onChange={handleChange}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {([
                     { key: 'fuel', label: 'Fuel', description: 'Fuel card deductions' },

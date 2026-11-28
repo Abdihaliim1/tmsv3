@@ -52,6 +52,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
+import { isSettlementLocked } from '../services/settlementRulesT2';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -2320,6 +2321,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
     const settlement = settlements.find(s => s.id === id);
+    if (settlement && isSettlementLocked(settlement.status)) {
+      console.warn('[TMS] Processed/paid settlements are immutable.');
+      return;
+    }
     const updatedSettlement = settlement ? { ...settlement, ...updates, updatedAt: new Date().toISOString() } : null;
 
     setSettlements(prev => prev.map(s => s.id === id ? updatedSettlement! : s));
@@ -2331,6 +2336,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteSettlement = (id: string, force: boolean = false) => {
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
+    if (isSettlementLocked(settlement.status)) {
+      console.warn('[TMS] Processed/paid settlements cannot be deleted.');
+      return;
+    }
 
     // Check if settlement is linked to loads that are invoiced
     const linkedLoadIds = [

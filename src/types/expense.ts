@@ -19,6 +19,7 @@ export interface Expense {
   truckId?: string;
   truckNumber?: string;
   loadId?: string;
+  settlementId?: string;
   amount: number;
   /** Fuel quantity in gallons when recorded on the expense */
   gallons?: number;

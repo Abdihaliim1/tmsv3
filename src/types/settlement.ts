@@ -61,6 +61,11 @@ export interface Settlement {
   // Financial
   grossPay: number;
   lumperReimbursement?: number;
+  taxType?: 'w2' | '1099';
+  taxes?: {
+    federal: number; state: number; socialSecurity: number; medicare: number; total: number;
+  };
+  recoveredExpenses?: Array<{ expenseId: string; date?: string; description: string; amount: number }>;
   totalDeductions?: number;
   netPay?: number;
   

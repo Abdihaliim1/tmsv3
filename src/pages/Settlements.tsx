@@ -3,6 +3,7 @@ import { Plus, Download, Printer, RefreshCw, Eye, Trash2, DollarSign, Users, Clo
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { Settlement, Load, LoadStatus } from '../types';
+import type { Driver } from '../types';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { generateSettlementPDF } from '../services/settlementPDF';
 import {
@@ -30,6 +31,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
+import { findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -177,7 +179,7 @@ function isLoadSettledForType(
 }
 
 const Settlements: React.FC = () => {
-  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, employees } = useTMS();
+  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, updateExpense, employees } = useTMS();
   const { companyProfile } = useCompany();
   const { user } = useAuth();
   const { isPlatformAdmin } = useTenant();
@@ -195,6 +197,8 @@ const Settlements: React.FC = () => {
   const [dispatchDeduction, setDispatchDeduction] = useState<number>(0);
   const [advancesDeduction, setAdvancesDeduction] = useState<number>(0);
   const [otherDeduction, setOtherDeduction] = useState<number>(0);
+  const formDriver = drivers.find(d => d.id === selectedDriverId);
+  const ooDeductions = formDriver?.type === 'OwnerOperator' ? formDriver.deductionPreferences || {} : null;
   const [tonuDeduction, setTonuDeduction] = useState<number>(0);
   const [layoverDeduction, setLayoverDeduction] = useState<number>(0);
   const [detentionDeduction, setDetentionDeduction] = useState<number>(0);
@@ -349,8 +353,9 @@ const Settlements: React.FC = () => {
     });
   }, [availableLoads]);
 
-  const moneyInputs: SettlementMoneyInputs = useMemo(
-    () => ({
+  const moneyInputs: SettlementMoneyInputs = useMemo(() => {
+    const driver = drivers.find(d => d.id === selectedDriverId);
+    return {
       insurance: insuranceDeduction,
       fuel: fuelDeduction,
       dispatch: dispatchDeduction,
@@ -359,8 +364,14 @@ const Settlements: React.FC = () => {
       tonu: tonuDeduction,
       layover: layoverDeduction,
       detention: detentionDeduction,
-    }),
-    [
+      taxType: driver?.taxType,
+      driverType: driver?.type,
+      weeklyInsurance: driver?.payment?.weeklyInsurance,
+      insuranceEnabled: !!driver && (driver.type === 'OwnerOperator') && !!driver.deductionPreferences?.insurance,
+    };
+  }, [
+      drivers,
+      selectedDriverId,
       insuranceDeduction,
       fuelDeduction,
       dispatchDeduction,
@@ -926,14 +937,61 @@ const Settlements: React.FC = () => {
     const weekStart = periodStartDate;
     const weekEnd = periodEndDate;
 
+    const selectedDriver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
+    if (selectedDriver && (selectedDriver.type === 'OwnerOperator') &&
+        selectedDriver.deductionPreferences?.insurance &&
+        !(Number(selectedDriver.payment?.weeklyInsurance) > 0)) {
+      alert('Set the weekly insurance amount in the driver profile.');
+      return;
+    }
+    const loadWeek = settlementWeekFromLoads(selectedLoadObjs);
+    if (loadWeek && currentPayeeId) {
+      const existing = findPendingSettlementForWeek(settlements, currentPayeeId, settlementType, loadWeek.start);
+      if (existing) {
+        const add = window.confirm('A pending settlement already exists for this week. Add these loads to the existing settlement instead?');
+        if (add) {
+          const mergedIds = [...new Set([...(existing.loadIds || []), ...loadsToSettle])];
+          const mergedLoads = mergedIds
+            .map(id => loads.find(l => l.id === id))
+            .filter((l): l is Load => !!l);
+          const mergedPay = computeSettlementPay(mergedLoads.map(l => {
+            const basePay = calculateDriverPay(l, selectedDriver as Driver);
+            return { basePay, detention: l.detentionAmount || 0, layover: l.layoverAmount || 0, tonu: l.tonuFee || 0,
+              lumperReimbursement: l.lumperPaidBy === 'driver' ? getLumperAmount(l) : 0 };
+          }), moneyInputs, { includeDriverDeductions: true });
+          await updateSettlement(existing.id, {
+            loadIds: mergedIds, grossPay: mergedPay.grossPay, deductions: mergedPay.deductions,
+            lumperReimbursement: mergedPay.lumperReimbursement, taxes: mergedPay.taxes,
+            totalDeductions: mergedPay.totalDeductions, netPay: mergedPay.netPay,
+          });
+        }
+        return;
+      }
+    }
+
+    const recoveredExpenses = settlementType === 'driver' && selectedDriver && selectedDriver.type === 'OwnerOperator'
+      ? getRecoverableOOExpenses(expenses, selectedDriver, weekStart, weekEnd)
+      : [];
+    const recoveredByType = { fuel: 0, insurance: 0, maintenance: 0, other: 0 };
+    recoveredExpenses.forEach(exp => {
+      const type = String(exp.type || exp.category || '').toLowerCase();
+      if (type === 'fuel') recoveredByType.fuel += exp.amount;
+      else if (type === 'insurance') recoveredByType.insurance += exp.amount;
+      else if (type.includes('maintenance') || type.includes('repair')) recoveredByType.maintenance += exp.amount;
+      else recoveredByType.other += exp.amount;
+    });
     const deductions: Settlement['deductions'] = {
-      insurance: settlementType === 'driver' ? payResult.deductions.insurance : 0,
-      fuel: settlementType === 'driver' ? payResult.deductions.fuel : 0,
+      insurance: settlementType === 'driver' ? payResult.deductions.insurance + recoveredByType.insurance : 0,
+      fuel: settlementType === 'driver' ? payResult.deductions.fuel + recoveredByType.fuel : 0,
       dispatch: payResult.deductions.dispatch,
       cashAdvance: payResult.deductions.cashAdvance,
       escrow: 0,
-      other: payResult.deductions.other,
+      other: payResult.deductions.other + recoveredByType.other,
+      repairs: recoveredByType.maintenance || undefined,
     };
+    const recoveredTotal = recoveredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+    const finalTotalDeductions = Math.round((payResult.totalDeductions + recoveredTotal + Number.EPSILON) * 100) / 100;
+    const finalNetPay = Math.round((payResult.grossPay + payResult.lumperReimbursement - finalTotalDeductions - payResult.taxes.total + Number.EPSILON) * 100) / 100;
 
     // Link company-paid driver expenses in this settlement period so they are
     // available to downstream reconciliation without silently changing the
@@ -1001,10 +1059,13 @@ const Settlements: React.FC = () => {
       expenseIds,
       grossPay: payResult.grossPay,
       lumperReimbursement: payResult.lumperReimbursement,
+      recoveredExpenses: recoveredExpenses.map(exp => ({ expenseId: exp.id, date: exp.date, description: exp.description, amount: exp.amount })),
+      taxType: selectedDriver?.taxType,
+      taxes: payResult.taxes,
       deductions,
       otherEarnings: otherEarnings.length > 0 ? otherEarnings : undefined,
-      totalDeductions: payResult.totalDeductions,
-      netPay: payResult.netPay,
+      totalDeductions: finalTotalDeductions,
+      netPay: finalNetPay,
       totalMiles,
       status: 'pending',
       periodStart: formatLocalDate(weekStart),
@@ -1019,10 +1080,13 @@ const Settlements: React.FC = () => {
 
     try {
       // Atomic create + load links (all-or-nothing)
-      await addSettlement(newSettlement, {
+      const createdSettlementId = await addSettlement(newSettlement, {
         linkLoadIds: loadsToSettle,
         linkAs: settlementType,
       });
+      for (const exp of recoveredExpenses) {
+        await updateExpense(exp.id, { settlementId: createdSettlementId });
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create settlement';
       alert(message);
@@ -1157,6 +1221,11 @@ const Settlements: React.FC = () => {
 
   // Delete settlement
   const handleDelete = (id: string) => {
+    const target = settlements.find(s => s.id === id);
+    if (target && isSettlementLocked(target.status)) {
+      alert('Processed or paid settlements cannot be deleted.');
+      return;
+    }
     if (!canDeleteSettlement) {
       alert('You do not have permission to delete settlements.');
       return;
@@ -1650,9 +1719,11 @@ const Settlements: React.FC = () => {
                         >
                           <Printer size={18} />
                         </button>
-                        <button onClick={() => handleDelete(settlement.id)} className="text-red-600 hover:text-red-800" title="Delete">
-                          <Trash2 size={18} />
-                        </button>
+                        {!isSettlementLocked(settlement.status) && (
+                          <button onClick={() => handleDelete(settlement.id)} className="text-red-600 hover:text-red-800" title="Delete">
+                            <Trash2 size={18} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1934,6 +2005,7 @@ const Settlements: React.FC = () => {
                             <input
                               type="number"
                               value={insuranceDeduction || ''}
+                              disabled={!!ooDeductions && !ooDeductions.insurance}
                               onChange={(e) => setInsuranceDeduction(sanitizeMoneyInput(e.target.value, insuranceDeduction))}
                               min="0"
                               step="0.01"
@@ -1945,6 +2017,7 @@ const Settlements: React.FC = () => {
                             <input
                               type="number"
                               value={fuelDeduction || ''}
+                              disabled={!!ooDeductions && !ooDeductions.fuel}
                               onChange={(e) => setFuelDeduction(sanitizeMoneyInput(e.target.value, fuelDeduction))}
                               min="0"
                               step="0.01"
@@ -1978,6 +2051,7 @@ const Settlements: React.FC = () => {
                             <input
                               type="number"
                               value={otherDeduction || ''}
+                              disabled={!!ooDeductions && !ooDeductions.other}
                               onChange={(e) => setOtherDeduction(sanitizeMoneyInput(e.target.value, otherDeduction))}
                               min="0"
                               step="0.01"
@@ -2148,6 +2222,14 @@ const Settlements: React.FC = () => {
                         <span>Total Deductions:</span>
                         <span className="font-medium">{formatCurrency(settlementTotals.totalDeductions)}</span>
                       </div>
+                      {settlementTotals.taxes.total > 0 && (
+                        <div className="text-sm text-slate-600 space-y-1 border-t border-slate-200 pt-2">
+                          <div className="flex justify-between"><span>Federal (7.5%)</span><span>{formatCurrency(settlementTotals.taxes.federal)}</span></div>
+                          <div className="flex justify-between"><span>State (2%)</span><span>{formatCurrency(settlementTotals.taxes.state)}</span></div>
+                          <div className="flex justify-between"><span>Social Security (6.2%)</span><span>{formatCurrency(settlementTotals.taxes.socialSecurity)}</span></div>
+                          <div className="flex justify-between"><span>Medicare (1.45%)</span><span>{formatCurrency(settlementTotals.taxes.medicare)}</span></div>
+                        </div>
+                      )}
                       <div className="flex justify-between items-center pt-2 border-t border-slate-300">
                         <span className="text-xl font-bold text-slate-900">Net Pay:</span>
                         <span className={`text-2xl font-extrabold ${settlementTotals.netPay < 0 ? 'text-red-600' : 'text-green-600'}`}>

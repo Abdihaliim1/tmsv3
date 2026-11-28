@@ -879,9 +879,17 @@ export const generateDriverSettlementPDF = async (
     );
   }
   
+  if (settlement.taxes && settlement.taxes.total > 0) {
+    const taxY = pageHeight - margin - 0.95;
+    drawText(doc, 'Tax withholdings', margin, taxY, { size: FONT_SIZES.small, bold: true });
+    drawText(doc, `Federal 7.5%: ${formatCurrency(settlement.taxes.federal)}   State 2%: ${formatCurrency(settlement.taxes.state)}   Social Security 6.2%: ${formatCurrency(settlement.taxes.socialSecurity)}   Medicare 1.45%: ${formatCurrency(settlement.taxes.medicare)}`,
+      margin, taxY + 0.13, { size: FONT_SIZES.small, maxWidth: contentW });
+  }
   drawText(
     doc,
-    '* This is an independent contractor settlement statement. All payments are made to 1099 Independent Contractors. No tax withholdings are applied.',
+    settlement.taxType === 'w2'
+      ? '* W-2 employee settlement. Federal, state, Social Security and Medicare withholdings are shown above.'
+      : '* This is an independent contractor settlement statement. All payments are made to 1099 Independent Contractors. No tax withholdings are applied.',
     margin + contentW / 2,
     pageHeight - margin - 0.21,
     { size: FONT_SIZES.small, align: 'center', maxWidth: contentW }

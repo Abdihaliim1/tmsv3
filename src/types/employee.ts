@@ -79,7 +79,9 @@ export interface Employee {
     detention?: number;
     layover?: number;
     fuelSurcharge?: number | boolean;
+    weeklyInsurance?: number;
   };
+  taxType?: 'w2' | '1099';
   
   // Legacy payment fields
   payPercentage?: number;
