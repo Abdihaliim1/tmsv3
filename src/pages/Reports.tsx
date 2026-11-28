@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { DollarSign, MapPin, Package, TrendingUp, Download, Printer, ArrowUp, ArrowDown } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
 import { LoadStatus } from '../types';
 import { calculateCompanyRevenue } from '../services/utils';
 import {
@@ -12,6 +13,9 @@ import {
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   isCompanyRecognizedExpense,
+  calculateTruckPaymentsForPeriod,
+  getLumperAmount,
+  getLoadBusinessDate,
 } from '../services/businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
@@ -23,7 +27,8 @@ type TabType = 'overview' | 'revenue' | 'expenses' | 'drivers' | 'customers' | '
 type PeriodType = 'current_month' | 'last_month' | 'current_quarter' | 'current_year' | 'all_time' | 'custom_month' | 'custom_range';
 
 const Reports: React.FC = () => {
-  const { loads, drivers, employees, invoices, settlements, expenses, factoringCompanies } = useTMS();
+  const { loads, drivers, employees, invoices, settlements, expenses, factoringCompanies, trucks } = useTMS();
+  const { companyProfile } = useCompany();
   const [currentTab, setCurrentTab] = useState<TabType>('overview');
   const [reportPeriod, setReportPeriod] = useState<PeriodType>('current_month');
   const [customMonth, setCustomMonth] = useState(() => {
@@ -146,7 +151,7 @@ const Reports: React.FC = () => {
       return loads.filter(load => tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '') !== null);
     }
     return loads.filter(load =>
-      isInPeriod(load.deliveryDate || load.pickupDate || '', periodStart, periodEnd)
+      isInPeriod(getLoadBusinessDate(load)?.toISOString(), periodStart, periodEnd)
     );
   }, [loads, periodStart, periodEnd]);
 
@@ -186,7 +191,7 @@ const Reports: React.FC = () => {
 
       // Include settlement if ANY of its loads were delivered in the period
       return settlementLoads.some(load =>
-        isInPeriod(load.deliveryDate || load.pickupDate || '', periodStart, periodEnd)
+        isInPeriod(getLoadBusinessDate(load)?.toISOString(), periodStart, periodEnd)
       );
     });
   }, [settlements, loads, periodStart, periodEnd]);
@@ -274,7 +279,9 @@ const Reports: React.FC = () => {
       isCompanyRecognizedExpense(exp, drivers)
     );
 
-    const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+    const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
+    const companyPaidLumper = revenueLoads.reduce((sum, load) => sum + ((load.lumperPaidBy || 'company') === 'company' ? getLumperAmount(load) : 0), 0);
+    const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0) + truckPayments + companyPaidLumper;
     
     // Comprehensive expense breakdown matching user specification
     const expenseBreakdown = {
@@ -339,7 +346,8 @@ const Reports: React.FC = () => {
       }).reduce((sum, e) => sum + (e.amount || 0), 0),
       
       // Truck payments (lease/loan payments - would come from trucks data)
-      truckPayments: 0, // TODO: Calculate from trucks data if needed
+      truckPayments,
+      lumper: companyPaidLumper,
       
       // Other expenses (everything else that's company-paid)
       other: companyExpenses.filter(e => {
@@ -377,7 +385,7 @@ const Reports: React.FC = () => {
     const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthlyRevenueMap: Record<string, number> = {};
     revenueLoads.forEach(load => {
-      const date = tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '');
+      const date = getLoadBusinessDate(load);
       if (!date) return;
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       monthlyRevenueMap[key] = (monthlyRevenueMap[key] || 0) + getLoadRevenue(load);
@@ -525,7 +533,7 @@ const Reports: React.FC = () => {
 
     // Match period revenue loads against ALL invoices so historical factored
     // rates are preserved; accrue default % on revenue still awaiting factoring.
-    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies);
+    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { defaultFeePercent: companyProfile.factoringFeePercent });
     const factoringExpenses = factoring.total;
 
     // Add Factoring Fees and Dispatch Fees to expense breakdown
@@ -570,7 +578,7 @@ const Reports: React.FC = () => {
       factoringBelowCoverageTarget: factoring.belowCoverageTarget,
       factoringDefaultPercent: factoring.defaultFeePercent,
     };
-  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, factoringCompanies, periodStart, periodEnd]);
+  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, factoringCompanies, trucks, companyProfile.factoringFeePercent, periodStart, periodEnd]);
 
   const revenueChangePct = useMemo(() => {
     const prev = getPreviousDateRange(reportPeriod);

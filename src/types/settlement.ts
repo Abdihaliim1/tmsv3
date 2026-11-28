@@ -60,6 +60,7 @@ export interface Settlement {
   
   // Financial
   grossPay: number;
+  lumperReimbursement?: number;
   totalDeductions?: number;
   netPay?: number;
   

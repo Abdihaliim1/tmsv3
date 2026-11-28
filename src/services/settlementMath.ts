@@ -24,6 +24,7 @@ export type SettlementLoadPay = {
   detention?: number;
   layover?: number;
   tonu?: number;
+  lumperReimbursement?: number;
 };
 
 export type SettlementDeductionsStored = {
@@ -47,6 +48,7 @@ export type SettlementPayResult = {
   grossPay: number;
   deductions: SettlementDeductionsStored;
   totalDeductions: number;
+  lumperReimbursement: number;
   netPay: number;
   earningsBreakdown: {
     basePay: number;
@@ -128,18 +130,21 @@ export function computeSettlementPay(
   let loadDetention = 0;
   let loadLayover = 0;
   let loadTonu = 0;
+  let lumperReimbursement = 0;
 
   for (const lp of loadPays) {
     loadBasePay += Number(lp.basePay) || 0;
     loadDetention += Number(lp.detention) || 0;
     loadLayover += Number(lp.layover) || 0;
     loadTonu += Number(lp.tonu) || 0;
+    lumperReimbursement += Number(lp.lumperReimbursement) || 0;
   }
 
   loadBasePay = roundCents(loadBasePay);
   loadDetention = roundCents(loadDetention);
   loadLayover = roundCents(loadLayover);
   loadTonu = roundCents(loadTonu);
+  lumperReimbursement = roundCents(lumperReimbursement);
 
   const insurance = includeDriverDeductions
     ? requireMoney('Insurance', inputs.insurance, errors)
@@ -185,7 +190,7 @@ export function computeSettlementPay(
       deductions.escrow
   );
 
-  const netPay = roundCents(grossPay - totalDeductions);
+  const netPay = roundCents(grossPay + lumperReimbursement - totalDeductions);
 
   return {
     loadBasePay,
@@ -199,6 +204,7 @@ export function computeSettlementPay(
     grossPay,
     deductions,
     totalDeductions,
+    lumperReimbursement,
     netPay,
     earningsBreakdown: {
       basePay: loadBasePay,

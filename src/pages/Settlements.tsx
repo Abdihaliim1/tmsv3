@@ -12,6 +12,7 @@ import {
   getLoadMiles,
   getLoadRevenue,
   resolveDispatcherCommission,
+  getLumperAmount,
 } from '../services/businessLogic';
 import {
   computeSettlementPay,
@@ -445,7 +446,10 @@ const Settlements: React.FC = () => {
         }
       }
 
-      loadPays.push({ basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay });
+      loadPays.push({
+        basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay,
+        lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0,
+      });
       settlementLoads.push({
         loadId: load.id,
         ...snapshotMeta(load),
@@ -996,6 +1000,7 @@ const Settlements: React.FC = () => {
       loads: settlementLoads,
       expenseIds,
       grossPay: payResult.grossPay,
+      lumperReimbursement: payResult.lumperReimbursement,
       deductions,
       otherEarnings: otherEarnings.length > 0 ? otherEarnings : undefined,
       totalDeductions: payResult.totalDeductions,

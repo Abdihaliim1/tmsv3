@@ -513,7 +513,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   const { loads, invoices, factoringCompanies, customers, addInvoice, addCustomer } = useTMS();
   const { activeTenantId } = useTenant();
   const { user: authUser } = useAuth();
-  useCompany();
+  const { companyProfile } = useCompany();
   const tenantId = activeTenantId || 'default';
   const isAdmin = authUser?.role === 'admin';
 
@@ -538,9 +538,9 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   const [showMiles, setShowMiles] = useState(false);
 
   // Factoring options
-  const [isFactored, setIsFactored] = useState(false);
+  const [isFactored, setIsFactored] = useState(true);
   const [selectedFactoringCompany, setSelectedFactoringCompany] = useState<FactoringCompany | null>(null);
-  const [factoringFeePercent, setFactoringFeePercent] = useState(2.5);
+  const [factoringFeePercent, setFactoringFeePercent] = useState(companyProfile.factoringFeePercent ?? 2.5);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [docOverrideModal, setDocOverrideModal] = useState<Array<{ load: Load; missing: string[] }> | null>(null);
 
@@ -685,8 +685,10 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
 
   const selectedLoads = customerLoads.filter(l => selectedLoadIds.includes(l.id));
   const totalAmount = selectedLoads.reduce((sum, load) => sum + (load.grandTotal || load.rate || 0), 0);
-  const factoringFee = isFactored ? totalAmount * (factoringFeePercent / 100) : 0;
-  const netAmount = totalAmount - factoringFee;
+  const factoringFee = isFactored
+    ? Math.round((totalAmount * (factoringFeePercent / 100) + Number.EPSILON) * 100) / 100
+    : 0;
+  const netAmount = Math.round((totalAmount - factoringFee + Number.EPSILON) * 100) / 100;
 
   const handleCreateInvoice = async () => {
     if (isSubmitting) return;
@@ -719,7 +721,9 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
           loadIds: [],
           notes: note || undefined,
           remitTo: remitTo.trim() || undefined,
-          isFactored: false,
+          isFactored: true,
+          factoringFeePercent: companyProfile.factoringFeePercent ?? 2.5,
+          factoringFee: Math.round((amount * ((companyProfile.factoringFeePercent ?? 2.5) / 100) + Number.EPSILON) * 100) / 100,
         } as any);
         onSave();
       } catch (error) {

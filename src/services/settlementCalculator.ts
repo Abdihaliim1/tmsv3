@@ -6,7 +6,7 @@
  */
 
 import { Load, Driver, Settlement, Expense } from '../types';
-import { calculateDriverBasePay } from './businessLogic';
+import { calculateDriverBasePay, calculateSettlementLumperReimbursement } from './businessLogic';
 import { generateSettlementNumber } from '../utils/idGenerator';
 
 // ============================================================================
@@ -54,6 +54,7 @@ export interface SettlementCalculation {
   loads: SettlementLoadEntry[];
   totalMiles: number;
   grossPay: number;
+  lumperReimbursement: number;
   deductions: DeductionBreakdown;
   otherEarnings: OtherEarning[];
   totalOtherEarnings: number;
@@ -164,8 +165,8 @@ export function validateSettlementInput(input: SettlementInput): SettlementValid
  */
 function calculateLoadEntry(load: Load, driver: Driver): SettlementLoadEntry {
   const basePay = calculateDriverBasePay(load, driver);
-  const detention = load.driverDetentionPay || 0;
-  const layover = load.driverLayoverPay || 0;
+  const detention = load.driverDetentionPay ?? load.detentionAmount ?? 0;
+  const layover = load.driverLayoverPay ?? load.layoverAmount ?? 0;
   const tonu = load.tonuFee || 0;
 
   return {
@@ -270,6 +271,7 @@ export function calculateSettlement(input: SettlementInput): SettlementCalculati
   // Calculate totals
   const totalMiles = loadEntries.reduce((sum, entry) => sum + entry.miles, 0);
   const grossPay = loadEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
+  const lumperReimbursement = calculateSettlementLumperReimbursement(input.loads);
 
   // Calculate deductions
   const deductions = calculateDeductions(input.deductions, input.expenses, input.driver);
@@ -279,7 +281,7 @@ export function calculateSettlement(input: SettlementInput): SettlementCalculati
   const totalOtherEarnings = otherEarnings.reduce((sum, e) => sum + e.amount, 0);
 
   // Calculate net pay
-  const netPay = grossPay + totalOtherEarnings - deductions.total;
+  const netPay = grossPay + totalOtherEarnings + lumperReimbursement - deductions.total;
 
   // Calculate effective rate per mile
   const effectiveRate = totalMiles > 0 ? grossPay / totalMiles : 0;
@@ -288,6 +290,7 @@ export function calculateSettlement(input: SettlementInput): SettlementCalculati
     loads: loadEntries,
     totalMiles,
     grossPay,
+    lumperReimbursement,
     deductions,
     otherEarnings,
     totalOtherEarnings,

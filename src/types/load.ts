@@ -213,6 +213,7 @@ export interface Load {
   hasLumper?: boolean;
   lumperFee?: number;
   lumperAmount?: number;
+  lumperPaidBy?: 'driver' | 'company' | 'broker';
   
   // Accessorials - FSC
   hasFSC?: boolean;

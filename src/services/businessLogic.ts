@@ -23,6 +23,15 @@ function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+export function getLumperAmount(load: Partial<Load>): number {
+  return roundMoney(coerceMoney(load.lumperFee ?? load.lumperAmount));
+}
+
+/** Percentage driver pay base: linehaul + FSC, excluding detention/lumper/layover. */
+export function getDriverPercentageBaseAmount(load: Partial<Load>): number {
+  return roundMoney(coerceMoney(load.rate) + getLoadFsc(load));
+}
+
 export type DispatcherCommissionType = 'percentage' | 'flat_fee' | 'per_mile';
 
 /** Pull dispatcher assignment + default commission from an employee record. */
@@ -68,7 +77,7 @@ export function getDispatcherCommissionBaseAmount(
   if (base === 'linehaul') {
     return { base, amount: roundMoney(coerceMoney(load.rate)) };
   }
-  return { base, amount: getLoadRevenue(load) };
+  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load)) };
 }
 
 /**
@@ -170,6 +179,7 @@ export function withDispatcherCommission(
 export const REVENUE_LOAD_STATUSES: LoadStatus[] = [
   LoadStatus.Delivered,
   LoadStatus.DeliveredWithBOL,
+  LoadStatus.InTransit,
   LoadStatus.Invoiced,
   LoadStatus.Paid,
   LoadStatus.Completed,
@@ -220,7 +230,9 @@ export function getLoadRevenue(load: Partial<Load>): number {
 
 /** Local business date for a load (delivery, else pickup). */
 export function getLoadBusinessDate(load: Partial<Load>): Date | null {
-  const raw = load.deliveryDate || load.pickupDate;
+  const status = String(load.status || '').toLowerCase();
+  const delivered = ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed'].includes(status);
+  const raw = delivered ? (load.deliveryDate || load.pickupDate) : (load.pickupDate || load.deliveryDate);
   if (!raw) return null;
   return tryParseDateOnlyLocal(String(raw));
 }
@@ -827,7 +839,7 @@ export function calculateDriverBasePay(load: Load, driver?: Driver): number {
   const pay = resolveDriverPayment(driver);
 
   if (pay.type === 'per_mile') return loadMiles * pay.perMileRate;
-  if (pay.type === 'percentage') return loadRate * pay.percentageFraction;
+  if (pay.type === 'percentage') return getDriverPercentageBaseAmount(load) * pay.percentageFraction;
   if (pay.type === 'flat_rate') return pay.flatRate;
   return 0;
 }
@@ -872,7 +884,7 @@ export function computeStoredDriverPayFields(
       driverBasePay,
       driverDetentionPay,
       driverLayoverPay,
-      driverTotalGross: driverBasePay,
+      driverTotalGross: roundMoney(driverBasePay + driverDetentionPay + driverLayoverPay),
     };
   }
 
@@ -894,7 +906,6 @@ export function calculateSettlementGrossPay(
 ): number {
   let grossPay = 0;
   const payProfile = resolveDriverPayment(driver);
-  const percentageIncludesAccessorials = payProfile.type === 'percentage';
 
   settlementLoads.forEach(settlementLoad => {
     const load = loads.find(l => l.id === settlementLoad.loadId);
@@ -907,16 +918,49 @@ export function calculateSettlementGrossPay(
       grossPay += calculateDriverBasePay(load, driver);
     }
 
-    // Percentage of gross already includes accessorials — do not add again
-    if (percentageIncludesAccessorials) return;
-
-    // Add accessorials (100% pass-through for per-mile / flat)
+    // Detention/layover/TONU are 100% pass-through for every pay type.
     grossPay += settlementLoad.detention || load.driverDetentionPay || 0;
     grossPay += settlementLoad.layover || load.driverLayoverPay || 0;
     grossPay += settlementLoad.tonu || load.tonuFee || 0;
   });
 
   return grossPay;
+}
+
+/** Driver-paid lumper is reimbursed, never gross pay or a deduction. */
+export function calculateSettlementLumperReimbursement(loads: Load[]): number {
+  return roundMoney((loads || []).reduce((sum, load) => {
+    if ((load.lumperPaidBy || 'company') !== 'driver') return sum;
+    return sum + getLumperAmount(load);
+  }, 0));
+}
+
+/** Monthly lease/loan payments due on truck start date and the 1st of later months. */
+export function calculateTruckPaymentsForPeriod(
+  trucks: Array<{ monthlyPayment?: number; purchaseDate?: string; createdAt?: string }>,
+  periodStart: Date,
+  periodEnd: Date
+): number {
+  let total = 0;
+  const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate(), 23, 59, 59, 999);
+  for (const truck of trucks || []) {
+    const payment = coerceMoney(truck.monthlyPayment);
+    if (payment <= 0) continue;
+    const rawStart = truck.purchaseDate || truck.createdAt;
+    if (!rawStart) continue;
+    const start = tryParseDateOnlyLocal(String(rawStart)) || new Date(rawStart);
+    if (Number.isNaN(start.getTime())) continue;
+    const first = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const cursor = new Date(first.getFullYear(), first.getMonth(), first.getDate());
+    let guard = 0;
+    while (cursor <= end && guard < 600) {
+      if (cursor >= periodStart && cursor <= end) total += payment;
+      cursor.setMonth(cursor.getMonth() + 1);
+      cursor.setDate(1);
+      guard++;
+    }
+  }
+  return roundMoney(total);
 }
 
 /**

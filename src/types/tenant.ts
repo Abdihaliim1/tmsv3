@@ -68,6 +68,7 @@ export interface CompanyProfile {
   accentColor?: string;
   invoicePrefix?: string;
   settlementPrefix?: string;
+  factoringFeePercent?: number;
   defaultFooterText?: string;
   updatedAt: string;
   createdAt?: string;

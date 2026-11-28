@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, MapPin, Calculator, Clock, FileText } from 'lucide-react';
 import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types';
 import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
 import { calculateDistance, validatePayPercentage } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission } from '../services/businessLogic';
@@ -20,6 +21,7 @@ interface AddLoadModalProps {
 
 const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, editingLoad }) => {
   const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker } = useTMS();
+  const { companyProfile } = useCompany();
 
   // Get dispatchers from employees
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
@@ -58,11 +60,11 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     brokerReference: '',
     factoringCompanyId: '',
     factoringCompanyName: '',
-    isFactored: false,
+    isFactored: true,
     factoredDate: '',
     factoredAmount: 0,
     factoringFee: 0,
-    factoringFeePercent: 0,
+    factoringFeePercent: companyProfile.factoringFeePercent ?? 2.5,
     // Dispatcher fields
     dispatcherId: '',
     dispatcherName: '',
@@ -91,6 +93,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     hasLumper: false,
     lumperFee: 0,
     lumperAmount: 0,
+    lumperPaidBy: 'company',
     // Fuel Surcharge
     hasFSC: false,
     fscType: undefined,
@@ -223,6 +226,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           hasLumper: editingLoad.hasLumper || false,
           lumperFee: editingLoad.lumperFee || editingLoad.lumperAmount || 0,
           lumperAmount: editingLoad.lumperAmount || editingLoad.lumperFee || 0,
+          lumperPaidBy: editingLoad.lumperPaidBy || 'company',
           // Fuel Surcharge
           hasFSC: editingLoad.hasFSC || false,
           fscType: editingLoad.fscType,
@@ -281,7 +285,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         : defaultCompany;
 
       if (selectedCompany) {
-        const feePercentage = selectedCompany.feePercentage || 0;
+        const feePercentage = selectedCompany.feePercentage || companyProfile.factoringFeePercent || 2.5;
         const fee = formData.grandTotal > 0 ? formData.grandTotal * (feePercentage / 100) : 0;
         // factoredAmount = GROSS submitted to factor (fee base). Net = gross − fee.
         const factoredAmount = formData.grandTotal > 0 ? formData.grandTotal : 0;
@@ -298,11 +302,16 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           expectedNet: factoredAmount > 0 ? factoredAmount - fee : 0,
         }));
       } else if (formData.grandTotal > 0) {
-        // No factoring company but has grandTotal - just clear
+        const feePercentage = companyProfile.factoringFeePercent ?? 2.5;
+        const fee = Math.round((formData.grandTotal * (feePercentage / 100) + Number.EPSILON) * 100) / 100;
         setFormData(prev => ({
           ...prev,
-          factoringFee: 0,
-          factoredAmount: 0
+          factoringCompanyId: '',
+          factoringCompanyName: '',
+          factoringFeePercent: feePercentage,
+          factoringFee: fee,
+          factoredAmount: formData.grandTotal,
+          expectedNet: Math.round((formData.grandTotal - fee + Number.EPSILON) * 100) / 100
         }));
       }
     } else {
@@ -317,7 +326,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         factoredDate: '',
       }));
     }
-  }, [formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies]);
+  }, [formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies, companyProfile.factoringFeePercent]);
 
   // Auto-calculate detention amount
   useEffect(() => {
@@ -967,6 +976,18 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-blue-500"
                           placeholder="0.00"
                         />
+                        <label htmlFor="lumperPaidBy" className="block text-xs text-slate-500 mt-2">Lumper paid by</label>
+                        <select
+                          id="lumperPaidBy"
+                          name="lumperPaidBy"
+                          value={formData.lumperPaidBy || 'company'}
+                          onChange={(e) => setFormData(prev => ({ ...prev, lumperPaidBy: e.target.value as 'driver' | 'company' | 'broker' }))}
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-blue-500"
+                        >
+                          <option value="company">Company</option>
+                          <option value="driver">Driver</option>
+                          <option value="broker">Broker</option>
+                        </select>
                         <p className="text-xs text-slate-400 mt-0.5">Lumper fee amount</p>
                       </div>
                     )}

@@ -188,10 +188,10 @@ export function calculateInvoice(input: InvoiceInput): InvoiceCalculation {
     const feePercent = input.factoringFeePercent ||
       input.factoringCompany?.feePercentage ||
       0;
-    factoringFee = grandTotal * (feePercent / 100);
+    factoringFee = Math.round((grandTotal * (feePercent / 100) + Number.EPSILON) * 100) / 100;
   }
 
-  const netAmount = grandTotal - factoringFee;
+  const netAmount = Math.round((grandTotal - factoringFee + Number.EPSILON) * 100) / 100;
 
   return {
     lineItems,

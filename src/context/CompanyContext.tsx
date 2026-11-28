@@ -49,6 +49,7 @@ const getDefaultCompanyProfile = (tenantId: string | null): CompanyProfile => {
     accentColor: '#0EA5E9', // Light blue
     invoicePrefix: 'INV',
     settlementPrefix: 'SET',
+    factoringFeePercent: 2.5,
     updatedAt: now,
     createdAt: now,
     isSetupComplete: false,
