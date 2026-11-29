@@ -5,6 +5,7 @@ import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { Expense, Truck } from '../types';
 import { downloadCSV } from '../services/exportService';
+import { rowsToCsv } from '../services/dataSafety';
 import { storage } from '../lib/firebase';
 import {
   formatLocalDate,
@@ -326,9 +327,7 @@ const Expenses: React.FC = () => {
                   e.receipt || '',
                 ]),
               ];
-              const csv = rows
-                .map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-                .join('\n');
+              const csv = rowsToCsv(rows);
               const periodSlug = periodBounds.label.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
               downloadCSV(csv, `expenses-${periodSlug || 'export'}-${getTodayDateString()}.csv`);
             }}

@@ -5,7 +5,7 @@
  * Data is stored at: tenants/{tenantId}/{collection}/{docId}
  */
 
-import { ssnLast4 } from './dataSafety';
+import { assertCurrentVersion, ssnLast4 } from './dataSafety';
 import {
   collection,
   doc,
@@ -18,7 +18,8 @@ import {
   query,
   orderBy,
   onSnapshot,
-  writeBatch
+  writeBatch,
+  runTransaction
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Load, Invoice, Settlement, Employee, Truck, Trailer, Expense, FactoringCompany, FactoringTransaction, Broker, Dispatcher, CustomerEntity, PlannedLoad, Trip, Task } from '../types';
@@ -356,6 +357,21 @@ export const loadTrips = (tenantId: string) => loadCollection<Trip>(tenantId, 't
 // =============================================
 // Type-specific savers
 // =============================================
+
+export async function updateDocumentWithVersion<T extends { id: string; updatedAt?: string }>(
+  tenantId: string,
+  collectionName: string,
+  record: T,
+  expectedUpdatedAt?: string
+): Promise<void> {
+  const ref = doc(db, `tenants/${tenantId}/${collectionName}`, record.id);
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.exists() ? (snapshot.data() as T) : null;
+    assertCurrentVersion(current?.updatedAt, expectedUpdatedAt);
+    transaction.set(ref, record, { merge: true });
+  });
+}
 
 export const saveLoad = (tenantId: string, load: Load) => saveDocument(tenantId, 'loads', load);
 

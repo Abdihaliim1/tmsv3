@@ -1,3 +1,4 @@
+import { stripCsvGuard } from '../services/dataSafety';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -126,7 +127,7 @@ const Import: React.FC = () => {
               const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
               const obj: any = {};
               headers.forEach((header, index) => {
-                obj[header] = values[index] || '';
+                obj[header] = stripCsvGuard(values[index] || '');
               });
               return obj;
             });
@@ -256,7 +257,7 @@ const Import: React.FC = () => {
     return data.map(row => {
       const transformed: any = {};
       Object.entries(fieldMapping).forEach(([fileCol, sysField]) => {
-        transformed[sysField] = row[fileCol];
+        transformed[sysField] = typeof row[fileCol] === 'string' ? stripCsvGuard(row[fileCol]) : row[fileCol];
       });
       return transformed;
     });

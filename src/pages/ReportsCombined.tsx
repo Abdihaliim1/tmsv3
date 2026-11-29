@@ -8,6 +8,7 @@ import { useTMS } from '../context/TMSContext';
 import { getLoadBusinessDate } from '../services/businessLogic';
 import { useCompany } from '../context/CompanyContext';
 import IFTAReportPanel from '../components/IFTAReportPanel';
+import { rowsToCsv } from '../services/dataSafety';
 import { calculateCompanyRevenue } from '../services/utils';
 import {
   getLoadMiles,
@@ -1771,9 +1772,7 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
               ['Expense', 'Total Expenses', String(reportData.expenses.total)],
               ['Profit', 'Profit / (Loss)', String(reportData.profitLoss)],
             ];
-            const csv = rows
-              .map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
-              .join('\n');
+            const csv = rowsToCsv(rows);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');

@@ -48,7 +48,7 @@ import {
   deleteFactoringTransaction as firestoreDeleteFactoringTransaction,
   deleteBroker as firestoreDeleteBroker, deleteCustomer as firestoreDeleteCustomer,
   deletePlannedLoad as firestoreDeletePlannedLoad, deleteTrip as firestoreDeleteTrip,
-  getPlannedLoad, updateDocument as firestoreUpdateDocument, batchPatchLoads,
+  getPlannedLoad, updateDocument as firestoreUpdateDocument, updateDocumentWithVersion, batchPatchLoads,
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
@@ -583,6 +583,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addLoad = async (input: NewLoadInput) => {
     const rateCheck = validateLoadRate(input.rate, String(input.status));
     if (!rateCheck.ok) throw new Error(rateCheck.error);
+    for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
+      if (input[key] !== undefined) {
+        const check = validateNonNegative(input[key], label);
+        if (!check.ok) throw new Error(check.error);
+      }
+    }
     // Sanitize user input before saving
     const sanitizedInput = sanitizeLoadInput(input) as NewLoadInput;
     const dispatcher = sanitizedInput.dispatcherId
@@ -734,6 +740,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (updates.rate !== undefined) {
       const rateCheck = validateLoadRate(updates.rate, String(updates.status || oldLoad.status));
       if (!rateCheck.ok) return Promise.reject(new Error(rateCheck.error));
+    }
+    for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
+      if (updates[key] !== undefined) {
+        const check = validateNonNegative(updates[key], label);
+        if (!check.ok) return Promise.reject(new Error(check.error));
+      }
     }
 
     // Sanitize user input in updates before processing
@@ -937,7 +949,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await saveLoad(tenantId || 'default', updatedLoad);
+      await updateDocumentWithVersion(tenantId || 'default', 'loads', updatedLoad, oldLoad.updatedAt);
 
       // Audit logging (non-blocking)
       try {
@@ -1541,7 +1553,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
     const personReason = personDeleteBlockReason(employee, loads, settlements);
-    if (personReason) { alert(personReason); return; }
+    if (personReason) {
+      if (window.confirm(`${personReason}\n\nMark this person inactive instead?`)) updateEmployee(id, { status: 'inactive' });
+      return;
+    }
 
     const linkedLoads = loads.filter(load => load.driverId === id || load.dispatcherId === id);
     const linkedTrips = trips.filter(t => t.driverId === id || t.dispatcherId === id);
@@ -1637,7 +1652,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const truck = trucks.find(t => t.id === id);
     if (!truck) return;
     const reason = truckDeleteBlockReason(truck, loads, trips);
-    if (reason) { alert(reason); return; }
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this truck inactive instead?`)) updateTruck(id, { status: 'inactive' });
+      return;
+    }
     if (!window.confirm(`Permanently delete truck ${truck.number || truck.truckNumber}?`)) return;
     setTrucks(prev => prev.filter(t => t.id !== id));
     firestoreDeleteTruck(tenantId || 'default', id).catch(e => alert('Failed to delete truck: ' + (e instanceof Error ? e.message : 'Unknown error')));
@@ -2462,6 +2480,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to save expense:', e);
+      alert('Failed to save expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save expense');
     }
   };
@@ -2515,6 +2534,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to save expense:', e);
+      alert('Failed to save expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save expense');
     }
   };
@@ -2527,6 +2547,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to delete expense:', e);
+      alert('Failed to delete expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error
         ? e
         : new Error('Failed to delete expense. Admin permission may be required.');
@@ -2860,7 +2881,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const customer = customers.find(c => c.id === id);
     if (!customer) return;
     const reason = customerDeleteBlockReason(customer, loads, invoices);
-    if (reason) { alert(reason); return; }
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this customer inactive instead?`)) updateCustomer(id, { isActive: false });
+      return;
+    }
     if (!window.confirm(`Permanently delete ${customer.name}?`)) return;
     setCustomers(prev => prev.filter(c => c.id !== id));
     firestoreDeleteCustomer(tenantId || 'default', id).catch(e => alert('Failed to delete customer: ' + (e instanceof Error ? e.message : 'Unknown error')));
