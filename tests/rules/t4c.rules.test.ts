@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setDoc } from 'firebase/firestore';
+import admin from 'firebase-admin';
+
+const PROJECT = 'demo-tmsv3-rules';
+const FS = 'http://127.0.0.1:8085';
+const AUTH = 'http://127.0.0.1:9099';
+let env: RulesTestEnvironment;
+let adminApp: admin.app.App;
+
+async function idToken(uid: string): Promise<string> {
+  const customToken = await adminApp.auth().createCustomToken(uid);
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+  });
+  const json = await res.json() as { idToken?: string };
+  if (!json.idToken) throw new Error('No idToken: ' + JSON.stringify(json));
+  return json.idToken;
+}
+
+async function fsGet(uid: string, path: string): Promise<number> {
+  const token = await idToken(uid);
+  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.status;
+}
+async function fsPut(uid: string, path: string): Promise<number> {
+  const token = await idToken(uid);
+  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ fields: { loadNumber: { stringValue: 'NEW' } } }),
+  });
+  return res.status;
+}
+
+beforeAll(async () => {
+  adminApp = admin.initializeApp({ projectId: PROJECT }, 'rules-test');
+  for (const uid of ['dispatcher-uid', 'admin-other', 'viewer-uid', 'inactive-uid']) {
+    try { await adminApp.auth().createUser({ uid, email: `${uid}@rules.test` }); }
+    catch (e) { if ((e as { code?: string }).code !== 'auth/uid-already-exists') throw e; }
+  }
+  env = await initializeTestEnvironment({
+    projectId: PROJECT,
+    firestore: { host: '127.0.0.1', port: 8085, rules: readFileSync(resolve('firestore.rules'), 'utf8') },
+  });
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'tenants/test-company'), { name: 'Test Company' });
+    await setDoc(doc(db, 'tenants/test-company/loads/l1'), { loadNumber: 'L1' });
+    await setDoc(doc(db, 'tenants/test-company/employees/e1'), { firstName: 'E' });
+    await setDoc(doc(db, 'tenants/test-company/settlements/s1'), { status: 'pending' });
+    await setDoc(doc(db, 'users/dispatcher-uid'), { role: 'dispatcher' });
+    await setDoc(doc(db, 'users/dispatcher-uid/memberships/test-company'), { active: true });
+    await setDoc(doc(db, 'users/admin-other'), { role: 'admin' });
+    await setDoc(doc(db, 'users/admin-other/memberships/other-company'), { active: true });
+    await setDoc(doc(db, 'users/viewer-uid'), { role: 'viewer' });
+    await setDoc(doc(db, 'users/viewer-uid/memberships/test-company'), { active: true });
+    await setDoc(doc(db, 'users/inactive-uid'), { role: 'driver' });
+    await setDoc(doc(db, 'users/inactive-uid/memberships/test-company'), { active: false });
+  });
+}, 30000);
+
+afterAll(async () => { await env?.cleanup(); await adminApp?.delete(); });
+
+describe('T4c tenant membership rules', () => {
+  it('lets a test-company dispatcher read tenant and loads', async () => {
+    expect(await fsGet('dispatcher-uid', 'tenants/test-company')).toBe(200);
+    expect(await fsGet('dispatcher-uid', 'tenants/test-company/loads/l1')).toBe(200);
+  });
+
+  it('blocks other-admin from test-company tenant, loads, employees and settlements', async () => {
+    expect(await fsGet('admin-other', 'tenants/test-company')).toBe(403);
+    expect(await fsGet('admin-other', 'tenants/test-company/loads/l1')).toBe(403);
+    expect(await fsGet('admin-other', 'tenants/test-company/employees/e1')).toBe(403);
+    expect(await fsGet('admin-other', 'tenants/test-company/settlements/s1')).toBe(403);
+  });
+
+  it('blocks a viewer from writing a load', async () => {
+    expect(await fsPut('viewer-uid', 'tenants/test-company/loads/new')).toBe(403);
+  });
+
+  it('blocks a user with an inactive membership', async () => {
+    expect(await fsGet('inactive-uid', 'tenants/test-company')).toBe(403);
+  });
+});

@@ -158,9 +158,12 @@ for (const [idx, driverId] of ['drv-oo-1', 'drv-oo-2'].entries()) {
   }, { merge: true });
 }
 
+const settlementLoads = loads.slice(0, 3);
+const settlementDates = settlementLoads.map(l => l.deliveryDate).sort();
 const settlementBase = {
   type: 'driver', payType: 'percentage', grossPay: 2500, totalDeductions: 500, netPay: 2000,
-  periodStart: dateOnly(daysAgo(14)), periodEnd: dateOnly(daysAgo(8)), loadIds: loads.slice(0, 3).map(l => l.id),
+  periodStart: settlementDates[0], periodEnd: settlementDates[settlementDates.length - 1],
+  loadIds: settlementLoads.map(l => l.id),
   createdAt: iso(now), updatedAt: iso(now),
 };
 await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, id: 'set-paid', settlementNumber: 'SET-TEST-PAID', driverId: 'drv-oo-1', driverName: 'Oscar Owner', status: 'paid', paidAt: iso(daysAgo(7)) }, { merge: true });

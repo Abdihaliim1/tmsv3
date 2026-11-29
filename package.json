@@ -16,7 +16,8 @@
     "prepare": "husky",
     "emulators": "firebase emulators:start --project demo-tms-test --import=./emulator-data --export-on-exit=./emulator-data",
     "dev:test": "vite --mode test",
-    "seed:test": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs"
+    "seed:test": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs",
+    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-tmsv3-rules \"npx vitest run tests/rules/t4c.rules.test.ts\""
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -59,6 +60,8 @@
     "zod": "^4.2.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^2.0.7",
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.1",
     "@types/react": "^18.2.43",
@@ -74,6 +77,7 @@
     "husky": "^9.1.7",
     "jsdom": "^27.4.0",
     "lint-staged": "^16.2.7",
+    "playwright-core": "^1.65.1",
     "postcss": "^8.4.32",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.2.2",

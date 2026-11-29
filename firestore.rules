@@ -4,7 +4,7 @@ service cloud.firestore {
     
     // Helper function: Get user role from users collection
     function getUserRole(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('role', 'viewer');
     }
     
     // Helper function: Check if user is admin (tenant-level role)
@@ -14,14 +14,14 @@ service cloud.firestore {
 
     // Platform admin (users/{uid}.isPlatformAdmin == true) — support / multi-tenant ops
     function isPlatformAdmin(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.isPlatformAdmin == true;
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('isPlatformAdmin', false) == true;
     }
     
     // Helper function: Check tenant membership (new membership model)
     // Treat missing `active` as active (legacy docs); only explicit false blocks.
     function isTenantMember(tenantId, uid) {
-      let membership = get(/databases/$(database)/documents/users/$(uid)/memberships/$(tenantId));
-      return membership.exists && membership.data.active != false;
+      let membershipPath = /databases/$(database)/documents/users/$(uid)/memberships/$(tenantId);
+      return exists(membershipPath) && get(membershipPath).data.get('active', true) != false;
     }
     
     // Helper function: Check if user can access tenant
