@@ -142,8 +142,9 @@ export function deriveManualEntries(
     const type = String(exp?.type || exp?.category || '').toLowerCase();
     if (type === 'fuel') manual.fuel = Math.max(0, manual.fuel - rec.amount);
     else if (type === 'insurance') manual.insurance = Math.max(0, manual.insurance - rec.amount);
-    else if (type.includes('maintenance') || type.includes('repair')) manual.other = Math.max(0, manual.other - rec.amount);
-    else manual.other = Math.max(0, manual.other - rec.amount);
+    else if (type.includes('maintenance') || type.includes('repair')) {
+      // Tracked in `repairs`, never subtracted from `other`.
+    } else manual.other = Math.max(0, manual.other - rec.amount);
   }
   return manual;
 }
@@ -332,9 +333,10 @@ export function buildAddLoadsPlan(input: {
   const existingIds = settlement.loadIds || (settlement.loadId ? [settlement.loadId] : []);
   const allIds = [...new Set([...existingIds, ...added.map(l => l.id)])];
   const loads = allIds.map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
-  const allDates = loads.map(l => l.deliveryDate || l.pickupDate).filter(Boolean).sort() as string[];
-  const periodStart = allDates[0] ? String(allDates[0]).slice(0, 10) : settlement.periodStart;
-  const periodEnd = allDates.length ? String(allDates[allDates.length - 1]).slice(0, 10) : settlement.periodEnd;
+  const week = settlementWeekFromLoads(loads);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const periodStart = week ? ymd(week.start) : settlement.periodStart;
+  const periodEnd = week ? ymd(week.end) : settlement.periodEnd;
   const built = buildSettlementTotals({
     type: settlement.type,
     driver: input.driver,

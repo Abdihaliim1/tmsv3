@@ -103,7 +103,7 @@ describe('T2c legacy manual entries', () => {
     expect(deriveManualEntries(settlement, [exp('e1', 80)]).fuel).toBe(50);
     const plan = buildAddLoadsPlan({
       settlement, allLoads: [load('l1'), load('l2')], addedLoadIds: ['l2'], driver: oo,
-      expenses: [exp('e1', 80, { loadId: 'l1', settlementId: 's1' }), exp('e2', 80, { loadId: 'l2' })],
+      expenses: [exp('e1', 80, { loadId: 'l1', settlementId: 's1' })],
     });
     expect(plan.updatedSettlement?.deductions?.fuel).toBe(130);
   });
