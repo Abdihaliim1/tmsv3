@@ -108,6 +108,7 @@ describe('reconcileTasks', () => {
       id: 'L1',
       status: LoadStatus.Invoiced,
       invoiceId: 'INV1',
+      podNumber: 'POD-L1',
     });
 
     const result = reconcileTasks(TENANT, { loads: [load] });

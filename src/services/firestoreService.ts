@@ -64,20 +64,30 @@ function getDocRef(tenantId: string, collectionName: CollectionName, docId: stri
 /**
  * Load all documents from a collection
  */
+export function sortByCreatedAtDesc<T>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const aDate = String((a as { createdAt?: string })?.createdAt || '');
+    const bDate = String((b as { createdAt?: string })?.createdAt || '');
+    return bDate.localeCompare(aDate);
+  });
+}
+
 export async function loadCollection<T>(tenantId: string, collectionName: CollectionName): Promise<T[]> {
   try {
     const collRef = getCollectionRef(tenantId, collectionName);
-    const q = query(collRef, orderBy('createdAt', 'desc'));
-    const snapshot = await getDocs(q);
+    // Do not orderBy(createdAt): Firestore omits docs that lack the field.
+    // Sort in code so legacy records without createdAt can never disappear.
+    const snapshot = await getDocs(collRef);
 
     const items: T[] = [];
     snapshot.forEach((doc) => {
       // Doc id must win over any embedded `id` field in the document data
       items.push({ ...doc.data(), id: doc.id } as T);
     });
+    const sorted = sortByCreatedAtDesc(items);
 
-    logger.debug(`Loaded ${items.length} ${collectionName}`, { tenantId, collectionName });
-    return items;
+    logger.debug(`Loaded ${sorted.length} ${collectionName}`, { tenantId, collectionName });
+    return sorted;
   } catch (error) {
     errorHandler.handle(
       error,

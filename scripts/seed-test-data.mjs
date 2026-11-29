@@ -17,6 +17,8 @@ if (!FIRESTORE_HOST.startsWith('127.0.0.1') && !FIRESTORE_HOST.startsWith('local
 
 admin.initializeApp({ projectId: PROJECT });
 const db = admin.firestore();
+db.settings({ ignoreUndefinedProperties: true });
+const stamp = (data) => ({ createdAt: data.createdAt || iso(now), updatedAt: data.updatedAt || iso(now), ...data });
 const auth = admin.auth();
 
 const TENANT = 'test-company';
@@ -32,22 +34,25 @@ const USERS = [
   ['accountant@test.local', 'Test123!', 'accountant'],
   ['driver@test.local', 'Test123!', 'driver'],
   ['viewer@test.local', 'Test123!', 'viewer'],
+  ['other-admin@test.local', 'Test123!', 'admin'],
 ];
 const userIds = {};
 for (const [email, password, role] of USERS) {
   try {
     const u = await auth.createUser({ email, password, displayName: role });
-    userIds[role] = u.uid;
+    userIds[email] = u.uid;
   } catch (e) {
     if (e.code !== 'auth/email-already-exists') throw e;
-    userIds[role] = (await auth.getUserByEmail(email)).uid;
+    userIds[email] = (await auth.getUserByEmail(email)).uid;
   }
-  await db.doc(`users/${userIds[role]}`).set({
-    email, role, tenantId: TENANT, defaultTenantId: TENANT,
-    isPlatformAdmin: role === 'admin', updatedAt: iso(now), createdAt: iso(now),
+  const isOtherAdmin = email === 'other-admin@test.local';
+  const userTenant = isOtherAdmin ? OTHER : TENANT;
+  await db.doc(`users/${userIds[email]}`).set({
+    email, role, tenantId: userTenant, defaultTenantId: userTenant,
+    isPlatformAdmin: false, updatedAt: iso(now), createdAt: iso(now),
   }, { merge: true });
-  for (const tenant of [TENANT, OTHER]) {
-    await db.doc(`users/${userIds[role]}/memberships/${tenant}`).set({
+  for (const tenant of [userTenant]) {
+    await db.doc(`users/${userIds[email]}/memberships/${tenant}`).set({
       tenantId: tenant, tenantName: tenant === TENANT ? 'Test Company' : 'Other Test Company',
       role, active: true, joinedAt: iso(now),
     }, { merge: true });
@@ -162,5 +167,22 @@ await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, 
 await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', taxType: 'w2', status: 'pending' }, { merge: true });
 
 await db.doc(`tenants/${OTHER}/loads/other-load`).set({ id: 'other-load', loadNumber: 'OTHER-1', status: 'delivered', rate: 999, customerName: 'Other Customer', createdAt: iso(now), updatedAt: iso(now) }, { merge: true });
-console.log('Seeded TEST COMPANY: 30 loads, 12 employees, 6 trucks, 4 trailers, 8 customers, 2 factors, 2 settlements.');
+for (const coll of ['employees','trucks','trailers','customers','factoringCompanies','loads','expenses','settlements']) {
+  const snap = await db.collection(`tenants/${TENANT}/${coll}`).get();
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    if (!data.createdAt || !data.updatedAt) {
+      await doc.ref.set({ createdAt: data.createdAt || data.updatedAt || iso(now), updatedAt: data.updatedAt || iso(now) }, { merge: true });
+    }
+  }
+}
+for (const coll of ['users']) {
+  const snap = await db.collection(coll).get();
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    if (!data.createdAt || !data.updatedAt) await doc.ref.set({ createdAt: data.createdAt || iso(now), updatedAt: data.updatedAt || iso(now) }, { merge: true });
+  }
+}
+
+console.log('Seeded TEST COMPANY: 30 loads, 9 employees, 6 trucks, 4 trailers, 8 customers, 2 factors, 2 settlements.');
 console.log('Also seeded OTHER COMPANY with 1 load.');

@@ -55,7 +55,7 @@ export const storage = getStorage(app);
 export const USING_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
 if (USING_EMULATOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectFirestoreEmulator(db, '127.0.0.1', 8085);
   connectStorageEmulator(storage, '127.0.0.1', 9199);
 }
 

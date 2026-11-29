@@ -1266,7 +1266,7 @@ const EditTripModal: React.FC<EditTripModalProps> = ({ isOpen, onClose, trip, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Driver</option>
-                  {drivers.map((driver) => (
+                  {drivers.filter(d => d.status !== 'inactive').map((driver) => (
                     <option key={driver.id} value={driver.id}>
                       {driver.firstName} {driver.lastName}
                     </option>
@@ -1296,7 +1296,7 @@ const EditTripModal: React.FC<EditTripModalProps> = ({ isOpen, onClose, trip, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Truck</option>
-                  {trucks.map((truck) => (
+                  {trucks.filter(t => t.status !== 'inactive').map((truck) => (
                     <option key={truck.id} value={truck.id}>
                       {truck.truckNumber} - {truck.make} {truck.model}
                     </option>
@@ -1689,7 +1689,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
               className="w-full max-w-md px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Driver</option>
-              {drivers.map((driver) => (
+              {drivers.filter(d => d.status !== 'inactive').map((driver) => (
                 <option key={driver.id} value={driver.id}>
                   {driver.firstName} {driver.lastName}
                 </option>
@@ -1798,7 +1798,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
               className="w-full max-w-md px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Truck</option>
-              {trucks.map((truck) => (
+              {trucks.filter(t => t.status !== 'inactive').map((truck) => (
                 <option key={truck.id} value={truck.id}>
                   {truck.truckNumber} - {truck.make} {truck.model}
                 </option>
