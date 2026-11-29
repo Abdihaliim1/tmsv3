@@ -149,7 +149,7 @@ const Reports: React.FC = () => {
   const { start: periodStart, end: periodEnd } = getDateRange(reportPeriod);
   const filteredLoads = useMemo(() => {
     if (!periodStart) {
-      return loads.filter(load => tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '') !== null);
+      return loads.filter(load => getLoadBusinessDate(load) !== null);
     }
     return loads.filter(load =>
       isInPeriod(getLoadBusinessDate(load)?.toISOString(), periodStart, periodEnd)

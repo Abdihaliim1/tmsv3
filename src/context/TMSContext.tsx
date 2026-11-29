@@ -2307,7 +2307,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const settlement = settlements.find(s => s.id === id);
     if (settlement) {
       try { assertSettlementMutable(settlement.status); } catch (error) {
-        console.warn('[TMS] Processed/paid settlements are immutable.');
+        alert('Processed or paid settlements cannot be changed.');
         return;
       }
     }
@@ -2344,7 +2344,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
     try { assertSettlementMutable(settlement.status); } catch (error) {
-      console.warn('[TMS] Processed/paid settlements cannot be deleted.');
+      alert('Processed or paid settlements cannot be changed.');
       return;
     }
 
