@@ -365,12 +365,25 @@ export async function updateDocumentWithVersion<T extends { id: string; updatedA
   expectedUpdatedAt?: string
 ): Promise<void> {
   const ref = doc(db, `tenants/${tenantId}/${collectionName}`, record.id);
-  await runTransaction(db, async transaction => {
-    const snapshot = await transaction.get(ref);
-    const current = snapshot.exists() ? (snapshot.data() as T) : null;
-    assertCurrentVersion(current?.updatedAt, expectedUpdatedAt);
-    transaction.set(ref, record, { merge: true });
-  });
+  const payload = removeUndefinedValues({
+    ...record,
+    updatedAt: new Date().toISOString(),
+  }) as Record<string, unknown>;
+  try {
+    await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      const current = snapshot.exists() ? (snapshot.data() as T) : null;
+      if (expectedUpdatedAt !== undefined) assertCurrentVersion(current?.updatedAt, expectedUpdatedAt);
+      transaction.set(ref, payload, { merge: true });
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : '';
+    if (error && typeof error === 'object' && ((error as { code?: string }).code === 'unavailable' || message.includes('offline'))) {
+      await setDoc(ref, payload, { merge: true });
+      return;
+    }
+    throw error;
+  }
 }
 
 export const saveLoad = (tenantId: string, load: Load) => saveDocument(tenantId, 'loads', load);
@@ -413,11 +426,14 @@ export const saveInvoice = (tenantId: string, invoice: Invoice) => saveDocument(
 export const saveSettlement = (tenantId: string, settlement: Settlement) => saveDocument(tenantId, 'settlements', settlement);
 export const saveEmployee = async (tenantId: string, employee: Employee) => {
   const { ssn: _ssn, ...rest } = employee as Employee & { ssn?: string };
-  await setDoc(doc(db, `tenants/${tenantId}/employees`, employee.id), {
+  const last4 = ssnLast4(employee.ssn) || ssnLast4(employee.ssnLast4);
+  const payload = removeUndefinedValues({
     ...rest,
-    ssn: deleteField(),
-    ssnLast4: ssnLast4(employee.ssn) || ssnLast4(employee.ssnLast4) || undefined,
-  }, { merge: true });
+    ...(last4 ? { ssnLast4: last4 } : {}),
+    updatedAt: new Date().toISOString(),
+  }) as Record<string, unknown>;
+  payload.ssn = deleteField();
+  await setDoc(doc(db, `tenants/${tenantId}/employees`, employee.id), payload, { merge: true });
 };
 export const saveTruck = (tenantId: string, truck: Truck) => saveDocument(tenantId, 'trucks', truck);
 export const saveTrailer = (tenantId: string, trailer: Trailer) => saveDocument(tenantId, 'trailers', trailer);

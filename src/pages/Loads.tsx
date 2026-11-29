@@ -842,7 +842,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
   const handleUpdateLoad = useCallback((updates: Partial<Load>) => {
     if (editingLoad) {
-      updateLoad(editingLoad.id, updates);
+      updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt })
+        .catch(error => alert(error instanceof Error ? error.message : 'Failed to save load.'));
       setEditingLoad(null);
     }
   }, [editingLoad, updateLoad]);

@@ -156,7 +156,7 @@ export interface Driver extends Omit<Employee, 'employeeType'> {
   type: DriverType;
 }
 
-export type NewDriverInput = Omit<Driver, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewDriverInput = Omit<Driver, 'id' | 'createdAt' | 'updatedAt'> & { updatedAt?: string };
 
 // ============================================================================
 // Legacy Dispatcher Interface

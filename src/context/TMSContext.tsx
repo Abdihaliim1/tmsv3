@@ -949,7 +949,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await updateDocumentWithVersion(tenantId || 'default', 'loads', updatedLoad, oldLoad.updatedAt);
+      await updateDocumentWithVersion(tenantId || 'default', 'loads', updatedLoad, updates.updatedAt);
 
       // Audit logging (non-blocking)
       try {
@@ -1120,6 +1120,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (error) {
       // Rollback optimistic update
       setLoads(prev => prev.map(load => load.id === id ? oldLoad : load));
+      alert(error instanceof Error ? error.message : 'Failed to save load.');
 
       errorHandler.handle(
         error,
@@ -1484,6 +1485,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setEmployees(previous);
       console.error('Failed to save employee:', e);
+      alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save employee');
     }
     // Sync appRole → Auth user when email matches
@@ -1528,8 +1530,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updatedAt: new Date().toISOString(),
     };
 
+    const previousEmployees = employees;
     setEmployees(prev => prev.map(emp => emp.id === id ? updatedEmployee : emp));
-    saveEmployee(tenantId || 'default', updatedEmployee).catch(e => console.error('Failed to save employee:', e));
+    saveEmployee(tenantId || 'default', updatedEmployee).catch(e => {
+      setEmployees(previousEmployees);
+      console.error('Failed to save employee:', e);
+      alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
+    });
 
     if (
       (updates.appRole != null || updates.email != null) &&

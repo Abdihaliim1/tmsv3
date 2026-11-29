@@ -646,6 +646,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
   const { trucks } = useTMS();
   const [formData, setFormData] = useState<Partial<NewDriverInput>>({
     employeeNumber: driver?.employeeNumber || driver?.driverNumber || '',
+    updatedAt: driver?.updatedAt,
     driverNumber: driver?.driverNumber || driver?.employeeNumber || '',
     firstName: driver?.firstName || '',
     lastName: driver?.lastName || '',
