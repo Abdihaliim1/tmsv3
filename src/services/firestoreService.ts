@@ -134,7 +134,7 @@ export async function saveDocument<T extends { id: string }>(
     const docRef = getDocRef(tenantId, collectionName, data.id);
     const dataToSave = removeUndefinedValues({
       ...data,
-      updatedAt: new Date().toISOString(),
+      updatedAt: (data as { updatedAt?: string }).updatedAt || new Date().toISOString(),
     });
 
     await setDoc(docRef, dataToSave, { merge: true });
@@ -367,7 +367,7 @@ export async function updateDocumentWithVersion<T extends { id: string; updatedA
   const ref = doc(db, `tenants/${tenantId}/${collectionName}`, record.id);
   const payload = removeUndefinedValues({
     ...record,
-    updatedAt: new Date().toISOString(),
+    updatedAt: record.updatedAt || new Date().toISOString(),
   }) as Record<string, unknown>;
   try {
     await runTransaction(db, async transaction => {
@@ -430,7 +430,7 @@ export const saveEmployee = async (tenantId: string, employee: Employee) => {
   const payload = removeUndefinedValues({
     ...rest,
     ...(last4 ? { ssnLast4: last4 } : {}),
-    updatedAt: new Date().toISOString(),
+    updatedAt: employee.updatedAt || new Date().toISOString(),
   }) as Record<string, unknown>;
   payload.ssn = deleteField();
   await setDoc(doc(db, `tenants/${tenantId}/employees`, employee.id), payload, { merge: true });
