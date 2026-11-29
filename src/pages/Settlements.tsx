@@ -31,6 +31,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
+import { validateSettlementManualEntries } from '../services/part2T3d';
 import { findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -961,6 +962,12 @@ const Settlements: React.FC = () => {
       periodEndDate = new Date(periodStartDate);
       periodEndDate.setDate(periodStartDate.getDate() + 6);
     }
+    const manualCheck = validateSettlementManualEntries({
+      insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
+      cashAdvance: advancesDeduction, other: otherDeduction,
+      tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
+    });
+    if (!manualCheck.ok) { alert(manualCheck.error); return; }
     const weekStart = periodStartDate;
     const weekEnd = periodEndDate;
 

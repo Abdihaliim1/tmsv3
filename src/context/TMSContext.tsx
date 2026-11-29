@@ -54,7 +54,7 @@ import {
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { isSettlementLocked, buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative } from '../services/dataSafety';
-import { validateInvoiceAmount } from '../services/part2T3d';
+import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -1666,7 +1666,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     setTrucks(prev => prev.map(t => t.id === id ? updatedTruck! : t));
     if (updatedTruck) {
-      saveTruck(tenantId || 'default', updatedTruck).catch(e => console.error('Failed to save truck:', e));
+      saveTruck(tenantId || 'default', updatedTruck).catch(e => { console.error('Failed to save truck:', e); alert('Failed to save truck: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
@@ -2075,7 +2075,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
-    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => console.error('Failed to save invoice:', e));
+    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => { console.error('Failed to save invoice:', e); alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error')); });
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
@@ -2367,7 +2367,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     setSettlements(prev => prev.map(s => s.id === id ? updatedSettlement! : s));
     if (updatedSettlement) {
-      saveSettlement(tenantId || 'default', updatedSettlement).catch(e => console.error('Failed to save settlement:', e));
+      saveSettlement(tenantId || 'default', updatedSettlement).catch(e => { console.error('Failed to save settlement:', e); alert('Failed to save settlement: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
@@ -2872,7 +2872,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updatedAt: new Date().toISOString(),
     };
     setCustomers(prev => [newCustomer, ...prev]);
-    saveCustomer(tenantId || 'default', newCustomer).catch(e => console.error('Failed to save customer:', e));
+    saveCustomer(tenantId || 'default', newCustomer).catch(e => { console.error('Failed to save customer:', e); alert('Failed to save customer: ' + (e instanceof Error ? e.message : 'Unknown error')); });
   };
 
   const updateCustomer = (id: string, updates: Partial<CustomerEntity>) => {
@@ -3008,6 +3008,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addTrip = (input: NewTripInput): string => {
+    const tripMiles = (input as unknown as { totalMiles?: number; miles?: number }).totalMiles ?? (input as unknown as { miles?: number }).miles;
+    if (tripMiles !== undefined) {
+      const milesCheck = validateTripMiles(tripMiles);
+      if (!milesCheck.ok) throw new Error(milesCheck.error);
+    }
     const dateOrderError = assertDeliveryOnOrAfterPickup(input.pickupDate, input.deliveryDate);
     if (dateOrderError) throw new Error(dateOrderError);
 
@@ -3035,7 +3040,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     };
 
     setTrips(prev => [newTrip, ...prev]);
-    saveTrip(tenantId || 'default', newTrip).catch(e => console.error('Failed to save trip:', e));
+    saveTrip(tenantId || 'default', newTrip).catch(e => { console.error('Failed to save trip:', e); alert('Failed to save trip: ' + (e instanceof Error ? e.message : 'Unknown error')); });
 
     logger.info('[TMSContext] Trip created', { id, tripNumber });
     return id;
