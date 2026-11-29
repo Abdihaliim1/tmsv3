@@ -26,6 +26,7 @@ import {
   FactoringTransaction,
   Employee,
 } from '../types';
+import { rowsToCsv } from './dataSafety';
 
 /**
  * Export loads to CSV
@@ -81,9 +82,7 @@ export function exportLoadsToCSV(loads: Load[]): string {
     load.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -128,9 +127,7 @@ export function exportInvoicesToCSV(invoices: Invoice[]): string {
     invoice.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -175,9 +172,7 @@ export function exportSettlementsToCSV(settlements: Settlement[]): string {
     settlement.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -216,9 +211,7 @@ export function exportDriversToCSV(drivers: Driver[]): string {
     driver.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 export type TenantSnapshotParams = {

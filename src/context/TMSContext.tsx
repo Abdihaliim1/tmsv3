@@ -53,6 +53,7 @@ import {
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { isSettlementLocked, buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
+import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative } from '../services/dataSafety';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -570,6 +571,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addLoad = async (input: NewLoadInput) => {
+    const rateCheck = validateLoadRate(input.rate, String(input.status));
+    if (!rateCheck.ok) throw new Error(rateCheck.error);
     // Sanitize user input before saving
     const sanitizedInput = sanitizeLoadInput(input) as NewLoadInput;
     const dispatcher = sanitizedInput.dispatcherId
@@ -716,8 +719,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const updateLoad = async (id: string, updates: Partial<Load>, reason?: string): Promise<void> => {
     const oldLoad = loads.find(l => l.id === id);
-    if (!oldLoad) {
-      return Promise.reject(new Error('Load not found'));
+    if (!oldLoad) return Promise.reject(new Error('Load not found'));
+    try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
+    if (updates.rate !== undefined) {
+      const rateCheck = validateLoadRate(updates.rate, String(updates.status || oldLoad.status));
+      if (!rateCheck.ok) return Promise.reject(new Error(rateCheck.error));
     }
 
     // Sanitize user input in updates before processing
@@ -1440,7 +1446,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   // Employee functions
   const addEmployee = async (input: NewEmployeeInput): Promise<void> => {
     const newEmployee: Employee = {
-      ...input,
+      ...sanitizeDriverSsn(input as Driver),
       id: generateShortId(),
       employeeNumber: input.employeeNumber || input.driverNumber || `EMP-${employees.length + 101}`,
       employeeType: input.employeeType || 'driver', // Default to driver if not specified
@@ -1476,8 +1482,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
-
-    const history = appendEmployeeHistory(employee, updates, authUser?.email || authUser?.uid);
+    try { assertCurrentVersion(employee.updatedAt, updates.updatedAt); } catch (error) { alert((error as Error).message); return; }
+    const safeUpdates = sanitizeDriverSsn(updates as Driver);
+    const history = appendEmployeeHistory(employee, safeUpdates as Partial<Employee>, authUser?.email || authUser?.uid);
     const statusPatch: Partial<Employee> = {};
     if (updates.status && updates.status !== 'active' && employee.status === 'active') {
       statusPatch.deactivatedAt = new Date().toISOString();
@@ -1488,7 +1495,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const updatedEmployee: Employee = {
       ...employee,
-      ...updates,
+      ...safeUpdates,
       ...statusPatch,
       history,
       driverNumber: updates.employeeNumber || employee.employeeNumber || employee.driverNumber,
@@ -1523,6 +1530,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteEmployee = (id: string) => {
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
+    const personReason = personDeleteBlockReason(employee, loads, settlements);
+    if (personReason) { alert(personReason); return; }
 
     const linkedLoads = loads.filter(load => load.driverId === id || load.dispatcherId === id);
     const linkedTrips = trips.filter(t => t.driverId === id || t.dispatcherId === id);
@@ -1617,38 +1626,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteTruck = (id: string) => {
     const truck = trucks.find(t => t.id === id);
     if (!truck) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.truckId === id);
-    // Check for linked drivers (drivers with this truck assigned via unitNumber)
-    const linkedDrivers = employees.filter(e => e.unitNumber === truck.truckNumber);
-
-    if (linkedLoads.length > 0 || linkedDrivers.length > 0) {
-      const loadList = linkedLoads.map(l => l.loadNumber).slice(0, 3).join(', ');
-      const driverList = linkedDrivers.map(d => `${d.firstName} ${d.lastName}`).slice(0, 3).join(', ');
-
-      let message = `Truck ${truck.truckNumber} is linked to:\n`;
-      if (linkedLoads.length > 0) {
-        message += `- ${linkedLoads.length} load(s): ${loadList}${linkedLoads.length > 3 ? '...' : ''}\n`;
-      }
-      if (linkedDrivers.length > 0) {
-        message += `- ${linkedDrivers.length} driver(s): ${driverList}${linkedDrivers.length > 3 ? '...' : ''}\n`;
-      }
-      message += '\nDeleting will unlink this truck. Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.truckId === id ? { ...load, truckId: undefined } : load
-      ));
-      // Note: Drivers are linked via unitNumber matching truckNumber, not assignedTruckId
-    }
-
-    setTrucks(prev => prev.filter(truck => truck.id !== id));
-    firestoreDeleteTruck(tenantId || 'default', id).catch(e => console.error('Failed to delete truck:', e));
+    const reason = truckDeleteBlockReason(truck, loads, trips);
+    if (reason) { alert(reason); return; }
+    if (!window.confirm(`Permanently delete truck ${truck.number || truck.truckNumber}?`)) return;
+    setTrucks(prev => prev.filter(t => t.id !== id));
+    firestoreDeleteTruck(tenantId || 'default', id).catch(e => alert('Failed to delete truck: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
   const addTrailer = (input: NewTrailerInput): string => {
@@ -2442,6 +2424,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addExpense = async (input: NewExpenseInput): Promise<void> => {
+    const amountCheck = validateNonNegative(input.amount, 'Expense amount');
+    if (!amountCheck.ok) throw new Error(amountCheck.error);
     const newExpense: Expense = {
       ...input,
       type: (input.type || 'other') as Expense['type'],
@@ -2819,6 +2803,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   // Customer functions (unified customer database)
   const addCustomer = (input: NewCustomerInput) => {
+    if (isDuplicateCustomer(input, customers)) { alert(CUSTOMER_DUPLICATE_MESSAGE); return; }
     const searchKey = generateSearchKey(input.name, input.aliases || []);
     const prefixes = generatePrefixes(searchKey);
 
@@ -2836,6 +2821,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateCustomer = (id: string, updates: Partial<CustomerEntity>) => {
+    const current = customers.find(c => c.id === id);
+    if (!current) return;
+    try { assertCurrentVersion(current.updatedAt, updates.updatedAt); } catch (error) { alert((error as Error).message); return; }
+    if (isDuplicateCustomer({ ...current, ...updates, id }, customers)) { alert(CUSTOMER_DUPLICATE_MESSAGE); return; }
     let updatedCustomer: CustomerEntity | null = null;
 
     setCustomers(prev => prev.map(customer => {
@@ -2853,35 +2842,18 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }));
 
     if (updatedCustomer) {
-      saveCustomer(tenantId || 'default', updatedCustomer).catch(e => console.error('Failed to update customer:', e));
+      saveCustomer(tenantId || 'default', updatedCustomer).catch(e => { console.error('Failed to update customer:', e); alert('Failed to update customer: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
   const deleteCustomer = (id: string) => {
     const customer = customers.find(c => c.id === id);
     if (!customer) return;
-
-    // Check for linked loads (if customerId is used)
-    const linkedLoads = loads.filter(load => load.customerId === id);
-
-    if (linkedLoads.length > 0) {
-      const message =
-        `${customer.name} is used in ${linkedLoads.length} load(s).\n\n` +
-        'Deleting will unlink this customer from these loads.\n' +
-        'Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink customer from loads
-      linkedLoads.forEach(load => {
-        updateLoad(load.id, { customerId: undefined });
-      });
-    }
-
+    const reason = customerDeleteBlockReason(customer, loads, invoices);
+    if (reason) { alert(reason); return; }
+    if (!window.confirm(`Permanently delete ${customer.name}?`)) return;
     setCustomers(prev => prev.filter(c => c.id !== id));
-    firestoreDeleteCustomer(tenantId || 'default', id).catch(e => console.error('Failed to delete customer:', e));
+    firestoreDeleteCustomer(tenantId || 'default', id).catch(e => alert('Failed to delete customer: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
   // ============================================================================
@@ -3936,6 +3908,7 @@ export const useTMS = () => {
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
         updateExpense: async () => { },

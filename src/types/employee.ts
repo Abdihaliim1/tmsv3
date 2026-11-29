@@ -97,6 +97,7 @@ export interface Employee {
   // Tax ID
   taxIdType?: 'ssn' | 'ein';
   ssn?: string;
+  ssnLast4?: string;
   ein?: string;
   
   // Dispatcher-specific

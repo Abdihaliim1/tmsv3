@@ -6,6 +6,7 @@ import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInp
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
 import { hydrateDriverPaymentForm, buildNormalizedPaymentSave } from '../services/driverPaymentNormalize';
+import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative } from '../services/dataSafety';
 import { canPerformAction, UserRole } from '../services/rbac';
 
 export type EmployeeViewMode = 'all' | 'drivers' | 'dispatchers';
@@ -659,7 +660,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
     dispatcherCommissionRate: driver?.dispatcherCommissionRate || 0,
     commissionBase: driver?.commissionBase || 'gross',
     dob: driver?.dob || '',
-    ssn: driver?.ssn || '',
+    ssn: driver?.ssnLast4 ? maskSsn(driver.ssnLast4) : (driver?.ssn ? maskSsn(driver.ssn) : ''),
     address: driver?.address || '',
     city: driver?.city || '',
     state: driver?.state || '',
@@ -826,7 +827,13 @@ const DriverModal: React.FC<DriverModalProps> = ({
       }
     }
 
-    onSave(formData as NewDriverInput);
+    if (formData.payment?.weeklyInsurance != null) {
+      const weekly = validateNonNegative(formData.payment.weeklyInsurance, 'Weekly insurance');
+      if (!weekly.ok) { alert(weekly.error); return; }
+    }
+    const safe = sanitizeDriverSsn(formData as any);
+    safe.ssnLast4 = ssnLast4((formData as any).ssn) || safe.ssnLast4;
+    onSave(safe as NewDriverInput);
   };
 
   const US_STATES = [
