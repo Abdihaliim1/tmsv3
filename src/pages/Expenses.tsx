@@ -203,6 +203,8 @@ const Expenses: React.FC = () => {
       status: 'pending',
       description: '',
       amount: undefined,
+      gallons: undefined,
+      state: '',
       receipt: undefined,
     });
     setSelectedDriverId('');
@@ -667,6 +669,10 @@ const Expenses: React.FC = () => {
                 alert(`Expense amount cannot exceed $${MAX_EXPENSE_AMOUNT.toLocaleString()}.`);
                 return;
               }
+              if (formData.type === 'fuel') {
+                if (!/^[A-Za-z]{2}$/.test(String(formData.state || ''))) { alert('Fuel expenses require a 2-letter state.'); return; }
+                if (!(Number(formData.gallons) > 0)) { alert('Fuel expenses require gallons greater than 0.'); return; }
+              }
               const description = String(formData.description || '').trim();
               if (!description) {
                 alert('Description is required.');
@@ -853,6 +859,23 @@ const Expenses: React.FC = () => {
                 />
                 <p className="text-xs text-slate-500 mt-1">Maximum ${MAX_EXPENSE_AMOUNT.toLocaleString()}</p>
               </div>
+
+              {formData.type === 'fuel' && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">State <span className="text-red-500">*</span></label>
+                    <input value={formData.state || ''} maxLength={2} required
+                      onChange={e => setFormData({ ...formData, state: e.target.value.toUpperCase() })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="TX" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Gallons <span className="text-red-500">*</span></label>
+                    <input type="number" min="0.01" step="0.001" required value={formData.gallons || ''}
+                      onChange={e => setFormData({ ...formData, gallons: Number(e.target.value) || 0 })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0.000" />
+                  </div>
+                </div>
+              )}
 
               {/* Receipt Upload */}
               <div>

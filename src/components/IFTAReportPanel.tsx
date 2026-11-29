@@ -55,7 +55,7 @@ const IFTAReportPanel: React.FC = () => {
         <tbody>{report.states.map(s => <tr key={s.state}><td>{s.state}</td><td>{s.taxableMiles}</td><td>{s.taxableGallons}</td><td>{s.taxPaidGallons}</td><td>{s.netGallons}</td><td>{s.rate}</td><td>${s.taxDue.toFixed(2)}</td></tr>)}</tbody>
       </table>
       <div className="font-semibold">Total {report.totalDue >= 0 ? 'due' : 'credit'}: ${Math.abs(report.totalDue).toFixed(2)} (MPG {report.mpg.toFixed(2)})</div>
-      {report.warnings.length > 0 && <ul className="text-sm text-amber-700 list-disc pl-5">{report.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+      {report.warnings.length > 0 && <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"><strong>Missing IFTA data:</strong><ul className="list-disc pl-5">{report.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
     </div>
   );
 };

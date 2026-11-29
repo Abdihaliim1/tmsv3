@@ -6,7 +6,7 @@ import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInp
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
 import { hydrateDriverPaymentForm, buildNormalizedPaymentSave } from '../services/driverPaymentNormalize';
-import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative } from '../services/dataSafety';
+import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative, rowsToCsv } from '../services/dataSafety';
 import { canPerformAction, UserRole } from '../services/rbac';
 
 export type EmployeeViewMode = 'all' | 'drivers' | 'dispatchers';
@@ -173,8 +173,8 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
 
   // Export handler - memoized
   const handleExport = useCallback(() => {
-    const csv = [
-      ['Employee #', 'Name', 'Employee Type', 'Status', 'Type', 'Payment Type', 'Rate', 'Phone', 'Email'].join(','),
+    const csv = rowsToCsv([
+      ['Employee #', 'Name', 'Employee Type', 'Status', 'Type', 'Payment Type', 'Rate', 'Phone', 'Email'],
       ...filteredEmployees.map(employee => [
         employee.employeeNumber || employee.driverNumber || '',
         `${employee.firstName} ${employee.lastName}`,
@@ -185,8 +185,8 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
         (employee.employeeType === 'driver' || employee.employeeType === 'owner_operator') ? getPaymentDisplay(employee as Driver) : 'N/A',
         employee.phone,
         employee.email,
-      ].join(','))
-    ].join('\n');
+      ]),
+    ]);
 
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

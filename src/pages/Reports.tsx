@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DollarSign, MapPin, Package, TrendingUp, Download, Printer, ArrowUp, ArrowDown } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
+import { rowsToCsv } from '../services/dataSafety';
 import { LoadStatus } from '../types';
 import { calculateCompanyRevenue } from '../services/utils';
 import {
@@ -610,34 +611,37 @@ const Reports: React.FC = () => {
     const date = new Date().toISOString().split('T')[0];
 
     switch (currentTab) {
-      case 'overview':
+      case 'overview': {
         filename = `overview-report-${date}.csv`;
-        csvContent = 'Metric,Amount\n';
-        csvContent += `Total Revenue,${formatCurrency(data.revenue)}\n`;
-        csvContent += `Total Miles,${data.miles}\n`;
-        csvContent += `Loads Completed,${data.loads}\n`;
-        csvContent += `Total Driver Pay,${formatCurrency(data.driverPay)}\n`;
-        csvContent += `Dispatcher Commission,${formatCurrency(data.dispatcherCost || data.expenseBreakdown?.dispatchFees || 0)}\n`;
-        csvContent += `Factoring Fees (Actual + Accrued),${formatCurrency(data.factoringExpenses || data.expenseBreakdown?.factoringFees || 0)}\n`;
-        csvContent += `Factoring Fees Actual,${formatCurrency(data.factoringActualFees || 0)}\n`;
-        csvContent += `Factoring Fees Accrued,${formatCurrency(data.factoringAccruedFees || 0)}\n`;
-        csvContent += `Factored Revenue,${formatCurrency(data.factoredRevenue || 0)}\n`;
-        csvContent += `Unfactored Revenue,${formatCurrency(data.unfactoredRevenue || 0)}\n`;
-        csvContent += `Factoring Coverage %,${(data.factoringCoveragePercent ?? 0).toFixed(2)}%\n`;
-        csvContent += `Total Expenses,${formatCurrency(data.expenses)}\n`;
-        csvContent += `Net Profit,${formatCurrency(data.netProfit)}\n`;
-        csvContent += `Profit Margin,${data.profitMargin.toFixed(1)}%\n`;
+        csvContent = rowsToCsv([
+          ['Metric', 'Amount'],
+          ['Total Revenue', formatCurrency(data.revenue)],
+          ['Total Miles', data.miles],
+          ['Loads Completed', data.loads],
+          ['Total Driver Pay', formatCurrency(data.driverPay)],
+          ['Dispatcher Commission', formatCurrency(data.dispatcherCost || data.expenseBreakdown?.dispatchFees || 0)],
+          ['Factoring Fees (Actual + Accrued)', formatCurrency(data.factoringExpenses || data.expenseBreakdown?.factoringFees || 0)],
+          ['Factoring Fees Actual', formatCurrency(data.factoringActualFees || 0)],
+          ['Factoring Fees Accrued', formatCurrency(data.factoringAccruedFees || 0)],
+          ['Factored Revenue', formatCurrency(data.factoredRevenue || 0)],
+          ['Unfactored Revenue', formatCurrency(data.unfactoredRevenue || 0)],
+          ['Factoring Coverage %', `${(data.factoringCoveragePercent ?? 0).toFixed(2)}%`],
+          ['Total Expenses', formatCurrency(data.expenses)],
+          ['Net Profit', formatCurrency(data.netProfit)],
+          ['Profit Margin', `${data.profitMargin.toFixed(1)}%`],
+        ]);
         break;
+      }
       case 'revenue':
         filename = `revenue-report-${date}.csv`;
-        csvContent = 'Month,Revenue\n';
-        data.monthlyRevenue.labels.forEach((label, i) => {
-          csvContent += `${label},${formatCurrency(data.monthlyRevenue.values[i])}\n`;
-        });
+        csvContent = rowsToCsv([
+          ['Month', 'Revenue'],
+          ...data.monthlyRevenue.labels.map((label, i) => [label, formatCurrency(data.monthlyRevenue.values[i])]),
+        ]);
         break;
       default:
         filename = `report-${date}.csv`;
-        csvContent = 'No data available\n';
+        csvContent = rowsToCsv([['Message'], ['No data available']]);
     }
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

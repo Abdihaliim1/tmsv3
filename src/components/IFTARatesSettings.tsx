@@ -36,6 +36,23 @@ const IFTARatesSettings: React.FC = () => {
           <input type="date" value={table.effectiveDate} onChange={e => setTable(prev => ({ ...prev, effectiveDate: e.target.value }))}
             className="mt-1 w-full border border-slate-300 rounded px-2 py-1" /></label>
       </div>
+      <div className="mt-3">
+        <label className="block text-sm text-slate-600 mb-1">Import rates CSV (state,rate in cents per gallon)</label>
+        <input type="file" accept=".csv,text/csv" onChange={async e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const text = await file.text();
+          const next = { ...table, rates: { ...table.rates } };
+          text.split(/\r?\n/).forEach(line => {
+            const [state, rate] = line.split(',').map(v => v.trim());
+            if (/^[A-Za-z]{2}$/.test(state) && Number.isFinite(Number(rate))) {
+              next.rates[state.toUpperCase()] = Number(rate);
+            }
+          });
+          setTable(next);
+          e.currentTarget.value = '';
+        }} className="block text-sm" />
+      </div>
       <div className="mt-3 flex items-center gap-3">
         <button type="button" onClick={save} className="px-4 py-2 bg-blue-600 text-white rounded">Save IFTA Rates</button>
         {saved && <span className="text-sm text-green-700">Saved</span>}

@@ -5,6 +5,24 @@ import { defaultIFTARates } from '../iftaRates';
 const rates = { ...defaultIFTARates(), rates: { TX: 20, OK: 10 } };
 
 describe('T3 IFTA', () => {
+  it('warns when a state rate is zero', () => {
+    const zeroRates = { ...rates, rates: { TX: 0 } };
+    const r = calculateIFTAReturn({
+      quarter: 'Q1', year: 2026, rates: zeroRates,
+      stateMiles: [{ date: '2026-01-05', state: 'TX', miles: 100 }], fuelPurchases: [],
+    });
+    expect(r.warnings).toContain('No IFTA rate for TX');
+  });
+
+  it('counts a fuel expense with state and gallons as tax paid', () => {
+    const r = calculateIFTAReturn({
+      quarter: 'Q1', year: 2026, rates,
+      stateMiles: [{ date: '2026-01-05', state: 'TX', miles: 100 }],
+      fuelPurchases: [{ date: '2026-01-05', state: 'TX', gallons: 10 }],
+    });
+    expect(r.states.find(s => s.state === 'TX')?.taxPaidGallons).toBe(10);
+  });
+
   it('calculates exact tax due to the cent', () => {
     const r = calculateIFTAReturn({
       quarter: 'Q1', year: 2026, rates,

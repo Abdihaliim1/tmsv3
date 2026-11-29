@@ -1468,6 +1468,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   // Employee functions
   const addEmployee = async (input: NewEmployeeInput): Promise<void> => {
+    for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
+      const value = (input.payment as Record<string, unknown> | undefined)?.[key];
+      if (value !== undefined) {
+        const check = validateNonNegative(value, label);
+        if (!check.ok) { alert(check.error); return; }
+      }
+    }
     const newEmployee: Employee = {
       ...sanitizeDriverSsn(input as Driver),
       id: generateShortId(),
@@ -1507,6 +1514,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
     try { assertCurrentVersion(employee.updatedAt, updates.updatedAt); } catch (error) { alert((error as Error).message); return; }
+    for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
+      const value = (updates.payment as Record<string, unknown> | undefined)?.[key];
+      if (value !== undefined) {
+        const check = validateNonNegative(value, label);
+        if (!check.ok) { alert(check.error); return; }
+      }
+    }
     const safeUpdates = sanitizeDriverSsn(updates as Driver);
     const history = appendEmployeeHistory(employee, safeUpdates as Partial<Employee>, authUser?.email || authUser?.uid);
     const statusPatch: Partial<Employee> = {};

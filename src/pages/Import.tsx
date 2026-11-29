@@ -185,7 +185,9 @@ const Import: React.FC = () => {
         type: ['type', 'category', 'expensetype'],
         amount: ['amount', 'cost', 'price'],
         date: ['date', 'expensedate', 'transactiondate'],
-        description: ['description', 'desc', 'notes', 'memo']
+        description: ['description', 'desc', 'notes', 'memo'],
+        state: ['state', 'fuelstate'],
+        gallons: ['gallons', 'gal', 'fuelgallons']
       },
       customers: {
         name: ['name', 'customername', 'companyname', 'brokername'],

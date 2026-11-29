@@ -1194,10 +1194,10 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     {trucks.length === 0 ? (
                       <option value="" disabled>No trucks available. Add trucks in Fleet page.</option>
                     ) : (() => {
-                      const availableTrucks = trucks.filter(t => t.status === 'available' || t.status === 'in_transit');
+                      const availableTrucks = trucks.filter(t => t.status !== 'inactive' && (t.status === 'available' || t.status === 'in_transit'));
                       if (availableTrucks.length === 0) {
                         // Show all trucks if none are available, with status indicator
-                        return trucks.map(truck => (
+                        return trucks.filter(t => t.status !== 'inactive').map(truck => (
                           <option key={truck.id} value={truck.id}>
                             {truck.number} - {truck.make} {truck.model} {truck.year} ({truck.status || 'unknown'})
                           </option>
