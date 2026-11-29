@@ -377,7 +377,17 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         // Set all state
         setLoads(loadsData);
-        setEmployees(employeesData);
+        const legacySsn = employeesData.filter(e => !!e.ssn);
+        if (legacySsn.length) {
+          const cleaned = employeesData.map(e => e.ssn ? sanitizeDriverSsn(e as Driver) : e);
+          setEmployees(cleaned);
+          legacySsn.forEach(e => {
+            const safe = sanitizeDriverSsn(e as Driver);
+            saveEmployee(tenantId, safe as Employee).catch(error => console.error('SSN cleanup failed', error));
+          });
+        } else {
+          setEmployees(employeesData);
+        }
         setInvoices(invoicesData);
         setSettlements(settlementsData);
         setTrucks(trucksData);

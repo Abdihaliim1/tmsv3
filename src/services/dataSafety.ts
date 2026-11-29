@@ -25,8 +25,18 @@ export function maskSsn(last4?: string): string {
   return digits ? `***-**-${digits}` : '';
 }
 export function sanitizeDriverSsn<T extends Partial<Driver>>(driver: T): T {
-  const last4 = driver.ssnLast4 ? ssnLast4(driver.ssnLast4) : ssnLast4(driver.ssn);
-  return { ...driver, ssn: undefined, ssnLast4: last4 || undefined } as T;
+  // Status/truck-only updates must not wipe an existing ssnLast4.
+  if (!Object.prototype.hasOwnProperty.call(driver, 'ssn')) return driver;
+  const last4 = ssnLast4(driver.ssn) || ssnLast4(driver.ssnLast4);
+  return { ...driver, ssn: undefined, ssnLast4: last4 || driver.ssnLast4 } as T;
+}
+
+/** Payload flags for Firestore: full SSN is always deleted, last4 retained. */
+export function employeeSsnSavePayload(driver: Partial<Driver>): { ssnLast4?: string; deleteSsn: true } {
+  return {
+    ssnLast4: ssnLast4(driver.ssn) || ssnLast4(driver.ssnLast4) || undefined,
+    deleteSsn: true,
+  };
 }
 
 export function normalizeCustomerKey(name?: string): string {

@@ -5,6 +5,7 @@
  * Data is stored at: tenants/{tenantId}/{collection}/{docId}
  */
 
+import { ssnLast4 } from './dataSafety';
 import {
   collection,
   doc,
@@ -394,7 +395,14 @@ export async function clearLoadInvoiceLinks(
 }
 export const saveInvoice = (tenantId: string, invoice: Invoice) => saveDocument(tenantId, 'invoices', invoice);
 export const saveSettlement = (tenantId: string, settlement: Settlement) => saveDocument(tenantId, 'settlements', settlement);
-export const saveEmployee = (tenantId: string, employee: Employee) => saveDocument(tenantId, 'employees', employee);
+export const saveEmployee = async (tenantId: string, employee: Employee) => {
+  const { ssn: _ssn, ...rest } = employee as Employee & { ssn?: string };
+  await setDoc(doc(db, `tenants/${tenantId}/employees`, employee.id), {
+    ...rest,
+    ssn: deleteField(),
+    ssnLast4: ssnLast4(employee.ssn) || ssnLast4(employee.ssnLast4) || undefined,
+  }, { merge: true });
+};
 export const saveTruck = (tenantId: string, truck: Truck) => saveDocument(tenantId, 'trucks', truck);
 export const saveTrailer = (tenantId: string, trailer: Trailer) => saveDocument(tenantId, 'trailers', trailer);
 export const saveExpense = (tenantId: string, expense: Expense) => saveDocument(tenantId, 'expenses', expense);
