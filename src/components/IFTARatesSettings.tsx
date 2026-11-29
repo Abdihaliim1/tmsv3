@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useCompany } from '../context/CompanyContext';
 import { defaultIFTARates, IFTARateTable } from '../services/iftaRates';
+import { parseIFTARatesCsv } from '../services/part2T3d';
 
 const STATES = ['AL','AZ','AR','CA','CO','CT','DE','FL','GA','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
@@ -42,13 +43,7 @@ const IFTARatesSettings: React.FC = () => {
           const file = e.target.files?.[0];
           if (!file) return;
           const text = await file.text();
-          const next = { ...table, rates: { ...table.rates } };
-          text.split(/\r?\n/).forEach(line => {
-            const [state, rate] = line.split(',').map(v => v.trim());
-            if (/^[A-Za-z]{2}$/.test(state) && Number.isFinite(Number(rate))) {
-              next.rates[state.toUpperCase()] = Number(rate);
-            }
-          });
+          const next = parseIFTARatesCsv(text, table);
           setTable(next);
           e.currentTarget.value = '';
         }} className="block text-sm" />

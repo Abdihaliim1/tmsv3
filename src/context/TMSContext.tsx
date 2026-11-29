@@ -54,6 +54,7 @@ import {
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { isSettlementLocked, buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative } from '../services/dataSafety';
+import { validateInvoiceAmount } from '../services/part2T3d';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -1732,6 +1733,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
+    const amountCheck = validateInvoiceAmount(input.amount);
+    if (!amountCheck.ok) throw new Error(amountCheck.error);
     // Invoice number uniqueness (case-insensitive)
     const proposedNumber = (input.invoiceNumber || '').trim();
     if (proposedNumber) {
