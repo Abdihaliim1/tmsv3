@@ -5,7 +5,9 @@ import {
   Printer, Download, Calendar, RefreshCw, Phone
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
+import { getLoadBusinessDate } from '../services/businessLogic';
 import { useCompany } from '../context/CompanyContext';
+import IFTAReportPanel from '../components/IFTAReportPanel';
 import { calculateCompanyRevenue } from '../services/utils';
 import {
   getLoadMiles,
@@ -212,6 +214,7 @@ const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <p className="text-xs text-slate-500">
               Net profit for period: {fmtMoney(financials.netProfit)}. This is a management summary — not a filed tax return.
             </p>
+            <IFTAReportPanel />
           </div>
         );
       }}
@@ -1162,7 +1165,7 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
 
     // Filter loads by period
     const filteredLoads = loads.filter(load => {
-      const date = tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '');
+      const date = getLoadBusinessDate(load);
       if (!date) return false;
       return date >= periodStart && date <= periodEnd;
     });
@@ -1524,7 +1527,7 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
 
     // Filter loads by period (delivered through paid)
     const filteredLoads = loads.filter(load => {
-      const date = tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '');
+      const date = getLoadBusinessDate(load);
       return !!date && isRevenueLoadStatus(load.status) && date >= periodStart && date <= periodEnd;
     });
 

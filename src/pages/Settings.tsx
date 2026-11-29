@@ -5,6 +5,7 @@ import {
   CheckCircle, X, Loader, Database, Truck
 } from 'lucide-react';
 import { useCompany } from '../context/CompanyContext';
+import IFTARatesSettings from '../components/IFTARatesSettings';
 import { useTenant } from '../context/TenantContext';
 import { useTMS } from '../context/TMSContext';
 import { CompanyProfile } from '../types';
@@ -986,6 +987,8 @@ const Settings: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            <IFTARatesSettings />
 
             {/* Save Button */}
             <div className="flex justify-end pt-4 border-t border-slate-200">

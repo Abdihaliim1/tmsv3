@@ -1,0 +1,62 @@
+import React, { useMemo, useState } from 'react';
+import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
+import { calculateIFTAReturn } from '../services/iftaService';
+import { defaultIFTARates } from '../services/iftaRates';
+import { rowsToCsv } from '../services/dataSafety';
+
+const IFTAReportPanel: React.FC = () => {
+  const { loads, expenses, drivers } = useTMS();
+  const { companyProfile } = useCompany();
+  const now = new Date();
+  const [quarter, setQuarter] = useState<'Q1'|'Q2'|'Q3'|'Q4'>(`Q${Math.floor(now.getMonth()/3)+1}` as never);
+  const [year, setYear] = useState(now.getFullYear());
+  const report = useMemo(() => {
+    const stateMiles = loads.flatMap(load => {
+      const driver = drivers.find(d => d.id === load.driverId);
+      return (load.stateMiles || []).map(sm => ({
+        date: load.deliveryDate || load.pickupDate || '', state: sm.state, miles: sm.miles,
+        loadId: load.id, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck: true,
+      }));
+    }).filter(r => r.date && r.miles > 0);
+    const fuelPurchases = expenses.filter(e => e.type === 'fuel' && (e.gallons || 0) > 0).map(e => ({
+      date: e.date, state: (e as unknown as { state?: string }).state, gallons: e.gallons,
+      cost: e.amount, paidBy: e.paidBy === 'owner_operator' ? 'owner_operator' as const : 'company' as const,
+    }));
+    return calculateIFTAReturn({ quarter, year, rates: companyProfile.iftaRates || defaultIFTARates(), stateMiles, fuelPurchases });
+  }, [loads, expenses, drivers, quarter, year, companyProfile.iftaRates]);
+
+  const exportCsv = () => {
+    const csv = rowsToCsv([
+      ['State', 'Taxable Miles', 'Taxable Gallons', 'Tax Paid Gallons', 'Net Gallons', 'Rate', 'Tax Due'],
+      ...report.states.map(s => [s.state, s.taxableMiles, s.taxableGallons, s.taxPaidGallons, s.netGallons, s.rate, s.taxDue]),
+      ['TOTAL', report.totalMiles, '', '', '', '', report.totalDue],
+    ]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `ifta-${quarter}-${year}.csv`;
+    a.click();
+  };
+
+  return (
+    <div className="mt-6 bg-white rounded-lg border border-slate-200 p-6 space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-lg font-semibold">IFTA Fuel Tax</h3>
+        <select value={quarter} onChange={e => setQuarter(e.target.value as never)} className="border rounded px-2 py-1">
+          {['Q1','Q2','Q3','Q4'].map(q => <option key={q}>{q}</option>)}
+        </select>
+        <input type="number" value={year} onChange={e => setYear(Number(e.target.value) || now.getFullYear())} className="border rounded px-2 py-1 w-24" />
+        <button onClick={exportCsv} className="px-3 py-1 border rounded">Export CSV</button>
+        <button onClick={() => window.print()} className="px-3 py-1 border rounded">Print</button>
+      </div>
+      <p className="text-xs text-slate-500">Rates: {report.source} ({report.effectiveDate})</p>
+      <table className="w-full text-sm">
+        <thead><tr className="text-left border-b"><th>State</th><th>Miles</th><th>Taxable Gal</th><th>Tax Paid</th><th>Net</th><th>Rate</th><th>Tax Due</th></tr></thead>
+        <tbody>{report.states.map(s => <tr key={s.state}><td>{s.state}</td><td>{s.taxableMiles}</td><td>{s.taxableGallons}</td><td>{s.taxPaidGallons}</td><td>{s.netGallons}</td><td>{s.rate}</td><td>${s.taxDue.toFixed(2)}</td></tr>)}</tbody>
+      </table>
+      <div className="font-semibold">Total {report.totalDue >= 0 ? 'due' : 'credit'}: ${Math.abs(report.totalDue).toFixed(2)} (MPG {report.mpg.toFixed(2)})</div>
+      {report.warnings.length > 0 && <ul className="text-sm text-amber-700 list-disc pl-5">{report.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+    </div>
+  );
+};
+export default IFTAReportPanel;

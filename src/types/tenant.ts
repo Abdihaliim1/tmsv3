@@ -69,6 +69,7 @@ export interface CompanyProfile {
   invoicePrefix?: string;
   settlementPrefix?: string;
   factoringFeePercent?: number;
+  iftaRates?: import('../services/iftaRates').IFTARateTable;
   defaultFooterText?: string;
   updatedAt: string;
   createdAt?: string;
