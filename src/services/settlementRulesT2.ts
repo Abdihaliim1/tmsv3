@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement } from '../types';
-import { calculateDriverPay, getLumperAmount, resolveDispatcherCommission } from './businessLogic';
+import { calculateDriverPay, getLumperAmount, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -110,11 +110,43 @@ export function getRecoverableOOExpenses(
     const type = String(exp.type || exp.category || '').toLowerCase();
     const pref = EXPENSE_TYPE_MAP[type] || 'other';
     if (!prefs[pref]) return false;
-    const d = new Date(String(exp.date || exp.createdAt || ''));
+    const rawDate = String(exp.date || exp.createdAt || '');
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+      ? new Date(Number(rawDate.slice(0, 4)), Number(rawDate.slice(5, 7)) - 1, Number(rawDate.slice(8, 10)), 12)
+      : new Date(rawDate);
     return !Number.isNaN(d.getTime()) && d >= start && d <= end;
   });
 }
 
+
+export function assertSettlementMutable(status?: string): void {
+  if (isSettlementLocked(status)) throw new Error('Processed or paid settlements cannot be changed.');
+}
+
+/** Old settlements: remove already-recovered amounts from stored deductions. */
+export function deriveManualEntries(
+  settlement: Settlement,
+  expenses: Expense[] = []
+): NonNullable<Settlement['manualEntries']> {
+  const d = settlement.deductions || {};
+  const manual = {
+    insurance: Number(d.insurance) || 0,
+    fuel: Number(d.fuel) || 0,
+    dispatch: Number(d.dispatch) || 0,
+    cashAdvance: Number(d.cashAdvance) || 0,
+    other: Number(d.other) || 0,
+    tonu: 0, layover: 0, detention: 0,
+  };
+  for (const rec of settlement.recoveredExpenses || []) {
+    const exp = expenses.find(e => e.id === rec.expenseId);
+    const type = String(exp?.type || exp?.category || '').toLowerCase();
+    if (type === 'fuel') manual.fuel = Math.max(0, manual.fuel - rec.amount);
+    else if (type === 'insurance') manual.insurance = Math.max(0, manual.insurance - rec.amount);
+    else if (type.includes('maintenance') || type.includes('repair')) manual.other = Math.max(0, manual.other - rec.amount);
+    else manual.other = Math.max(0, manual.other - rec.amount);
+  }
+  return manual;
+}
 
 export type BuildSettlementTotalsInput = {
   type: 'driver' | 'dispatcher';
@@ -123,6 +155,7 @@ export type BuildSettlementTotalsInput = {
   loads: Load[];
   expenses?: Expense[];
   manualDeductions?: Settlement['deductions'];
+  manualEntries?: Settlement['manualEntries'];
   taxType?: 'w2' | '1099';
   weeklyInsurance?: number;
   insuranceEnabled?: boolean;
@@ -158,35 +191,53 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
   const isDispatcher = input.type === 'dispatcher';
   const loadPays = loads.map(load => {
     if (isDispatcher) {
-      const resolved = resolveDispatcherCommission(load, input.dispatcher as never);
+      const resolved = resolveDispatcherCommission(load, input.dispatcher as never, { ignoreStored: true });
       return { basePay: resolved.amount, detention: 0, layover: 0, tonu: 0, lumperReimbursement: 0 };
     }
-    return {
-      basePay: input.driver ? calculateDriverPay(load, input.driver) : 0,
-      detention: load.detentionAmount || 0,
-      layover: load.layoverAmount || 0,
-      tonu: load.tonuFee || 0,
-      lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0,
-    };
+    let basePay = 0;
+    let detention = 0;
+    let layover = 0;
+    let tonu = 0;
+    const hasTotal = load.driverTotalGross !== undefined && load.driverTotalGross > 0;
+    const hasBase = load.driverBasePay !== undefined && load.driverBasePay > 0;
+    if (hasTotal) {
+      basePay = load.driverTotalGross || 0;
+    } else if (hasBase) {
+      basePay = load.driverBasePay || 0;
+      detention = load.driverDetentionPay || 0;
+      layover = load.driverLayoverPay || 0;
+      tonu = load.tonuFee || 0;
+    } else if (input.driver) {
+      basePay = calculateDriverPay(load, input.driver);
+      if (resolveDriverPayment(input.driver).type !== 'percentage') {
+        detention = load.detentionAmount || 0;
+        layover = load.layoverAmount || 0;
+        tonu = load.tonuFee || 0;
+      }
+    }
+    return { basePay, detention, layover, tonu, lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0 };
   });
 
+  const entries = input.manualEntries;
   const pay = computeSettlementPay(loadPays, {
-    insurance: manual.insurance || 0,
-    fuel: manual.fuel || 0,
-    dispatch: isDispatcher ? 0 : (manual.dispatch || 0),
-    advances: manual.cashAdvance || 0,
-    other: manual.other || 0,
+    insurance: entries ? entries.insurance : (manual.insurance || 0),
+    fuel: entries ? entries.fuel : (manual.fuel || 0),
+    dispatch: isDispatcher ? 0 : (entries ? entries.dispatch : (manual.dispatch || 0)),
+    advances: entries ? entries.cashAdvance : (manual.cashAdvance || 0),
+    other: entries ? entries.other : (manual.other || 0),
+    tonu: entries?.tonu || 0,
+    layover: entries?.layover || 0,
+    detention: entries?.detention || 0,
     insuranceEnabled: !isDispatcher && !!input.insuranceEnabled,
     weeklyInsurance: input.weeklyInsurance,
     taxType: isDispatcher ? undefined : input.taxType,
     driverType: input.driver?.type,
   }, { includeDriverDeductions: !isDispatcher });
 
-  const recoveryIds = input.recoveryLoadIds ? new Set(input.recoveryLoadIds.map(String)) : null;
-  const recoveryLoads = recoveryIds ? loads.filter(l => recoveryIds.has(String(l.id))) : loads;
+  const recoveryStart = new Date(input.periodStart || (loads[0]?.deliveryDate ? `${loads[0].deliveryDate}T00:00:00` : 0));
+  const recoveryEnd = new Date(input.periodEnd || (loads[loads.length - 1]?.deliveryDate ? `${loads[loads.length - 1].deliveryDate}T23:59:59` : 8640000000000000));
   const newRecovered = (!isDispatcher && input.driver && input.driver.type === 'OwnerOperator')
-    ? getRecoverableOOExpenses(input.expenses || [], input.driver, new Date(input.periodStart || 0), new Date(input.periodEnd || 8640000000000000))
-      .filter(exp => !recoveryIds || recoveryIds.has(String(exp.loadId || '')))
+    ? getRecoverableOOExpenses(input.expenses || [], input.driver, recoveryStart, recoveryEnd)
     : [];
   const existingRecovered = input.recoveredExpenses || [];
   const recoveredMap = new Map(existingRecovered.map(r => [r.expenseId, r]));
@@ -281,21 +332,23 @@ export function buildAddLoadsPlan(input: {
   const existingIds = settlement.loadIds || (settlement.loadId ? [settlement.loadId] : []);
   const allIds = [...new Set([...existingIds, ...added.map(l => l.id)])];
   const loads = allIds.map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
+  const allDates = loads.map(l => l.deliveryDate || l.pickupDate).filter(Boolean).sort() as string[];
+  const periodStart = allDates[0] ? String(allDates[0]).slice(0, 10) : settlement.periodStart;
+  const periodEnd = allDates.length ? String(allDates[allDates.length - 1]).slice(0, 10) : settlement.periodEnd;
   const built = buildSettlementTotals({
     type: settlement.type,
     driver: input.driver,
     dispatcher: input.dispatcher,
     loads,
     expenses: input.expenses,
-    manualDeductions: settlement.deductions || {},
+    manualEntries: settlement.manualEntries || deriveManualEntries(settlement, input.expenses || []),
     taxType: settlement.taxType || input.driver?.taxType,
     weeklyInsurance: input.driver?.payment?.weeklyInsurance,
     insuranceEnabled: !!input.driver && input.driver.type === 'OwnerOperator' && !!input.driver.deductionPreferences?.insurance,
     recoveredExpenses: settlement.recoveredExpenses || [],
-    recoveryLoadIds: added.map(l => l.id),
     settlementId: settlement.id,
-    periodStart: settlement.periodStart,
-    periodEnd: settlement.periodEnd,
+    periodStart,
+    periodEnd,
   });
   const updated: Settlement = {
     ...settlement,

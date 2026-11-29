@@ -66,6 +66,10 @@ export interface Settlement {
     federal: number; state: number; socialSecurity: number; medicare: number; total: number;
   };
   recoveredExpenses?: Array<{ expenseId: string; date?: string; description: string; amount: number }>;
+  manualEntries?: {
+    insurance: number; fuel: number; dispatch: number; cashAdvance: number;
+    other: number; tonu: number; layover: number; detention: number;
+  };
   totalDeductions?: number;
   netPay?: number;
   

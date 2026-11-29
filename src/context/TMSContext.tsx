@@ -52,7 +52,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
-import { isSettlementLocked, buildAddLoadsPlan } from '../services/settlementRulesT2';
+import { isSettlementLocked, buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -2323,9 +2323,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
     const settlement = settlements.find(s => s.id === id);
-    if (settlement && isSettlementLocked(settlement.status)) {
-      console.warn('[TMS] Processed/paid settlements are immutable.');
-      return;
+    if (settlement) {
+      try { assertSettlementMutable(settlement.status); } catch (error) {
+        console.warn('[TMS] Processed/paid settlements are immutable.');
+        return;
+      }
     }
     const updatedSettlement = settlement ? { ...settlement, ...updates, updatedAt: new Date().toISOString() } : null;
 
@@ -2337,7 +2339,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
     const settlement = settlements.find(s => s.id === settlementId);
-    if (!settlement || isSettlementLocked(settlement.status)) return;
+    if (!settlement) throw new Error('Settlement not found.');
+    assertSettlementMutable(settlement.status);
     const driver = settlement.type === 'driver' ? employees.find(e => e.id === settlement.driverId) as Driver | undefined : undefined;
     const dispatcher = settlement.type === 'dispatcher' ? employees.find(e => e.id === (settlement.dispatcherId || settlement.payeeId)) : undefined;
     const plan = buildAddLoadsPlan({
@@ -2358,7 +2361,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteSettlement = (id: string, force: boolean = false) => {
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
-    if (isSettlementLocked(settlement.status)) {
+    try { assertSettlementMutable(settlement.status); } catch (error) {
       console.warn('[TMS] Processed/paid settlements cannot be deleted.');
       return;
     }

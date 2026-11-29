@@ -478,25 +478,52 @@ const Settlements: React.FC = () => {
 
   // Calculate settlement totals — every money field is a dependency; math is pure.
   const settlementTotals = useMemo(() => {
-    const { loadPays, totalMiles } = resolveLoadPays();
-    const pay = computeSettlementPay(loadPays, moneyInputs, {
-      includeDriverDeductions: settlementType === 'driver',
+    const selected = availableLoads.filter(l => selectedLoads.includes(l.id));
+    const driver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
+    const dispatcher = settlementType === 'dispatcher' ? employees.find(e => e.id === selectedDispatcherId) : undefined;
+    const built = buildSettlementTotals({
+      type: settlementType,
+      driver,
+      dispatcher: dispatcher as never,
+      loads: selected,
+      expenses,
+      manualEntries: {
+        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
+        cashAdvance: advancesDeduction, other: otherDeduction,
+        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
+      },
+      taxType: driver?.taxType,
+      weeklyInsurance: driver?.payment?.weeklyInsurance,
+      insuranceEnabled: !!driver && driver.type === 'OwnerOperator' && !!driver.deductionPreferences?.insurance,
     });
     return {
-      ...pay,
-      totalMiles,
+      ...built,
+      totalMiles: selected.reduce((sum, l) => sum + getLoadMiles(l), 0),
+      earningsBreakdown: {
+        basePay: built.loads.reduce((sum, l) => sum + (l.basePay || 0), 0),
+        detention: built.loads.reduce((sum, l) => sum + (l.detention || 0), 0) + detentionDeduction,
+        layover: built.loads.reduce((sum, l) => sum + (l.layover || 0), 0) + layoverDeduction,
+        tonu: built.loads.reduce((sum, l) => sum + (l.tonu || 0), 0) + tonuDeduction,
+        otherEarnings: 0,
+      },
     };
-    // resolveLoadPays closes over selected loads / payees — list them explicitly
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settlementType,
     selectedLoads,
     availableLoads,
-    moneyInputs,
-    selectedDriverId,
-    selectedDispatcherId,
     drivers,
     employees,
+    selectedDriverId,
+    selectedDispatcherId,
+    expenses,
+    insuranceDeduction,
+    fuelDeduction,
+    dispatchDeduction,
+    advancesDeduction,
+    otherDeduction,
+    tonuDeduction,
+    layoverDeduction,
+    detentionDeduction,
   ]);
 
   // Update period display (custom mode prefers selected-load date span when available)
@@ -1047,9 +1074,10 @@ const Settlements: React.FC = () => {
       dispatcher: settlementType === 'dispatcher' ? employees.find(e => e.id === selectedDispatcherId) as never : null,
       loads: selectedLoadObjs,
       expenses,
-      manualDeductions: {
+      manualEntries: {
         insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
         cashAdvance: advancesDeduction, other: otherDeduction,
+        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
       },
       taxType: selectedDriver?.taxType,
       weeklyInsurance: selectedDriver?.payment?.weeklyInsurance,
@@ -1071,6 +1099,11 @@ const Settlements: React.FC = () => {
       grossPay: built.grossPay,
       lumperReimbursement: built.lumperReimbursement,
       recoveredExpenses: built.recoveredExpenses,
+      manualEntries: {
+        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
+        cashAdvance: advancesDeduction, other: otherDeduction,
+        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
+      },
       taxType: selectedDriver?.taxType,
       taxes: built.taxes,
       deductions: built.deductions,
