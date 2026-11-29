@@ -68,7 +68,7 @@ export function calculateIFTAReturn(input: {
   const mpg = totalGallons > 0 ? totalMiles / totalGallons : 0;
   const states: IFTAStateResult[] = Object.entries(byState).sort(([a], [b]) => a.localeCompare(b)).map(([state, v]) => {
     const rate = Number(input.rates.rates[state]);
-    if (!Number.isFinite(rate)) warnings.push(`No IFTA rate for ${state}.`);
+    if (!Number.isFinite(rate) || rate <= 0) warnings.push(`No IFTA rate for ${state}`);
     const taxableGallons = mpg > 0 ? v.miles / mpg : 0;
     const netGallons = taxableGallons - v.gallons;
     const effectiveRate = Number.isFinite(rate) ? rate : 0;

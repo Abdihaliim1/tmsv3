@@ -18,6 +18,7 @@ export interface Expense {
   driverName?: string;
   truckId?: string;
   truckNumber?: string;
+  state?: string;
   loadId?: string;
   settlementId?: string;
   amount: number;
