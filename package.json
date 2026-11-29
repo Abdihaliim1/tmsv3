@@ -13,7 +13,10 @@
     "type-check": "tsc --noEmit",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "prepare": "husky"
+    "prepare": "husky",
+    "emulators": "firebase emulators:start --project demo-tms-test --import=./emulator-data --export-on-exit=./emulator-data",
+    "dev:test": "vite --mode test",
+    "seed:test": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -67,6 +70,7 @@
     "eslint": "^8.55.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.5",
+    "firebase-admin": "^12.7.0",
     "husky": "^9.1.7",
     "jsdom": "^27.4.0",
     "lint-staged": "^16.2.7",

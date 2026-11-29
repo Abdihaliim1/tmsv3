@@ -1,4 +1,5 @@
 
+import { USING_EMULATOR } from './lib/firebase';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -270,11 +271,14 @@ function AuthGatedContent() {
  */
 function App() {
   return (
-    <ToastProvider>
+    <>
+      {USING_EMULATOR && <div className="fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white text-center text-sm font-bold py-1">TEST MODE — Firebase Emulators</div>}
+      <ToastProvider>
       <AuthProvider>
         <AuthGatedContent />
       </AuthProvider>
-    </ToastProvider>
+      </ToastProvider>
+    </>
   );
 }
 

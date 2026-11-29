@@ -240,3 +240,32 @@ For support, email support@atsfreight.com or open an issue in the GitHub reposit
 **Version**: 2.0.0  
 **Last Updated**: 2025-01-27  
 **Status**: Active Development
+
+## Local testing
+
+Local testing uses the Firebase Emulator Suite. It never connects to the real project.
+
+```bash
+# terminal 1 — start Auth, Firestore, Storage and Emulator UI
+npm run emulators
+
+# terminal 2 — seed the emulators (emulator-only; refuses otherwise)
+npm run seed:test
+
+# terminal 2 — run Vite against the emulators
+npm run dev:test
+```
+
+Open the Vite URL, sign in with:
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@test.local | Test123! |
+| Dispatcher | dispatcher@test.local | Test123! |
+| Accountant | accountant@test.local | Test123! |
+| Driver | driver@test.local | Test123! |
+| Viewer | viewer@test.local | Test123! |
+
+Test company: `test-company`. Second tenant: `other-company`.
+The app shows a red **TEST MODE — Firebase Emulators** banner.
+Java 11+ is required by the Firebase emulators. No production Firebase project is contacted.
