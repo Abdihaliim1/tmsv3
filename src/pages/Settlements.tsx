@@ -30,7 +30,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
-import { validateSettlementManualEntries } from '../services/part2T3d';
+import { validateSettlementManualEntries, zeroManualSettlementEntries } from '../services/part2T3d';
 import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -1922,14 +1922,15 @@ const Settlements: React.FC = () => {
                       setSelectedDispatcherId(e.target.value);
                     }
                     setSelectedLoads([]);
-                    setFuelDeduction(0);
-                    setInsuranceDeduction(0);
-                    setOtherDeduction(0);
-                    setDispatchDeduction(0);
-                    setAdvancesDeduction(0);
-                    setTonuDeduction(0);
-                    setLayoverDeduction(0);
-                    setDetentionDeduction(0);
+                    const blank = zeroManualSettlementEntries();
+                    setFuelDeduction(blank.fuel);
+                    setInsuranceDeduction(blank.insurance);
+                    setOtherDeduction(blank.other);
+                    setDispatchDeduction(blank.dispatch);
+                    setAdvancesDeduction(blank.cashAdvance);
+                    setTonuDeduction(blank.tonu);
+                    setLayoverDeduction(blank.layover);
+                    setDetentionDeduction(blank.detention);
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
                 >

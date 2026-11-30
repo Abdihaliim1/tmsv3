@@ -134,3 +134,12 @@ export function shouldClearOnLogout(key: string): boolean {
 export function recoveredExpenseIds(settlement: Settlement): string[] {
   return (settlement.recoveredExpenses || []).map(r => r.expenseId);
 }
+
+export function brokerDeleteBlockReason(broker: { id: string; name?: string }, loads: Load[]): string | null {
+  const count = (loads || []).filter(l => l.brokerId === broker.id).length;
+  return count > 0 ? `${broker.name || 'This broker'} is used in ${count} load${count === 1 ? '' : 's'}. Mark inactive instead.` : null;
+}
+export function trailerDeleteBlockReason(trailer: { id: string; trailerNumber?: string }, loads: Load[]): string | null {
+  const count = (loads || []).filter(l => l.trailerId === trailer.id).length;
+  return count > 0 ? `Trailer ${trailer.trailerNumber || ''} is on ${count} load${count === 1 ? '' : 's'}. Mark inactive instead.`.trim() : null;
+}

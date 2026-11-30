@@ -68,14 +68,14 @@ export function exportLoadsToCSV(loads: Load[]): string {
     `${load.destCity}, ${load.destState}`,
     load.pickupDate || '',
     load.deliveryDate || '',
-    load.miles?.toString() || '0',
-    load.rate?.toFixed(2) || '0.00',
-    (load.fscAmount || 0).toFixed(2),
-    (load.grandTotal || load.rate || 0).toFixed(2),
-    load.ratePerMile?.toFixed(2) || '0.00',
-    load.driverBasePay?.toFixed(2) || '0.00',
-    (load.dispatcherCommissionAmount || 0).toFixed(2),
-    ((load.grandTotal || load.rate || 0) - (load.driverBasePay || 0) - (load.dispatcherCommissionAmount || 0)).toFixed(2),
+    load.miles ?? 0,
+    load.rate ?? 0,
+    load.fscAmount ?? 0,
+    load.grandTotal ?? load.rate ?? 0,
+    load.ratePerMile ?? 0,
+    load.driverBasePay ?? 0,
+    load.dispatcherCommissionAmount ?? 0,
+    (load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - (load.dispatcherCommissionAmount ?? 0),
     load.invoiceNumber || '',
     load.settlementNumber || '',
     load.dispatcherSettlementNumber || '',
@@ -202,7 +202,7 @@ export function exportDriversToCSV(drivers: Driver[]): string {
     'License Number',
     'License State',
     'Payment Type',
-    'Payment Rate',
+    'Payment Rate (percent or $/mi)',
     'Created At',
   ];
 
@@ -217,9 +217,9 @@ export function exportDriversToCSV(drivers: Driver[]): string {
     driver.licenseNumber || '',
     driver.licenseState || '',
     driver.payment?.type || '',
-    driver.payment?.type === 'percentage' 
-      ? `${driver.payment?.percentage || 0}%`
-      : driver.payment?.perMileRate?.toFixed(2) || '0.00',
+    driver.payment?.type === 'percentage'
+      ? (driver.payment?.percentage ?? 0)
+      : (driver.payment?.perMileRate ?? driver.payment?.flatRate ?? 0),
     driver.createdAt || '',
   ]);
 
