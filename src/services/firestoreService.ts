@@ -363,8 +363,7 @@ export async function loadEmployeesForUser(tenantId: string, role?: string, uid?
 }
 export async function loadSettlementsForUser(tenantId: string, role?: string, uid?: string): Promise<Settlement[]> {
   if (!uid || role === 'admin' || role === 'accountant') return loadSettlements(tenantId);
-  const field = role === 'dispatcher' ? 'dispatcherId' : 'userId';
-  const snap = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where(field, '==', uid)));
+  const snap = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where('userId', '==', uid)));
   return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement)));
 }
 export const loadTrucks = (tenantId: string) => loadCollection<Truck>(tenantId, 'trucks');

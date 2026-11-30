@@ -191,6 +191,16 @@ interface TMSContextType {
   clearPendingDispatchLoadIds: () => void;
 }
 
+async function loadOrReport<T>(promise: Promise<T[]>, name: string): Promise<T[]> {
+  try {
+    return await promise;
+  } catch (error) {
+    console.error(`Failed to load ${name}:`, error);
+    alert(`Could not load ${name}. Other data will still load. ${error instanceof Error ? error.message : ''}`);
+    return [];
+  }
+}
+
 const TMSContext = createContext<TMSContextType | undefined>(undefined);
 
 interface TMSProviderProps {
@@ -360,25 +370,29 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           plannedLoadsData,
           tripsData
         ] = await Promise.all([
-          loadLoads(tenantId),
-          loadEmployeesForUser(tenantId, authUser?.role, authUser?.uid),
-          loadInvoices(tenantId),
-          loadSettlementsForUser(tenantId, authUser?.role, authUser?.uid),
-          loadTrucks(tenantId),
-          loadTrailers(tenantId),
-          loadExpenses(tenantId),
-          loadFactoringCompanies(tenantId),
-          loadFactoringTransactions(tenantId),
-          loadBrokers(tenantId),
-          loadCustomers(tenantId),
-          loadPlannedLoads(tenantId),
-          loadTrips(tenantId)
+          loadOrReport(loadLoads(tenantId), 'loads'),
+          loadOrReport(loadEmployeesForUser(tenantId, authUser?.role, authUser?.uid), 'employees'),
+          loadOrReport(loadInvoices(tenantId), 'invoices'),
+          loadOrReport(loadSettlementsForUser(tenantId, authUser?.role, authUser?.uid), 'settlements'),
+          loadOrReport(loadTrucks(tenantId), 'trucks'),
+          loadOrReport(loadTrailers(tenantId), 'trailers'),
+          loadOrReport(loadExpenses(tenantId), 'expenses'),
+          loadOrReport(loadFactoringCompanies(tenantId), 'factoring companies'),
+          loadOrReport(loadFactoringTransactions(tenantId), 'factoring transactions'),
+          loadOrReport(loadBrokers(tenantId), 'brokers'),
+          loadOrReport(loadCustomers(tenantId), 'customers'),
+          loadOrReport(loadPlannedLoads(tenantId), 'planned loads'),
+          loadOrReport(loadTrips(tenantId), 'trips')
         ]);
 
         if (!isMounted) return;
 
         // Set all state
-        setLoads(loadsData);
+        const ownEmployee = employeesData.find(e => e.linkedUserId === authUser?.uid);
+        const visibleLoads = (authUser?.role === 'driver' || authUser?.role === 'viewer')
+          ? loadsData.filter(l => l.driverId && l.driverId === ownEmployee?.id)
+          : loadsData;
+        setLoads(visibleLoads);
         const legacySsn = employeesData.filter(e => !!e.ssn);
         if (legacySsn.length) {
           const cleaned = employeesData.map(e => e.ssn ? sanitizeDriverSsn(e as Driver) : e);

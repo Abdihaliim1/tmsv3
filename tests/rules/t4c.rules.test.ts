@@ -11,7 +11,9 @@ const AUTH = 'http://127.0.0.1:9099';
 let env: RulesTestEnvironment;
 let adminApp: admin.app.App;
 
+const tokens = new Map<string, string>();
 async function idToken(uid: string): Promise<string> {
+  if (tokens.get(uid)) return tokens.get(uid)!;
   const customToken = await adminApp.auth().createCustomToken(uid);
   const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -19,6 +21,7 @@ async function idToken(uid: string): Promise<string> {
   });
   const json = await res.json() as { idToken?: string };
   if (!json.idToken) throw new Error('No idToken: ' + JSON.stringify(json));
+  tokens.set(uid, json.idToken);
   return json.idToken;
 }
 
@@ -32,14 +35,6 @@ async function fsGet(uid: string, path: string): Promise<number> {
 async function fsList(uid: string, collection: string): Promise<number> {
   const token = await idToken(uid);
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${collection}`, { headers: { Authorization: `Bearer ${token}` } });
-  return res.status;
-}
-async function fsQuery(uid: string, collection: string, field: string, value: string): Promise<number> {
-  const token = await idToken(uid);
-  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ parent: `projects/${PROJECT}/databases/(default)/documents/tenants/test-company`, structuredQuery: { from: [{ collectionId: collection }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } }),
-  });
   return res.status;
 }
 async function fsPut(uid: string, path: string): Promise<number> {
@@ -79,6 +74,7 @@ beforeAll(async () => {
     await setDoc(doc(db, 'users/driver-uid/memberships/test-company'), { active: true });
     await setDoc(doc(db, 'tenants/test-company/employees/driver-emp'), { firstName: 'Driver', linkedUserId: 'driver-uid' });
     await setDoc(doc(db, 'tenants/test-company/settlements/driver-set'), { status: 'pending', userId: 'driver-uid' });
+    await setDoc(doc(db, 'tenants/test-company/settlements/dispatcher-set'), { status: 'pending', userId: 'dispatcher-uid', type: 'dispatcher' });
   });
 }, 30000);
 

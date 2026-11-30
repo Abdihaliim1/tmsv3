@@ -168,6 +168,7 @@ const settlementBase = {
 };
 await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, id: 'set-paid', settlementNumber: 'SET-TEST-PAID', driverId: 'drv-oo-1', driverName: 'Oscar Owner', status: 'paid', paidAt: iso(daysAgo(7)) }, { merge: true });
 await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', userId: userIds['driver@test.local'], taxType: 'w2', status: 'pending' }, { merge: true });
+await db.doc(`tenants/${TENANT}/settlements/set-dispatcher`).set({ ...settlementBase, id: 'set-dispatcher', settlementNumber: 'SET-TEST-DISPATCHER', type: 'dispatcher', dispatcherId: 'dispatcher-pct', driverId: undefined, driverName: undefined, userId: userIds['dispatcher@test.local'], status: 'pending' }, { merge: true });
 
 await db.doc(`tenants/${OTHER}/loads/other-load`).set({ id: 'other-load', loadNumber: 'OTHER-1', status: 'delivered', rate: 999, customerName: 'Other Customer', createdAt: iso(now), updatedAt: iso(now) }, { merge: true });
 for (const coll of ['employees','trucks','trailers','customers','factoringCompanies','loads','expenses','settlements']) {
