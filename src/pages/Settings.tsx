@@ -89,7 +89,7 @@ const Settings: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     // Validate required fields
@@ -98,11 +98,12 @@ const Settings: React.FC = () => {
       return;
     }
 
-    updateCompanyProfile({
-      ...formData,
-      isSetupComplete: true,
-    } as Partial<CompanyProfile>);
-    
+    try {
+      await updateCompanyProfile({ ...formData, isSetupComplete: true } as Partial<CompanyProfile>);
+    } catch (error) {
+      alert('Failed to save company settings: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      return;
+    }
     setSaved(true);
     setShowSetupWizard(false);
     setTimeout(() => setSaved(false), 3000);

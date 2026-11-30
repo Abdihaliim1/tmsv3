@@ -40,7 +40,7 @@ async function fsPut(uid: string, path: string): Promise<number> {
 
 beforeAll(async () => {
   adminApp = admin.initializeApp({ projectId: PROJECT }, 'rules-test');
-  for (const uid of ['dispatcher-uid', 'admin-other', 'viewer-uid', 'inactive-uid']) {
+  for (const uid of ['dispatcher-uid', 'admin-other', 'viewer-uid', 'inactive-uid', 'driver-uid']) {
     try { await adminApp.auth().createUser({ uid, email: `${uid}@rules.test` }); }
     catch (e) { if ((e as { code?: string }).code !== 'auth/uid-already-exists') throw e; }
   }
@@ -62,6 +62,10 @@ beforeAll(async () => {
     await setDoc(doc(db, 'users/viewer-uid/memberships/test-company'), { active: true });
     await setDoc(doc(db, 'users/inactive-uid'), { role: 'driver' });
     await setDoc(doc(db, 'users/inactive-uid/memberships/test-company'), { active: false });
+    await setDoc(doc(db, 'users/driver-uid'), { role: 'driver' });
+    await setDoc(doc(db, 'users/driver-uid/memberships/test-company'), { active: true });
+    await setDoc(doc(db, 'tenants/test-company/employees/driver-emp'), { firstName: 'Driver', linkedUserId: 'driver-uid' });
+    await setDoc(doc(db, 'tenants/test-company/settlements/driver-set'), { status: 'pending', userId: 'driver-uid' });
   });
 }, 30000);
 
@@ -82,6 +86,24 @@ describe('T4c tenant membership rules', () => {
 
   it('blocks a viewer from writing a load', async () => {
     expect(await fsPut('viewer-uid', 'tenants/test-company/loads/new')).toBe(403);
+  });
+
+  it('lets a driver read only their own employee and settlement', async () => {
+    expect(await fsGet('driver-uid', 'tenants/test-company/employees/driver-emp')).toBe(200);
+    expect(await fsGet('driver-uid', 'tenants/test-company/settlements/driver-set')).toBe(200);
+    expect(await fsGet('driver-uid', 'tenants/test-company/employees/e1')).toBe(403);
+    expect(await fsGet('driver-uid', 'tenants/test-company/settlements/s1')).toBe(403);
+  });
+
+  it('blocks viewer from employee pay, settlements and creating expenses', async () => {
+    expect(await fsGet('viewer-uid', 'tenants/test-company/employees/e1')).toBe(403);
+    expect(await fsGet('viewer-uid', 'tenants/test-company/settlements/s1')).toBe(403);
+    const token = await idToken('viewer-uid');
+    const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/tenants/test-company/expenses/new`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ fields: { amount: { doubleValue: 10 } } }),
+    });
+    expect(res.status).toBe(403);
   });
 
   it('blocks a user with an inactive membership', async () => {

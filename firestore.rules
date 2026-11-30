@@ -169,7 +169,9 @@ service cloud.firestore {
     
     // Settlements
     match /tenants/{tenantId}/settlements/{settlementId} {
-      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
+      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
+         resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
@@ -183,7 +185,9 @@ service cloud.firestore {
     
     // Employees/Drivers
     match /tenants/{tenantId}/employees/{employeeId} {
-      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
+      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
+         employeeId == request.auth.uid || resource.data.linkedUserId == request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
@@ -221,7 +225,9 @@ service cloud.firestore {
     match /tenants/{tenantId}/expenses/{expenseId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create: if request.auth != null && 
-        canAccessTenant(tenantId, request.auth.uid);
+        canAccessTenant(tenantId, request.auth.uid) &&
+        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) ||
+         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');

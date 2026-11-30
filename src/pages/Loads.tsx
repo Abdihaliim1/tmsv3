@@ -840,11 +840,14 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     alert(`Load copied as ${newLoad.loadNumber}`);
   }, [addLoad]);
 
-  const handleUpdateLoad = useCallback((updates: Partial<Load>) => {
+  const handleUpdateLoad = useCallback(async (updates: Partial<Load>) => {
     if (editingLoad) {
-      updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt })
-        .catch(error => alert(error instanceof Error ? error.message : 'Failed to save load.'));
-      setEditingLoad(null);
+      try {
+        await updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt });
+        setEditingLoad(null);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Failed to save load.');
+      }
     }
   }, [editingLoad, updateLoad]);
 

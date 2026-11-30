@@ -1633,6 +1633,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addTruck = async (input: NewTruckInput): Promise<string> => {
     const number = (input.number || input.truckNumber || '').trim();
+    if (!number) throw new Error('Truck number is required.');
+    if (trucks.some(t => String(t.number || t.truckNumber || '').trim().toLowerCase() === number.toLowerCase())) {
+      throw new Error(`Truck number ${number} already exists.`);
+    }
     const newTruck: Truck = {
       ...input,
       number,
