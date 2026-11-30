@@ -34,3 +34,14 @@ describe('T5 Part A driver pay', () => {
     expect(loadsSpanMultipleWeeks([load({ deliveryDate:'2026-01-06' }), load({ id:'l2', deliveryDate:'2026-01-13' })])).toBe(true);
   });
 });
+
+describe('T5 Part A follow-up', () => {
+  it('does not pay a TONU-status rate twice', () => {
+    const r = buildSettlementTotals({
+      type: 'driver', driver: pct,
+      loads: [load({ status: LoadStatus.TONU, rate: 150, tonuFee: 150, driverTotalGross: 150 })],
+      manualEntries: { insurance:0, fuel:0, dispatch:0, cashAdvance:0, other:0, tonu:0, layover:0, detention:0 },
+    });
+    expect(r.grossPay).toBe(150);
+  });
+});

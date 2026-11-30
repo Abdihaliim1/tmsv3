@@ -211,7 +211,8 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     const hasTotal = load.driverTotalGross !== undefined && load.driverTotalGross > 0;
     const hasBase = load.driverBasePay !== undefined && load.driverBasePay > 0;
     if (hasTotal) {
-      basePay = (load.driverTotalGross || 0) + (load.tonuFee || 0);
+      const tonuAlreadyInRate = load.status === 'tonu' && Number(load.rate || 0) === Number(load.tonuFee || 0);
+      basePay = (load.driverTotalGross || 0) + (tonuAlreadyInRate ? 0 : (load.tonuFee || 0));
     } else if (hasBase) {
       basePay = load.driverBasePay || 0;
       detention = load.driverDetentionPay || 0;
