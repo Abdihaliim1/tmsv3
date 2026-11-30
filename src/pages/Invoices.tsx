@@ -33,7 +33,8 @@ import { generateInvoicePDF } from '../services/invoicePDF';
 import { useDebounce } from '../utils/debounce';
 import { formatDateOnly, formatLocalDate, getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
-import { getFactoredLoads, resolveDefaultFactoringPercent } from '../services/businessLogic';
+import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
+import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -685,9 +686,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
 
   const selectedLoads = customerLoads.filter(l => selectedLoadIds.includes(l.id));
   const totalAmount = selectedLoads.reduce((sum, load) => sum + (load.grandTotal || load.rate || 0), 0);
-  const factoringFee = isFactored
-    ? Math.round((totalAmount * (factoringFeePercent / 100) + Number.EPSILON) * 100) / 100
-    : 0;
+  const factoringFee = isFactored ? roundFactoringFee(totalAmount, factoringFeePercent) : 0;
   const netAmount = Math.round((totalAmount - factoringFee + Number.EPSILON) * 100) / 100;
 
   const handleCreateInvoice = async () => {
@@ -723,7 +722,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
           remitTo: remitTo.trim() || undefined,
           isFactored: true,
           factoringFeePercent: companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies),
-          factoringFee: Math.round((amount * ((companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies)) / 100) + Number.EPSILON) * 100) / 100,
+          factoringFee: roundFactoringFee(amount, companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies)),
         } as any);
         onSave();
       } catch (error) {
@@ -1363,7 +1362,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, onSave })
   const [amount, setAmount] = useState(balanceDue.toFixed(2));
   const [method, setMethod] = useState<string>('ACH');
   const [reference, setReference] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(formatLocalDate(new Date()));
 
   const handleSubmit = () => {
     const paymentAmount = parseFloat(amount);

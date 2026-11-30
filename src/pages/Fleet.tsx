@@ -290,11 +290,8 @@ const Fleet: React.FC = () => {
         factoringCompanies
       ).total;
       const leasePayments = calculateTruckPaymentsForPeriod([truck], startDate, endDate);
-      const insurancePayments = calculateTruckPaymentsForPeriod(
-        [{ ...truck, monthlyPayment: truck.monthlyInsuranceCost }], startDate, endDate
-      );
       const expenseTotal =
-        operatingExpenses + driverPay + dispatcherCommission + factoringFees + leasePayments + insurancePayments;
+        operatingExpenses + driverPay + dispatcherCommission + factoringFees + leasePayments;
       const miles = truckLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
       return {
         truckId: truck.id,

@@ -54,7 +54,7 @@ import {
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
-import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds } from '../services/dataSafety';
+import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
   withDispatcherCommission,
@@ -62,6 +62,7 @@ import {
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
+  roundFactoringFee,
 } from '../services/businessLogic';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
@@ -1724,29 +1725,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteTrailer = (id: string) => {
     const trailer = trailers.find(t => t.id === id);
     if (!trailer) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.trailerId === id);
-
-    if (linkedLoads.length > 0) {
-      const loadList = linkedLoads.map(l => l.loadNumber).slice(0, 5).join(', ');
-      const message =
-        `Trailer ${trailer.trailerNumber} is assigned to ${linkedLoads.length} load(s):\n` +
-        `${loadList}${linkedLoads.length > 5 ? '...' : ''}\n\n` +
-        'Deleting will unlink this trailer from these loads. Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.trailerId === id ? { ...load, trailerId: undefined } : load
-      ));
+    const reason = trailerDeleteBlockReason(trailer, loads);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this trailer inactive instead?`)) updateTrailer(id, { status: 'inactive' });
+      return;
     }
-
-    setTrailers(prev => prev.filter(trailer => trailer.id !== id));
-    firestoreDeleteTrailer(tenantId || 'default', id).catch(e => console.error('Failed to delete trailer:', e));
+    if (!window.confirm(`Permanently delete trailer ${trailer.trailerNumber}?`)) return;
+    setTrailers(prev => prev.filter(t => t.id !== id));
+    firestoreDeleteTrailer(tenantId || 'default', id).catch(e => alert('Failed to delete trailer: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
@@ -1845,7 +1831,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       input = { ...input, amount };
       if (input.isFactored) {
         const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
-        const feeAmount = Math.round((amount * (feePct / 100) + Number.EPSILON) * 100) / 100;
+        const feeAmount = roundFactoringFee(amount, feePct);
         input = {
           ...input,
           factoringFee: feeAmount,
@@ -1871,7 +1857,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (input.isFactored) {
       const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const gross = amount;
-      const feeAmount = input.factoringFee ?? (Math.round((gross * (feePct / 100) + Number.EPSILON) * 100) / 100);
+      const feeAmount = input.factoringFee ?? roundFactoringFee(gross, feePct);
       const netFunded = input.netFundedAmount ?? (gross - feeAmount);
       const txId = `ftx_${invoiceId}`;
       const today = new Date().toISOString().split('T')[0];
@@ -1923,9 +1909,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                   factoringCompanyId: newInvoice.factoringCompanyId,
                   factoringCompanyName: newInvoice.factoringCompanyName,
                   factoringFeePercent: newInvoice.factoringFeePercent,
-                  factoringFee:
-                    (load.grandTotal || load.rate || 0) *
-                    ((newInvoice.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)) / 100),
+                  factoringFee: roundFactoringFee(
+                    load.grandTotal || load.rate || 0,
+                    newInvoice.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)
+                  ),
                   factoredDate: newInvoice.factoredDate || newInvoice.factorSubmittedDate,
                 }
               : {};
@@ -2863,33 +2850,16 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const deleteBroker = (id: string) => {
     const broker = brokers.find(b => b.id === id);
     if (!broker) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.brokerId === id);
-
-    if (linkedLoads.length > 0) {
-      const message =
-        `${broker.name} is used in ${linkedLoads.length} load(s).\n\n` +
-        'Deleting will unlink this broker from these loads.\n' +
-        'Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.brokerId === id
-          ? { ...load, brokerId: undefined, brokerName: undefined }
-          : load
-      ));
+    const reason = brokerDeleteBlockReason(broker, loads);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this broker inactive instead?`)) updateBroker(id, { isActive: false });
+      return;
     }
-
-    setBrokers(prev => prev.filter(broker => broker.id !== id));
-    firestoreDeleteBroker(tenantId || 'default', id).catch(e => console.error('Failed to delete broker:', e));
+    if (!window.confirm(`Permanently delete ${broker.name}?`)) return;
+    setBrokers(prev => prev.filter(b => b.id !== id));
+    firestoreDeleteBroker(tenantId || 'default', id).catch(e => alert('Failed to delete broker: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
-  // Customer functions (unified customer database)
   const addCustomer = (input: NewCustomerInput) => {
     if (isDuplicateCustomer(input, customers)) { alert(CUSTOMER_DUPLICATE_MESSAGE); return; }
     const searchKey = generateSearchKey(input.name, input.aliases || []);

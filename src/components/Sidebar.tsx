@@ -17,6 +17,12 @@ import { PageType } from '../App';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
 
+export function visibleMenuLabels(role?: string): string[] {
+  const labels = ['Dashboard','LoadPlanner','Trips','Loads','DispatchBoard','Invoices','Expenses','ReportsCombined','SettingsMore'];
+  const limited = role === 'driver' || role === 'viewer';
+  return limited ? labels.filter(l => !['Invoices','Expenses','ReportsCombined'].includes(l)) : labels;
+}
+
 interface SidebarProps {
   isOpen: boolean;
   currentPage: PageType;
@@ -97,7 +103,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-4" style={{ WebkitOverflowScrolling: 'touch' }}>
         <ul className="space-y-1 px-3">
-          {menuItems.map((item, index) => {
+          {visibleMenuItems.map((item, index) => {
             const isActive = currentPage === item.label;
             const displayName = item.displayLabel || item.label;
 
