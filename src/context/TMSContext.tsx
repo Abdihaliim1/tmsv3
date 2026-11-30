@@ -54,7 +54,7 @@ import {
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
-import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative } from '../services/dataSafety';
+import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
   withDispatcherCommission,
@@ -1649,10 +1649,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addTruck = async (input: NewTruckInput): Promise<string> => {
     const number = (input.number || input.truckNumber || '').trim();
-    if (!number) throw new Error('Truck number is required.');
-    if (trucks.some(t => String(t.number || t.truckNumber || '').trim().toLowerCase() === number.toLowerCase())) {
-      throw new Error(`Truck number ${number} already exists.`);
-    }
+    validateTruckNumber(number, trucks);
     const newTruck: Truck = {
       ...input,
       number,
@@ -2090,7 +2087,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const updateInvoice = (id: string, updates: Partial<Invoice>) => {
     const currentInvoice = invoices.find(i => i.id === id);
-    if (currentInvoice?.status === 'paid') { alert('Paid invoices cannot be changed.'); return; }
+    if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
     if (!invoice) return;
 
@@ -2191,7 +2188,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const deleteInvoice = (id: string, force: boolean = false) => {
     const targetInvoice = invoices.find(i => i.id === id);
-    if (targetInvoice?.status === 'paid') { alert('Paid invoices cannot be changed.'); return; }
+    if (targetInvoice && !canMutateInvoice(targetInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
     if (!invoice) return;
 
@@ -2482,7 +2479,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     });
 
     setExpenses(prev => prev.map(exp =>
-      (settlement.recoveredExpenses || []).some(r => r.expenseId === exp.id)
+      (recoveredExpenseIds(settlement)).includes(exp.id)
         ? { ...exp, settlementId: undefined }
         : exp
     ));

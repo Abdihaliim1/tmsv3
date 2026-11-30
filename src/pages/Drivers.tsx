@@ -6,7 +6,7 @@ import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInp
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
 import { hydrateDriverPaymentForm, buildNormalizedPaymentSave } from '../services/driverPaymentNormalize';
-import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative, rowsToCsv } from '../services/dataSafety';
+import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative, rowsToCsv, defaultTaxTypeForNewDriver } from '../services/dataSafety';
 import { canPerformAction, UserRole } from '../services/rbac';
 
 export type EmployeeViewMode = 'all' | 'drivers' | 'dispatchers';
@@ -691,7 +691,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
     payType: hydrateDriverPaymentForm(driver || null).type,
     payRate: hydrateDriverPaymentForm(driver || null).payRate,
     rateOrSplit: hydrateDriverPaymentForm(driver || null).rateOrSplit,
-    taxType: driver?.taxType || ((driver?.type === 'OwnerOperator' ? '1099' : '') as 'w2' | '1099'),
+    taxType: driver?.taxType || (defaultTaxTypeForNewDriver(driver?.type) as 'w2' | '1099' | undefined),
     deductionPreferences: {
       fuel: driver?.deductionPreferences?.fuel || false,
       insurance: driver?.deductionPreferences?.insurance || false,

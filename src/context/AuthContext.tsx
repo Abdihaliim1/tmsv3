@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { shouldClearOnLogout } from '../services/dataSafety';
 import { setSentryUser, clearSentryUser } from '../lib/sentry';
 import { upsertEmailIndex } from '../services/userRoleSync';
 

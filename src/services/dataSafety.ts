@@ -114,3 +114,23 @@ export function personDeleteBlockReason(
   if (settlementCount > 0) return `${name} has ${settlementCount} settlement${settlementCount === 1 ? '' : 's'}. Mark inactive instead.`;
   return null;
 }
+
+export function defaultTaxTypeForNewDriver(driverType?: string): '1099' | undefined {
+  return driverType === 'OwnerOperator' ? '1099' : undefined;
+}
+export function validateTruckNumber(number: string, trucks: Array<{ number?: string; truckNumber?: string }>): void {
+  const value = String(number || '').trim();
+  if (!value) throw new Error('Truck number is required.');
+  if ((trucks || []).some(t => String(t.number || t.truckNumber || '').trim().toLowerCase() === value.toLowerCase())) {
+    throw new Error(`Truck number ${value} already exists.`);
+  }
+}
+export function canMutateInvoice(status?: string): boolean {
+  return status !== 'paid';
+}
+export function shouldClearOnLogout(key: string): boolean {
+  return key.includes('company_profile') || key.startsWith('tms_import_') || key.includes('activeTenantId');
+}
+export function recoveredExpenseIds(settlement: Settlement): string[] {
+  return (settlement.recoveredExpenses || []).map(r => r.expenseId);
+}
