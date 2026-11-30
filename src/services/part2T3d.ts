@@ -41,3 +41,6 @@ export function validateSettlementManualEntries(entries: Record<string, unknown>
 export function zeroManualSettlementEntries(): Record<string, number> {
   return { insurance:0, fuel:0, dispatch:0, cashAdvance:0, other:0, tonu:0, layover:0, detention:0 };
 }
+export function resetSettlementManualEntries(setters: Record<string, (value: number) => void>): void {
+  for (const setter of Object.values(setters)) setter(0);
+}

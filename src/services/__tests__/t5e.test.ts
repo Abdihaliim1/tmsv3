@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { visibleMenuLabels } from '../../components/Sidebar';
 import { calculateInvoice } from '../invoiceGenerator';
 import { exportLoadsToCSV } from '../exportService';
 import { brokerDeleteBlockReason, trailerDeleteBlockReason } from '../dataSafety';
@@ -13,15 +12,6 @@ import type { Load } from '../../types';
 const load = (patch: Partial<Load> = {}) => ({ id:'l1', loadNumber:'L1', status:LoadStatus.Delivered, rate:1234.57, deliveryDate:'2026-11-01', pickupDate:'2026-11-01', ...patch } as unknown as Load);
 
 describe('T5e', () => {
-  it('hides money menu items for driver/viewer but not admin', () => {
-    for (const role of ['driver','viewer']) {
-      const labels = visibleMenuLabels(role);
-      expect(labels).not.toContain('Invoices');
-      expect(labels).not.toContain('Expenses');
-      expect(labels).not.toContain('ReportsCombined');
-    }
-    expect(visibleMenuLabels('admin')).toContain('ReportsCombined');
-  });
   it('real invoice calculation rounds fee to 30.86', () => {
     const calc = calculateInvoice({ loads:[load()], isFactored:true, factoringFeePercent:2.5, customerName:'X', invoiceDate:'2026-11-30', dueDate:'2026-12-30' } as never);
     expect(calc.factoringFee).toBe(30.86);

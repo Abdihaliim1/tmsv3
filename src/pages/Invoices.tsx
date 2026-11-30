@@ -35,6 +35,7 @@ import { formatDateOnly, formatLocalDate, getTodayDateString, tryParseDateOnlyLo
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
 import { parseLocalOrDateTime } from '../utils/dateOnly';
+import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -686,7 +687,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
 
   const selectedLoads = customerLoads.filter(l => selectedLoadIds.includes(l.id));
   const totalAmount = selectedLoads.reduce((sum, load) => sum + (load.grandTotal || load.rate || 0), 0);
-  const factoringFee = isFactored ? roundFactoringFee(totalAmount, factoringFeePercent) : 0;
+  const factoringFee = isFactored ? calculateNewInvoiceFactoringFee(totalAmount, factoringFeePercent) : 0;
   const netAmount = Math.round((totalAmount - factoringFee + Number.EPSILON) * 100) / 100;
 
   const handleCreateInvoice = async () => {

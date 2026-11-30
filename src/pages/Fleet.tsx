@@ -12,6 +12,7 @@ import {
   calculateFactoringAccrual,
   calculateTruckPaymentsForPeriod,
 } from '../services/businessLogic';
+import { calculateTruckPeriodCosts } from '../services/fleetProfit';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 type ViewType = 'trucks' | 'trailers';
@@ -289,9 +290,9 @@ const Fleet: React.FC = () => {
         invoices,
         factoringCompanies
       ).total;
-      const leasePayments = calculateTruckPaymentsForPeriod([truck], startDate, endDate);
+      const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =
-        operatingExpenses + driverPay + dispatcherCommission + factoringFees + leasePayments;
+        operatingExpenses + driverPay + dispatcherCommission + factoringFees + truckPeriodCosts.leasePayments;
       const miles = truckLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
       return {
         truckId: truck.id,
