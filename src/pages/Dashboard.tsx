@@ -217,7 +217,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       {/* Row 2: Trends (PRIMARY CONTENT) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Revenue Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+        {!limitedRole && <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-lg font-bold text-slate-900">Revenue Trends</h2>
@@ -254,7 +254,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </div>}
 
         {/* Load Status Chart */}
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">

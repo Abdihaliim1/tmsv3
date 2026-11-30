@@ -183,6 +183,10 @@ function MainAppContent() {
   // MAIN APP RENDER
   // ========================================
   const renderPage = () => {
+    const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+    if (limitedRole && ['Reports', 'ReportsCombined', 'Invoices', 'Expenses', 'AccountReceivables'].includes(currentPage)) {
+      return <Dashboard onNavigate={setCurrentPage} />;
+    }
     const pageContent = (() => {
       switch (currentPage) {
         case 'Dashboard': return <Dashboard onNavigate={setCurrentPage} />;
