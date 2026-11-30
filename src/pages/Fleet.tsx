@@ -10,6 +10,7 @@ import {
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   calculateFactoringAccrual,
+  calculateTruckPaymentsForPeriod,
 } from '../services/businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
@@ -288,8 +289,12 @@ const Fleet: React.FC = () => {
         invoices,
         factoringCompanies
       ).total;
+      const leasePayments = calculateTruckPaymentsForPeriod([truck], startDate, endDate);
+      const insurancePayments = calculateTruckPaymentsForPeriod(
+        [{ ...truck, monthlyPayment: truck.monthlyInsuranceCost }], startDate, endDate
+      );
       const expenseTotal =
-        operatingExpenses + driverPay + dispatcherCommission + factoringFees;
+        operatingExpenses + driverPay + dispatcherCommission + factoringFees + leasePayments + insurancePayments;
       const miles = truckLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
       return {
         truckId: truck.id,

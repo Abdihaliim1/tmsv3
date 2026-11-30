@@ -30,6 +30,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
+  getReportingRevenue,
   getMonthDateRange,
   isRevenueLoadStatus,
   getLoadBusinessDate,
@@ -65,7 +66,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         return loadDate >= monthStart && loadDate <= monthEnd;
       });
 
-      const monthRevenue = monthLoads.reduce((sum, load) => sum + getLoadRevenue(load), 0);
+      const monthRevenue = monthLoads.reduce((sum, load) => sum + getReportingRevenue(load), 0);
 
       data.push({
         name: months[date.getMonth()],

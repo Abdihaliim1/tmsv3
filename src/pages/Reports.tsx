@@ -9,6 +9,8 @@ import {
   calculateDriverPay,
   getLoadMiles,
   getLoadRevenue,
+  getReportingRevenue,
+  getCompanyPaidLumperCost,
   isRevenueLoadStatus,
   calculateFactoringAccrual,
   calculateAccruedDriverPay,
@@ -200,7 +202,10 @@ const Reports: React.FC = () => {
 
   const filteredExpenses = useMemo(() => {
     if (!periodStart) {
-      return expenses.filter(expense => tryParseDateOnlyLocal(expense.date || expense.createdAt || '') !== null);
+      return expenses.filter(expense => {
+        const date = tryParseDateOnlyLocal(expense.date || expense.createdAt || '');
+        return !!date && date <= periodEnd;
+      });
     }
     return expenses.filter(expense =>
       isInPeriod(expense.date || expense.createdAt || '', periodStart, periodEnd)
@@ -217,7 +222,7 @@ const Reports: React.FC = () => {
     let ownerOperatorRevenue = 0;
 
     revenueLoads.forEach(load => {
-      const grossAmount = getLoadRevenue(load);
+      const grossAmount = getReportingRevenue(load);
       if (load.driverId) {
         const driver = drivers.find(d => d.id === load.driverId);
         if (driver) {
@@ -282,7 +287,7 @@ const Reports: React.FC = () => {
     );
 
     const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
-    const companyPaidLumper = revenueLoads.reduce((sum, load) => sum + ((load.lumperPaidBy || 'company') === 'company' ? getLumperAmount(load) : 0), 0);
+    const companyPaidLumper = getCompanyPaidLumperCost(revenueLoads, expenses);
     const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0) + truckPayments + companyPaidLumper;
     
     // Comprehensive expense breakdown matching user specification
@@ -390,7 +395,7 @@ const Reports: React.FC = () => {
       const date = getLoadBusinessDate(load);
       if (!date) return;
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      monthlyRevenueMap[key] = (monthlyRevenueMap[key] || 0) + getLoadRevenue(load);
+      monthlyRevenueMap[key] = (monthlyRevenueMap[key] || 0) + getReportingRevenue(load);
     });
     const monthlyKeys = Object.keys(monthlyRevenueMap).sort();
     const monthlyRevenue = {
@@ -418,7 +423,7 @@ const Reports: React.FC = () => {
       if (!customerRevenue[customerKey]) {
           customerRevenue[customerKey] = { name: customerName, revenue: 0, loads: 0 };
         }
-      customerRevenue[customerKey].revenue += load.grandTotal || load.rate || 0;
+      customerRevenue[customerKey].revenue += getReportingRevenue(load);
       customerRevenue[customerKey].loads += 1;
     });
 
@@ -431,7 +436,7 @@ const Reports: React.FC = () => {
     const revenueByBroker: Record<string, number> = {};
     revenueLoads.forEach(load => {
       const brokerName = load.brokerName || load.customerName || 'Unknown';
-      revenueByBroker[brokerName] = (revenueByBroker[brokerName] || 0) + (load.grandTotal || load.rate || 0);
+      revenueByBroker[brokerName] = (revenueByBroker[brokerName] || 0) + getReportingRevenue(load);
     });
 
     // Revenue by Lane (Origin-Destination)
@@ -475,7 +480,7 @@ const Reports: React.FC = () => {
         const settled = !!(load.settlementId);
         driverReports[load.driverId].loadsCompleted += 1;
         driverReports[load.driverId].milesCompleted += getLoadMiles(load);
-        driverReports[load.driverId].revenue += getLoadRevenue(load);
+        driverReports[load.driverId].revenue += getReportingRevenue(load);
         driverReports[load.driverId].calculatedPay += pay;
         if (settled) {
           driverReports[load.driverId].settledPay += pay;
@@ -525,7 +530,7 @@ const Reports: React.FC = () => {
           };
         }
         dispatcherReports[load.dispatcherId].loadsBooked += 1;
-        dispatcherReports[load.dispatcherId].revenueBooked += getLoadRevenue(load);
+        dispatcherReports[load.dispatcherId].revenueBooked += getReportingRevenue(load);
         dispatcherReports[load.dispatcherId].commissionEarned +=
           accruedDispatcher.byLoadId[load.id] || 0;
       }

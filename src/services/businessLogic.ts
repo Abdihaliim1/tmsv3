@@ -207,6 +207,25 @@ export function getLoadAccessorials(load: Partial<Load>): number {
   );
 }
 
+/** Revenue used by report breakdowns; broker-paid lumper is not billed. */
+export function roundFactoringFee(amount: number, percent: number): number {
+  return roundMoney(amount * (percent / 100));
+}
+
+/** Company lumper cost, once per load even when an expense row exists. */
+export function getCompanyPaidLumperCost(loads: Load[], expenses: Expense[]): number {
+  return roundMoney((loads || []).reduce((sum, load) => {
+    if ((load.lumperPaidBy || 'company') !== 'company') return sum;
+    const hasExpense = (expenses || []).some(exp => String(exp.loadId || '') === String(load.id) &&
+      `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper'));
+    return sum + (hasExpense ? 0 : getLumperAmount(load));
+  }, 0));
+}
+
+export function getReportingRevenue(load: Partial<Load>): number {
+  return roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
+}
+
 export function getLoadFsc(load: Partial<Load> & { fuelSurcharge?: number }): number {
   return coerceMoney(load.fscAmount ?? load.fuelSurcharge);
 }
