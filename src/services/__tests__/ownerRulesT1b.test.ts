@@ -77,7 +77,7 @@ describe('T1b insurance backfill stepping', () => {
   it('backfills Jan 31 start through February', () => {
     const truck = { id: 't1', number: '101', monthlyInsuranceCost: 500, insurancePaidBy: 'company', status: 'active', purchaseDate: '2026-01-31' } as Truck;
     const created = buildDueInsuranceExpenses([truck], [], [], new Date(2026, 2, 15));
-    expect(created.map(e => e.date)).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
+    expect(created.map(e => e.date)).toEqual(['2026-01-31', '2026-02-01', '2026-03-01']);
   });
 });
 

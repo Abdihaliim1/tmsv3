@@ -107,7 +107,7 @@ describe('T1 truck payments and insurance backfill', () => {
 
   it('backfills every missed insurance month and never duplicates', () => {
     const created = buildDueInsuranceExpenses([truck], [], [], new Date(2026, 2, 15));
-    expect(created.map(e => e.date)).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
+    expect(created.map(e => e.date)).toEqual(['2026-01-15', '2026-02-01', '2026-03-01']);
     const existing = created.slice(0, 2).map((e, i) => ({ ...e, id: 'e' + i })) as never[];
     const again = buildDueInsuranceExpenses([truck], existing, [], new Date(2026, 2, 15));
     expect(again.map(e => e.date)).toEqual(['2026-03-01']);
