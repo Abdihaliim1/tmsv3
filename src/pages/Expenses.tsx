@@ -320,7 +320,7 @@ const Expenses: React.FC = () => {
                 ...filteredExpenses.map(e => [
                   formatExpenseDate(e.date || e.createdAt),
                   e.type || '',
-                  (e.description || '').replace(/"/g, '""'),
+                  e.description || '',
                   e.driverName || '',
                   e.truckNumber || e.truckId || '',
                   String(e.amount ?? 0),

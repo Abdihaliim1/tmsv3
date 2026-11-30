@@ -161,9 +161,7 @@ const Fleet: React.FC = () => {
   };
 
   const handleDelete = (truckId: string) => {
-    if (window.confirm('Are you sure you want to delete this truck?')) {
-      deleteTruck(truckId);
-    }
+    deleteTruck(truckId);
   };
 
   const handleDeleteTrailer = (trailerId: string) => {

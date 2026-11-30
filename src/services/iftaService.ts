@@ -2,7 +2,7 @@ import { IFTARateTable } from './iftaRates';
 
 export type IFTAStateMileRow = {
   date: string; state: string; miles: number;
-  loadId?: string; isOwnerOperator?: boolean; isCompanyTruck?: boolean;
+  loadId?: string; status?: string; isOwnerOperator?: boolean; isCompanyTruck?: boolean;
 };
 export type IFTAFuelRow = {
   date: string; state?: string; gallons?: number; cost?: number;
@@ -34,8 +34,10 @@ export function calculateIFTAReturn(input: {
     const qStartMonth = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[input.quarter];
     return d.getFullYear() === input.year && Math.floor(d.getMonth() / 3) === Math.floor(qStartMonth / 3);
   };
+  const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
   const rows = input.stateMiles.filter(r => {
     if (!inQuarter(r.date)) return false;
+    if (r.status && !revenueStatuses.includes(String(r.status))) return false;
     if (r.isOwnerOperator && !r.isCompanyTruck) return false;
     if (!r.state || !(Number(r.miles) > 0)) {
       warnings.push(`Load ${r.loadId || '(unknown)'} has no state miles.`);
