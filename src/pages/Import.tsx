@@ -1,4 +1,5 @@
 import { stripCsvGuard } from '../services/dataSafety';
+import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState } from '../services/importCsv';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -98,12 +99,10 @@ const Import: React.FC = () => {
   };
 
   const handleFiles = (files: File[]) => {
-    const validFiles = files.filter(f => 
-      f.name.endsWith('.csv') || 
-      f.name.endsWith('.xlsx') || 
-      f.name.endsWith('.xls')
-    );
-    setSelectedFiles(prev => [...prev, ...validFiles]);
+    const validFiles = files.filter(f => f.name.toLowerCase().endsWith('.csv'));
+    const rejected = files.filter(f => !f.name.toLowerCase().endsWith('.csv'));
+    if (rejected.length) alert('CSV only. Excel files are not supported.');
+    if (validFiles.length) setSelectedFiles(prev => [...prev, ...validFiles]);
   };
 
   const parseFile = async (file: File): Promise<any[]> => {
@@ -115,23 +114,13 @@ const Import: React.FC = () => {
           const text = e.target?.result as string;
           
           if (file.name.endsWith('.csv')) {
-            // Simple CSV parser
-            const lines = text.split('\n').filter(line => line.trim());
-            if (lines.length === 0) {
+            const data = csvRowsToObjects(text).map(row =>
+              Object.fromEntries(Object.entries(row).map(([k, v]) => [k, stripCsvGuard(v)]))
+            );
+            if (data.length === 0 && !text.trim()) {
               reject(new Error('Empty file'));
               return;
             }
-            
-            const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-            const data = lines.slice(1).map(line => {
-              const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-              const obj: any = {};
-              headers.forEach((header, index) => {
-                obj[header] = stripCsvGuard(values[index] || '');
-              });
-              return obj;
-            });
-            
             resolve(data);
           } else {
             // For Excel files, we'll need a library - for now, show error
@@ -354,6 +343,8 @@ const Import: React.FC = () => {
           return `Load ${loadNumber}: delivery date is before pickup date`;
         }
 
+        const milesCheck = parseImportedMiles(row.miles);
+        if (!milesCheck.ok) return `Load ${loadNumber}: ${milesCheck.error}`;
         const driver = resolveDriver(row);
         const dispatcher = resolveDispatcher(row);
         const truck = resolveTruck(row);
@@ -361,14 +352,14 @@ const Import: React.FC = () => {
 
         const newLoad: NewLoadInput = {
           loadNumber,
-          status: LoadStatus.Available,
+          status: normalizeImportedLoadStatus(row.status),
           customerName: row.customerName || 'Imported Customer',
           originCity: row.originCity || '',
           originState: row.originState || '',
           destCity: row.destCity || '',
           destState: row.destState || '',
           rate: parseFloat(row.rate || 0) || 0,
-          miles: parseFloat(row.miles || 0) || 0,
+          miles: parseImportedMiles(row.miles).value,
           pickupDate: pickupDate || undefined,
           deliveryDate: deliveryDate || undefined,
           driverId: driver.driverId,
@@ -657,7 +648,7 @@ const Import: React.FC = () => {
               <label className="block text-sm font-medium text-slate-700 mb-1">Data Type</label>
               <select
                 value={dataType}
-                onChange={(e) => setDataType(e.target.value as any)}
+                onChange={(e) => { setDataType(e.target.value as any); const blank = clearedImportState(); setSelectedFiles(blank.selectedFiles); setParsedData(blank.parsedData); setFieldMapping(blank.fieldMapping); setShowFieldMapping(false); setShowPreview(false); }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
                 <option value="loads">Loads</option>
@@ -937,6 +928,12 @@ const Import: React.FC = () => {
                     <li key={index}>{error}</li>
                   ))}
                 </ul>
+                <button type="button" onClick={() => {
+                  const csv = skippedRowsCsv(importProgress.errorList.map((error, i) => ({ row: i + 1, reason: error })));
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+                  a.download = 'skipped-rows.csv'; a.click();
+                }} className="mt-2 px-3 py-1 bg-red-600 text-white rounded text-sm">Download skipped rows CSV</button>
               </div>
             )}
           </div>
