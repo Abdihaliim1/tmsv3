@@ -6,6 +6,7 @@
  */
 
 import { Load, Invoice, InvoiceStatus, Payment, Broker, FactoringCompany } from '../types';
+import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { generateInvoiceNumber, generateInvoiceId, generatePaymentId } from '../utils/idGenerator';
 
 // ============================================================================
@@ -332,7 +333,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
 function isOverdue(invoice: Invoice): boolean {
   if (!invoice.dueDate) return false;
 
-  const due = new Date(invoice.dueDate);
+  const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   due.setHours(0, 0, 0, 0);

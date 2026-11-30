@@ -1828,7 +1828,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       input = { ...input, amount };
       if (input.isFactored) {
         const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
-        const feeAmount = amount * (feePct / 100);
+        const feeAmount = Math.round((amount * (feePct / 100) + Number.EPSILON) * 100) / 100;
         input = {
           ...input,
           factoringFee: feeAmount,
@@ -1854,7 +1854,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (input.isFactored) {
       const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const gross = amount;
-      const feeAmount = input.factoringFee ?? (gross * (feePct / 100));
+      const feeAmount = input.factoringFee ?? (Math.round((gross * (feePct / 100) + Number.EPSILON) * 100) / 100);
       const netFunded = input.netFundedAmount ?? (gross - feeAmount);
       const txId = `ftx_${invoiceId}`;
       const today = new Date().toISOString().split('T')[0];
@@ -2069,6 +2069,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateInvoice = (id: string, updates: Partial<Invoice>) => {
+    const currentInvoice = invoices.find(i => i.id === id);
+    if (currentInvoice?.status === 'paid') { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
     if (!invoice) return;
 
@@ -2168,6 +2170,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteInvoice = (id: string, force: boolean = false) => {
+    const targetInvoice = invoices.find(i => i.id === id);
+    if (targetInvoice?.status === 'paid') { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
     if (!invoice) return;
 

@@ -47,7 +47,8 @@ export function buildDueInsuranceExpenses(
     if (truck.insuranceRecurrenceActive === false) continue;
     if (truck.status === 'inactive') continue;
 
-    const start = monthStart(parseStart(truck));
+    const firstDate = parseStart(truck);
+    const start = monthStart(firstDate);
     if (start > asOfMonth) continue;
 
     const end = truck.insuranceRecurrenceEnd
@@ -77,7 +78,9 @@ export function buildDueInsuranceExpenses(
         const driverId = truck.assignedDriver || truck.ownerOperatorDriverId || truck.driverId;
         const driver = driverId ? drivers.find(d => d.id === driverId) : undefined;
         const monthLabel = cursor.toLocaleString('default', { month: 'long', year: 'numeric' });
-        const dateStr = `${ymKey(cursor.getFullYear(), cursor.getMonth())}-01`;
+        const dateStr = n === 0
+          ? `${firstDate.getFullYear()}-${String(firstDate.getMonth() + 1).padStart(2, '0')}-${String(firstDate.getDate()).padStart(2, '0')}`
+          : `${ymKey(cursor.getFullYear(), cursor.getMonth())}-01`;
 
         created.push({
           type: 'insurance',

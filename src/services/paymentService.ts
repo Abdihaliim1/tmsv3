@@ -8,6 +8,7 @@
  * - AR aging calculations
  */
 
+import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { Invoice, Payment, InvoiceStatus } from '../types';
 import { generatePaymentId } from '../utils/idGenerator';
 
@@ -120,7 +121,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
   if (totalPaid > 0) {
     // Check if overdue
     if (invoice.dueDate) {
-      const due = new Date(invoice.dueDate);
+      const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       due.setHours(0, 0, 0, 0);
@@ -133,7 +134,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
 
   // Not paid - check if overdue
   if (invoice.dueDate) {
-    const due = new Date(invoice.dueDate);
+    const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     due.setHours(0, 0, 0, 0);
@@ -221,7 +222,7 @@ export function calculateAging(
   invoice: Invoice,
   asOfDate: Date = new Date()
 ): AgingBucket {
-  const dueDate = invoice.dueDate ? new Date(invoice.dueDate) : null;
+  const dueDate = invoice.dueDate ? tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate) : null;
   if (!dueDate) {
     return { current: 0, days31_60: 0, days61_90: 0, days90Plus: 0, total: 0 };
   }
@@ -277,7 +278,7 @@ export function calculateARAgingSummary(invoices: Invoice[], asOfDate: Date = ne
  */
 export function getDaysOutstanding(invoice: Invoice, asOfDate: Date = new Date()): number {
   if (!invoice.dueDate) return 0;
-  const due = new Date(invoice.dueDate);
+  const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
   const days = Math.floor((asOfDate.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
   return Math.max(0, days);
 }

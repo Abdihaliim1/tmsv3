@@ -1534,7 +1534,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
       if (backfillFactoringInFlight.has(inv.id)) return;
       backfillFactoringInFlight.add(inv.id);
       const feePct = inv.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
-      const fee = inv.factoringFee ?? (inv.amount * (feePct / 100));
+      const fee = inv.factoringFee ?? (Math.round((inv.amount * (feePct / 100) + Number.EPSILON) * 100) / 100);
       void (async () => {
         try {
           // addFactoringTransaction derives the deterministic ftx_<invoiceId> document ID.
