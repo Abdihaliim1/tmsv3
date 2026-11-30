@@ -54,7 +54,7 @@ import {
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
-import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason } from '../services/dataSafety';
+import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
   withDispatcherCommission,
@@ -1722,7 +1722,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const deleteTrailer = (id: string) => {
+  const deleteTrailer = async (id: string) => {
     const trailer = trailers.find(t => t.id === id);
     if (!trailer) return;
     const reason = trailerDeleteBlockReason(trailer, loads);
@@ -1731,8 +1731,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return;
     }
     if (!window.confirm(`Permanently delete trailer ${trailer.trailerNumber}?`)) return;
-    setTrailers(prev => prev.filter(t => t.id !== id));
-    firestoreDeleteTrailer(tenantId || 'default', id).catch(e => alert('Failed to delete trailer: ' + (e instanceof Error ? e.message : 'Unknown error')));
+    await deleteThenUpdate(
+      () => firestoreDeleteTrailer(tenantId || 'default', id),
+      () => setTrailers(prev => prev.filter(t => t.id !== id)),
+      (e) => alert('Failed to delete trailer: ' + (e instanceof Error ? e.message : 'Unknown error'))
+    );
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
@@ -2847,7 +2850,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const deleteBroker = (id: string) => {
+  const deleteBroker = async (id: string) => {
     const broker = brokers.find(b => b.id === id);
     if (!broker) return;
     const reason = brokerDeleteBlockReason(broker, loads);
@@ -2856,8 +2859,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return;
     }
     if (!window.confirm(`Permanently delete ${broker.name}?`)) return;
-    setBrokers(prev => prev.filter(b => b.id !== id));
-    firestoreDeleteBroker(tenantId || 'default', id).catch(e => alert('Failed to delete broker: ' + (e instanceof Error ? e.message : 'Unknown error')));
+    await deleteThenUpdate(
+      () => firestoreDeleteBroker(tenantId || 'default', id),
+      () => setBrokers(prev => prev.filter(b => b.id !== id)),
+      (e) => alert('Failed to delete broker: ' + (e instanceof Error ? e.message : 'Unknown error'))
+    );
   };
 
   const addCustomer = (input: NewCustomerInput) => {

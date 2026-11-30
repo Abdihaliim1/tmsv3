@@ -9,6 +9,7 @@ import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Loa
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { validatePayment, calculateOutstandingBalance } from '../services/paymentService';
 import { parseLocalOrDateTime, formatLocalDate } from '../utils/dateOnly';
+import { isInvoiceOverdueByDate, isPaidInMonth } from '../services/arDates';
 import {
   buildMarkLoadFundedPatch,
   deriveInvoiceFundingFromLoads,
@@ -91,10 +92,7 @@ const AccountReceivables: React.FC = () => {
         return;
       }
 
-      const dueDate = parseLocalOrDateTime(invoice.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
-
-      if (dueDate < today) {
+      if (isInvoiceOverdueByDate(invoice.dueDate, today)) {
         updateInvoice(invoice.id, { status: 'overdue' });
       }
     });
@@ -124,8 +122,7 @@ const AccountReceivables: React.FC = () => {
     const paidThisMonth = invoices
       .filter(inv => {
         if (inv.status !== 'paid' || !inv.paidAt) return false;
-        const paidDate = parseLocalOrDateTime(inv.paidAt);
-        return paidDate.getMonth() === currentMonth && paidDate.getFullYear() === currentYear;
+        return isPaidInMonth(inv.paidAt, currentMonth, currentYear);
       })
       .reduce((sum, inv) => sum + (inv.paidAmount || inv.amount || 0), 0);
     

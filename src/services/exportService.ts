@@ -31,6 +31,8 @@ import { rowsToCsv } from './dataSafety';
 /**
  * Export loads to CSV
  */
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
 export function exportLoadsToCSV(loads: Load[]): string {
   const headers = [
     'Load Number',
@@ -69,13 +71,13 @@ export function exportLoadsToCSV(loads: Load[]): string {
     load.pickupDate || '',
     load.deliveryDate || '',
     load.miles ?? 0,
-    load.rate ?? 0,
-    load.fscAmount ?? 0,
-    load.grandTotal ?? load.rate ?? 0,
-    load.ratePerMile ?? 0,
-    load.driverBasePay ?? 0,
-    load.dispatcherCommissionAmount ?? 0,
-    (load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - (load.dispatcherCommissionAmount ?? 0),
+    round2(load.rate ?? 0),
+    round2(load.fscAmount ?? 0),
+    round2(load.grandTotal ?? load.rate ?? 0),
+    round2(load.ratePerMile ?? 0),
+    round2(load.driverBasePay ?? 0),
+    round2(load.dispatcherCommissionAmount ?? 0),
+    round2((load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - (load.dispatcherCommissionAmount ?? 0)),
     load.invoiceNumber || '',
     load.settlementNumber || '',
     load.dispatcherSettlementNumber || '',

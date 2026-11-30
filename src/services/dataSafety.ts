@@ -143,3 +143,22 @@ export function trailerDeleteBlockReason(trailer: { id: string; trailerNumber?: 
   const count = (loads || []).filter(l => l.trailerId === trailer.id).length;
   return count > 0 ? `Trailer ${trailer.trailerNumber || ''} is on ${count} load${count === 1 ? '' : 's'}. Mark inactive instead.`.trim() : null;
 }
+
+export function isActiveBroker(broker: { isActive?: boolean }): boolean {
+  return broker.isActive !== false;
+}
+export function isActiveTrailer(trailer: { status?: string }): boolean {
+  return trailer.status !== 'inactive';
+}
+export async function deleteThenUpdate(
+  remove: () => Promise<void>,
+  onSuccess: () => void,
+  onError: (error: unknown) => void
+): Promise<void> {
+  try {
+    await remove();
+    onSuccess();
+  } catch (error) {
+    onError(error);
+  }
+}
