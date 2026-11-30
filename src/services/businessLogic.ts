@@ -711,12 +711,14 @@ export function resolveDriverPayment(driver: Driver): ResolvedDriverPayment {
   const perMileRate = Number(payment?.perMileRate) || 0;
   const flatRate = Number(payment?.flatRate) || 0;
 
-  const rawPct =
+  const paymentPct =
     payment?.percentage !== undefined && payment.percentage !== null
       ? Number(payment.percentage)
-      : driver.payPercentage !== undefined && driver.payPercentage !== null
-        ? Number(driver.payPercentage)
-        : NaN;
+      : NaN;
+  const legacyPct =
+    driver.payPercentage !== undefined && driver.payPercentage !== null
+      ? Number(driver.payPercentage)
+      : NaN;
 
   const legacy = Number(driver.rateOrSplit ?? driver.payRate);
   const hasLegacy = Number.isFinite(legacy) && legacy > 0;
@@ -731,21 +733,26 @@ export function resolveDriverPayment(driver: Driver): ResolvedDriverPayment {
   }
 
   if (explicitType === 'percentage' || driver.type === 'OwnerOperator') {
-    let pct = Number.isFinite(rawPct) ? rawPct : (hasLegacy ? legacy : 0);
-    // Owner operators often store 88 meaning 88%
-    if (pct > 1) pct = pct / 100;
+    // payment.percentage is always percentage points (70 = 70%, 1 = 1%).
+    // Legacy payPercentage/rateOrSplit may still hold a fraction such as 0.88.
+    const pctFraction = Number.isFinite(paymentPct)
+      ? (paymentPct <= 1 ? paymentPct : paymentPct / 100)
+      : Number.isFinite(legacyPct)
+        ? (legacyPct > 1 ? legacyPct / 100 : legacyPct)
+        : (hasLegacy ? (legacy > 1 ? legacy / 100 : legacy) : 0);
     return {
       type: 'percentage',
       perMileRate: 0,
-      percentageFraction: pct,
-      percentageDisplay: pct * 100,
+      percentageFraction: pctFraction,
+      percentageDisplay: pctFraction * 100,
       flatRate: 0,
     };
   }
 
   // Infer from legacy fields when payment.type is missing
-  if (Number.isFinite(rawPct) && rawPct > 0) {
-    const pct = rawPct > 1 ? rawPct / 100 : rawPct;
+  const inferredPct = Number.isFinite(paymentPct) ? paymentPct : legacyPct;
+  if (Number.isFinite(inferredPct) && inferredPct > 0) {
+    const pct = inferredPct > 1 ? inferredPct / 100 : inferredPct;
     return {
       type: 'percentage',
       perMileRate: 0,

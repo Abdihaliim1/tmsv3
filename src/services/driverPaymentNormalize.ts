@@ -104,18 +104,17 @@ export function buildNormalizedPaymentSave(
   }
 
   // percentage — store fraction in payPercentage, display points in rateOrSplit
-  let pctPoints = Number(payPercentageInput);
-  if (!Number.isFinite(pctPoints) || pctPoints <= 0) {
-    pctPoints = Number(payment.percentage) || 0;
+  const pctPoints = Number(payPercentageInput);
+  if (!Number.isFinite(pctPoints) || pctPoints <= 0 || pctPoints > 100) {
+    throw new Error('Pay percentage must be greater than 0 and no more than 100.');
   }
-  if (pctPoints > 0 && pctPoints <= 1) pctPoints = pctPoints * 100;
   const fraction = pctPoints / 100;
 
   return {
     payment: {
       type: 'percentage',
       perMileRate: 0,
-      percentage: pctPoints,
+      percentage: fraction,
       flatRate: 0,
       detention: payment.detention || 0,
       layover: payment.layover || 0,

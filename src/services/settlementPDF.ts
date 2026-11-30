@@ -879,6 +879,13 @@ export const generateDriverSettlementPDF = async (
     );
   }
   
+  if (settlement.lumperReimbursement && settlement.lumperReimbursement > 0) {
+    drawText(doc, `Lumper reimbursement: ${formatCurrency(settlement.lumperReimbursement)}`, margin, pageHeight - margin - 1.20, { size: FONT_SIZES.small });
+  }
+  if (settlement.recoveredExpenses && settlement.recoveredExpenses.length > 0) {
+    drawText(doc, 'Recovered expenses: ' + settlement.recoveredExpenses.map(r => `${r.description || 'Expense'} ${formatCurrency(r.amount)}`).join('; '),
+      margin, pageHeight - margin - 1.07, { size: FONT_SIZES.small, maxWidth: contentW });
+  }
   if (settlement.taxes && settlement.taxes.total > 0) {
     const taxY = pageHeight - margin - 0.95;
     drawText(doc, 'Tax withholdings', margin, taxY, { size: FONT_SIZES.small, bold: true });

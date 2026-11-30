@@ -62,6 +62,15 @@ export function settlementWeekFromLoads(loads: Load[]): { start: Date; end: Date
   return { start, end, key };
 }
 
+export function loadsSpanMultipleWeeks(loads: Load[]): boolean {
+  const keys = new Set<string>();
+  for (const load of loads || []) {
+    const week = settlementWeekFromLoads([load]);
+    if (week) keys.add(week.key);
+  }
+  return keys.size > 1;
+}
+
 export function findPendingSettlementForWeek(
   settlements: Settlement[],
   payeeId: string,
@@ -202,7 +211,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     const hasTotal = load.driverTotalGross !== undefined && load.driverTotalGross > 0;
     const hasBase = load.driverBasePay !== undefined && load.driverBasePay > 0;
     if (hasTotal) {
-      basePay = load.driverTotalGross || 0;
+      basePay = (load.driverTotalGross || 0) + (load.tonuFee || 0);
     } else if (hasBase) {
       basePay = load.driverBasePay || 0;
       detention = load.driverDetentionPay || 0;

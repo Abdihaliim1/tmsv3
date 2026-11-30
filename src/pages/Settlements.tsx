@@ -3,7 +3,6 @@ import { Plus, Download, Printer, RefreshCw, Eye, Trash2, DollarSign, Users, Clo
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { Settlement, Load, LoadStatus } from '../types';
-import type { Driver } from '../types';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { generateSettlementPDF } from '../services/settlementPDF';
 import {
@@ -32,7 +31,7 @@ import {
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
 import { validateSettlementManualEntries } from '../services/part2T3d';
-import { findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
+import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -971,6 +970,10 @@ const Settlements: React.FC = () => {
     const weekStart = periodStartDate;
     const weekEnd = periodEndDate;
 
+    if (loadsSpanMultipleWeeks(selectedLoadObjs)) {
+      alert('Choose loads from one week.');
+      return;
+    }
     const selectedDriver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
     if (selectedDriver && (selectedDriver.type === 'OwnerOperator') &&
         selectedDriver.deductionPreferences?.insurance &&
@@ -1919,6 +1922,14 @@ const Settlements: React.FC = () => {
                       setSelectedDispatcherId(e.target.value);
                     }
                     setSelectedLoads([]);
+                    setFuelDeduction(0);
+                    setInsuranceDeduction(0);
+                    setOtherDeduction(0);
+                    setDispatchDeduction(0);
+                    setAdvancesDeduction(0);
+                    setTonuDeduction(0);
+                    setLayoverDeduction(0);
+                    setDetentionDeduction(0);
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
                 >

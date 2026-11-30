@@ -3,9 +3,9 @@ import { X, MapPin, Calculator, Clock, FileText } from 'lucide-react';
 import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
-import { calculateDistance, validatePayPercentage } from '../services/utils';
+import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
-import { resolveDispatcherCommission } from '../services/businessLogic';
+import { resolveDispatcherCommission, computeStoredDriverPayFields } from '../services/businessLogic';
 import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
@@ -365,30 +365,25 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     if (formData.driverId && formData.rate > 0) {
       const driver = drivers.find(d => d.id === formData.driverId);
       if (driver) {
-        const driverDetentionPay = formData.detentionAmount || 0;
-        const driverLayoverPay = formData.layoverAmount || 0;
-        let driverBasePay = 0;
-        let driverTotalGross = 0;
-
-        if (driver.payment?.type === 'percentage') {
-          const payPercentage = validatePayPercentage(driver.payPercentage || driver.rateOrSplit || 0, driver.type);
-          const companyGross = formData.grandTotal || formData.rate || 0;
-          driverBasePay = companyGross * payPercentage;
-          driverTotalGross = driverBasePay;
-        } else if (driver.payment?.type === 'per_mile') {
-          driverBasePay = (formData.miles || 0) * (driver.payment.perMileRate || 0);
-          driverTotalGross = driverBasePay + driverDetentionPay + driverLayoverPay;
-        } else {
-          driverBasePay = driver.payment?.flatRate || 0;
-          driverTotalGross = driverBasePay + driverDetentionPay + driverLayoverPay;
-        }
+        const fields = computeStoredDriverPayFields({
+          ...(formData as unknown as Load),
+          loadNumber: formData.loadNumber || 'DRAFT',
+          status: formData.status,
+          rate: formData.rate || 0,
+          fscAmount: formData.fscAmount || 0,
+          detentionAmount: formData.detentionAmount || 0,
+          layoverAmount: formData.layoverAmount || 0,
+          lumperFee: formData.lumperFee || 0,
+          lumperAmount: formData.lumperAmount || 0,
+          tonuFee: formData.tonuFee || 0,
+        } as Load, driver);
 
         setFormData(prev => ({
           ...prev,
-          driverBasePay,
-          driverDetentionPay,
-          driverLayoverPay,
-          driverTotalGross
+          driverBasePay: fields.driverBasePay,
+          driverDetentionPay: fields.driverDetentionPay,
+          driverLayoverPay: fields.driverLayoverPay,
+          driverTotalGross: fields.driverTotalGross
         }));
       }
     } else {

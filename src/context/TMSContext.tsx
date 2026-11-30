@@ -52,7 +52,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
-import { isSettlementLocked, buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
+import { buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
@@ -2455,6 +2455,16 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return next;
     });
 
+    setExpenses(prev => prev.map(exp =>
+      (settlement.recoveredExpenses || []).some(r => r.expenseId === exp.id)
+        ? { ...exp, settlementId: undefined }
+        : exp
+    ));
+    for (const rec of settlement.recoveredExpenses || []) {
+      clearExpenseFields(tid, rec.expenseId, ['settlementId']).catch(error =>
+        alert('Failed to release recovered expense: ' + (error instanceof Error ? error.message : 'Unknown error'))
+      );
+    }
     void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears }).catch(e => {
       console.error('Failed atomic settlement delete; falling back', e);
       firestoreDeleteSettlement(tid, id).catch(() => {});

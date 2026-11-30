@@ -453,7 +453,7 @@ export const saveExpense = (tenantId: string, expense: Expense) => saveDocument(
 export async function clearExpenseFields(
   tenantId: string,
   expenseId: string,
-  fields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'>
+  fields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber' | 'settlementId'>
 ): Promise<void> {
   const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
   fields.forEach(f => {

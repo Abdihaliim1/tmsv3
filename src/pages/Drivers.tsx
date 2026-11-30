@@ -691,7 +691,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
     payType: hydrateDriverPaymentForm(driver || null).type,
     payRate: hydrateDriverPaymentForm(driver || null).payRate,
     rateOrSplit: hydrateDriverPaymentForm(driver || null).rateOrSplit,
-    taxType: driver?.taxType || (driver?.type === 'OwnerOperator' ? '1099' : 'w2'),
+    taxType: driver?.taxType || ((driver?.type === 'OwnerOperator' ? '1099' : '') as 'w2' | '1099'),
     deductionPreferences: {
       fuel: driver?.deductionPreferences?.fuel || false,
       insurance: driver?.deductionPreferences?.insurance || false,
@@ -790,11 +790,13 @@ const DriverModal: React.FC<DriverModalProps> = ({
       const percentageInput = paymentType === 'percentage'
         ? parseFloat((document.getElementById('percentageRate') as HTMLInputElement)?.value || '0')
         : undefined;
-      const normalized = buildNormalizedPaymentSave(
-        paymentType,
-        formData.payment || {},
-        percentageInput
-      );
+      let normalized;
+      try {
+        normalized = buildNormalizedPaymentSave(paymentType, formData.payment || {}, percentageInput);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Invalid pay percentage.');
+        return;
+      }
       if (normalized.payType === 'per_mile' && (!normalized.payRate || normalized.payRate <= 0)) {
         alert('Per-mile drivers require a rate greater than $0.00/mi (e.g. 0.65).');
         return;
@@ -1080,10 +1082,11 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     <label className="block text-sm font-medium text-slate-700 mb-2">Tax type</label>
                     <select
                       name="taxType"
-                      value={formData.taxType || 'w2'}
+                      value={formData.taxType || ''}
                       onChange={handleChange}
                       className="w-full border border-slate-300 rounded-lg px-3 py-2"
                     >
+                      <option value="">Select tax type…</option>
                       <option value="w2">W-2</option>
                       <option value="1099">1099</option>
                     </select>
