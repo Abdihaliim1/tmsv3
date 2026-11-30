@@ -8,6 +8,7 @@
  * - Missing documents alerts
  */
 
+import { formatLocalDate } from '../utils/dateOnly';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
@@ -457,8 +458,8 @@ const DispatchBoard: React.FC = () => {
         customerName: load.brokerName || load.customerName || 'Unknown',
         amount: load.grandTotal || load.rate || 0,
         status: 'pending',
-        date: new Date().toISOString().split('T')[0],
-        dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days
+        date: formatLocalDate(new Date()),
+        dueDate: formatLocalDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)), // 30 days
       });
 
       toast.success('Invoice Created', `Invoice ${invoiceNumber} created successfully`);

@@ -224,3 +224,11 @@ export function assertDeliveryOnOrAfterPickup(
 }
 
 
+
+/** Date-only strings must stay local; full timestamps keep normal parsing. */
+export function parseLocalOrDateTime(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return tryParseDateOnlyLocal(raw);
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}

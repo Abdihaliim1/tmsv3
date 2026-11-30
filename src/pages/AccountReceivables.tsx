@@ -8,6 +8,7 @@ import { useCompany } from '../context/CompanyContext';
 import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { validatePayment, calculateOutstandingBalance } from '../services/paymentService';
+import { parseLocalOrDateTime, formatLocalDate } from '../utils/dateOnly';
 import {
   buildMarkLoadFundedPatch,
   deriveInvoiceFundingFromLoads,
@@ -90,7 +91,7 @@ const AccountReceivables: React.FC = () => {
         return;
       }
 
-      const dueDate = new Date(invoice.dueDate);
+      const dueDate = parseLocalOrDateTime(invoice.dueDate);
       dueDate.setHours(0, 0, 0, 0);
 
       if (dueDate < today) {
@@ -123,7 +124,7 @@ const AccountReceivables: React.FC = () => {
     const paidThisMonth = invoices
       .filter(inv => {
         if (inv.status !== 'paid' || !inv.paidAt) return false;
-        const paidDate = new Date(inv.paidAt);
+        const paidDate = parseLocalOrDateTime(inv.paidAt);
         return paidDate.getMonth() === currentMonth && paidDate.getFullYear() === currentYear;
       })
       .reduce((sum, inv) => sum + (inv.paidAmount || inv.amount || 0), 0);
@@ -144,7 +145,8 @@ const AccountReceivables: React.FC = () => {
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const parsed = parseLocalOrDateTime(date);
+    return parsed ? parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
   };
 
   const getStatusBadge = (status: InvoiceStatus) => {
@@ -181,7 +183,7 @@ const AccountReceivables: React.FC = () => {
     if (!paymentMethod) return;
 
     const paymentReference = prompt('Payment reference (optional):', '');
-    const paidAt = new Date().toISOString().split('T')[0];
+    const paidAt = formatLocalDate(new Date());
 
     try {
       await recordInvoicePayment(invoice.id, {
@@ -234,8 +236,8 @@ const AccountReceivables: React.FC = () => {
     }
 
     return factoredLoads.sort((a, b) => {
-      const dateA = new Date(a.load.factoredDate || a.load.deliveryDate || '').getTime();
-      const dateB = new Date(b.load.factoredDate || b.load.deliveryDate || '').getTime();
+      const dateA = (parseLocalOrDateTime(a.load.factoredDate || a.load.deliveryDate || '')?.getTime() || 0);
+      const dateB = (parseLocalOrDateTime(b.load.factoredDate || b.load.deliveryDate || '')?.getTime() || 0);
       return dateB - dateA;
     });
   }, [loads, invoices, factoringCompanies, selectedCompanyId]);
