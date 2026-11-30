@@ -709,6 +709,7 @@ interface LoadsProps {
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const { loads, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
+  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
 
   // State
   const [deliveryFilter, setDeliveryFilter] = useState<'future' | 'today' | 'past' | 'all'>('today');
@@ -1085,7 +1086,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       {load.bolNumber || '-'}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
-                      {formatCurrency(load.grandTotal || load.rate)}
+                      {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
@@ -1097,30 +1098,30 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                           <Eye size={12} />
                           View
                         </button>
-                        <button
+                        {!limitedRole && <button
                           onClick={() => handleEditLoad(load)}
                           className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 flex items-center gap-1"
                           title="Edit"
                         >
                           <Edit size={12} />
                           Edit
-                        </button>
-                        <button
+                        </button>}
+                        {!limitedRole && <button
                           onClick={() => handleCopyLoad(load)}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200 flex items-center gap-1"
                           title="Copy"
                         >
                           <Copy size={12} />
                           Copy
-                        </button>
-                        <button
+                        </button>}
+                        {!limitedRole && <button
                           onClick={() => handleDeleteLoad(load)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 flex items-center gap-1"
                           title="Delete"
                         >
                           <Trash2 size={12} />
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
