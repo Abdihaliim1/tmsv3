@@ -79,8 +79,8 @@ const drivers = [
   { id: 'drv-oo-2', firstName: 'Olivia', lastName: 'Owner', type: 'OwnerOperator', payment: { type: 'percentage', percentage: 85 }, deductionPreferences: { fuel: true, insurance: false, maintenance: true, other: false }, currentTruckId: 'trk-2' },
 ];
 const employees = [
-  ...drivers.map((d, i) => ({ ...d, employeeType: 'driver', employeeNumber: d.id, driverNumber: d.id, status: 'active', email: `${d.id}@test.local`, phone: `555-010${i}`, hiredAt: iso(daysAgo(200)), updatedAt: iso(now) })),
-  { id: 'dispatcher-pct', firstName: 'Dana', lastName: 'Percent', employeeType: 'dispatcher', dispatcherCommissionType: 'percentage', dispatcherCommissionRate: 3, commissionBase: 'gross', status: 'active', updatedAt: iso(now) },
+  ...drivers.map((d, i) => ({ ...d, employeeType: 'driver', linkedUserId: userIds[d.id === 'drv-w2-1' ? 'driver@test.local' : ''] || (d.id === 'drv-w2-1' ? userIds['driver@test.local'] : undefined), employeeNumber: d.id, driverNumber: d.id, status: 'active', email: `${d.id}@test.local`, phone: `555-010${i}`, hiredAt: iso(daysAgo(200)), updatedAt: iso(now) })),
+  { id: 'dispatcher-pct', firstName: 'Dana', lastName: 'Percent', linkedUserId: userIds['dispatcher@test.local'], employeeType: 'dispatcher', dispatcherCommissionType: 'percentage', dispatcherCommissionRate: 3, commissionBase: 'gross', status: 'active', updatedAt: iso(now) },
   { id: 'dispatcher-flat', firstName: 'Drew', lastName: 'Flat', employeeType: 'dispatcher', dispatcherCommissionType: 'flat_fee', dispatcherCommissionRate: 50, status: 'active', updatedAt: iso(now) },
   { id: 'dispatcher-mile', firstName: 'Dale', lastName: 'Mile', employeeType: 'dispatcher', dispatcherCommissionType: 'per_mile', dispatcherCommissionRate: 0.02, status: 'active', updatedAt: iso(now) },
   { id: 'office-1', firstName: 'Owen', lastName: 'Office', employeeType: 'office', status: 'active', updatedAt: iso(now) },
@@ -167,7 +167,7 @@ const settlementBase = {
   createdAt: iso(now), updatedAt: iso(now),
 };
 await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, id: 'set-paid', settlementNumber: 'SET-TEST-PAID', driverId: 'drv-oo-1', driverName: 'Oscar Owner', status: 'paid', paidAt: iso(daysAgo(7)) }, { merge: true });
-await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', taxType: 'w2', status: 'pending' }, { merge: true });
+await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', userId: userIds['driver@test.local'], taxType: 'w2', status: 'pending' }, { merge: true });
 
 await db.doc(`tenants/${OTHER}/loads/other-load`).set({ id: 'other-load', loadNumber: 'OTHER-1', status: 'delivered', rate: 999, customerName: 'Other Customer', createdAt: iso(now), updatedAt: iso(now) }, { merge: true });
 for (const coll of ['employees','trucks','trailers','customers','factoringCompanies','loads','expenses','settlements']) {

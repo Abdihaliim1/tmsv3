@@ -26,6 +26,7 @@ import CompactTasksWidget from '../components/CompactTasksWidget';
 import { LoadStatus } from '../types';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
+import { useAuth } from '../context/AuthContext';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
@@ -43,6 +44,8 @@ interface DashboardProps {
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
   const { companyProfile } = useCompany();
+  const { user } = useAuth();
+  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Revenue trends (last 6 months) — booked grand total, same formula as Analytics/P&L
@@ -165,7 +168,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </div>
 
       {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      {!limitedRole && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatsCard 
           label="Revenue (This Month)" 
           value={`$${periodFinancials.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} 
@@ -194,9 +197,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           trend={periodFinancials.profitMargin}
           color="orange"
         />
-      </div>
+      </div>}
 
-      {periodFinancials.factoringBelowCoverageTarget && (
+      {!limitedRole && periodFinancials.factoringBelowCoverageTarget && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-semibold">Factoring coverage below 100%</p>
           <p className="mt-1">

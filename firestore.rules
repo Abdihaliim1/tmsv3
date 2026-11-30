@@ -171,7 +171,9 @@ service cloud.firestore {
     match /tenants/{tenantId}/settlements/{settlementId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
-         resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid);
+         resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid ||
+         (getUserRole(request.auth.uid) == 'dispatcher' && resource.data.type == 'dispatcher' &&
+          (resource.data.dispatcherId == request.auth.uid || resource.data.payeeId == request.auth.uid)));
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
@@ -187,6 +189,7 @@ service cloud.firestore {
     match /tenants/{tenantId}/employees/{employeeId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
+         getUserRole(request.auth.uid) == 'dispatcher' ||
          employeeId == request.auth.uid || resource.data.linkedUserId == request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&

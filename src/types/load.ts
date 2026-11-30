@@ -50,6 +50,7 @@ export interface Load {
   
   // Driver Assignment
   driverId?: string;
+  userId?: string;
   driverName?: string;
   
   // Team Driver Support

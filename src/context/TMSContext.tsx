@@ -49,6 +49,7 @@ import {
   deleteBroker as firestoreDeleteBroker, deleteCustomer as firestoreDeleteCustomer,
   deletePlannedLoad as firestoreDeletePlannedLoad, deleteTrip as firestoreDeleteTrip,
   getPlannedLoad, updateDocument as firestoreUpdateDocument, updateDocumentWithVersion, batchPatchLoads,
+  loadEmployeesForUser, loadSettlementsForUser,
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
@@ -360,9 +361,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           tripsData
         ] = await Promise.all([
           loadLoads(tenantId),
-          loadEmployees(tenantId),
+          loadEmployeesForUser(tenantId, authUser?.role, authUser?.uid),
           loadInvoices(tenantId),
-          loadSettlements(tenantId),
+          loadSettlementsForUser(tenantId, authUser?.role, authUser?.uid),
           loadTrucks(tenantId),
           loadTrailers(tenantId),
           loadExpenses(tenantId),
@@ -666,6 +667,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       factoredDate: sanitizedInput.isFactored ? undefined : sanitizedInput.factoredDate,
       createdAt: new Date().toISOString(),
       createdBy: authUser?.uid || 'system',
+      userId: employees.find(e => e.id === sanitizedInput.driverId)?.linkedUserId,
     } as Load);
 
     // Optimistic Update - add to state immediately
@@ -2268,8 +2270,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const settlementId = generateShortId();
     const settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
+    const payeeEmployee = employees.find(e => e.id === (input.driverId || input.dispatcherId || input.payeeId));
     const newSettlement: Settlement = {
       ...input,
+      userId: input.userId || payeeEmployee?.linkedUserId,
       id: settlementId,
       settlementNumber,
       createdAt: input.createdAt || new Date().toISOString(),

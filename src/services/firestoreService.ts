@@ -17,6 +17,7 @@ import {
   deleteField,
   query,
   orderBy,
+  where,
   onSnapshot,
   writeBatch,
   runTransaction
@@ -353,6 +354,19 @@ export const loadLoads = (tenantId: string) => loadCollection<Load>(tenantId, 'l
 export const loadInvoices = (tenantId: string) => loadCollection<Invoice>(tenantId, 'invoices');
 export const loadSettlements = (tenantId: string) => loadCollection<Settlement>(tenantId, 'settlements');
 export const loadEmployees = (tenantId: string) => loadCollection<Employee>(tenantId, 'employees');
+
+/** Role-aware loads: rules are not filters, so non-admin roles must use constrained queries. */
+export async function loadEmployeesForUser(tenantId: string, role?: string, uid?: string): Promise<Employee[]> {
+  if (!uid || role === 'admin' || role === 'accountant' || role === 'dispatcher') return loadEmployees(tenantId);
+  const snap = await getDocs(query(getCollectionRef(tenantId, 'employees'), where('linkedUserId', '==', uid)));
+  return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Employee)));
+}
+export async function loadSettlementsForUser(tenantId: string, role?: string, uid?: string): Promise<Settlement[]> {
+  if (!uid || role === 'admin' || role === 'accountant') return loadSettlements(tenantId);
+  const field = role === 'dispatcher' ? 'dispatcherId' : 'userId';
+  const snap = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where(field, '==', uid)));
+  return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement)));
+}
 export const loadTrucks = (tenantId: string) => loadCollection<Truck>(tenantId, 'trucks');
 export const loadTrailers = (tenantId: string) => loadCollection<Trailer>(tenantId, 'trailers');
 export const loadExpenses = (tenantId: string) => loadCollection<Expense>(tenantId, 'expenses');

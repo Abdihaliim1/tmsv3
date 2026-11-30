@@ -19,6 +19,7 @@ export interface Settlement {
   dispatcherId?: string;
   payeeId?: string;
   payeeName?: string;
+  userId?: string;
   payType?: PaymentType;
   periodStart?: string;
   periodEnd?: string;

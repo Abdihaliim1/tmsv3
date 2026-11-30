@@ -33,7 +33,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onClose,
 }) => {
   const { theme } = useCompany();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
   // Streamlined menu structure with Dispatch Board included
@@ -48,6 +48,11 @@ const Sidebar: React.FC<SidebarProps> = ({
     { icon: BarChart3, label: 'ReportsCombined', displayLabel: 'Reports' },
     { icon: Settings, label: 'SettingsMore', displayLabel: 'Settings & More' },
   ];
+
+  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+  const visibleMenuItems = limitedRole
+    ? menuItems.filter(item => !['ReportsCombined', 'Invoices', 'Expenses'].includes(item.label))
+    : menuItems;
 
   return (
     <div

@@ -29,6 +29,19 @@ async function fsGet(uid: string, path: string): Promise<number> {
   });
   return res.status;
 }
+async function fsList(uid: string, collection: string): Promise<number> {
+  const token = await idToken(uid);
+  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${collection}`, { headers: { Authorization: `Bearer ${token}` } });
+  return res.status;
+}
+async function fsQuery(uid: string, collection: string, field: string, value: string): Promise<number> {
+  const token = await idToken(uid);
+  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ parent: `projects/${PROJECT}/databases/(default)/documents/tenants/test-company`, structuredQuery: { from: [{ collectionId: collection }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } }),
+  });
+  return res.status;
+}
 async function fsPut(uid: string, path: string): Promise<number> {
   const token = await idToken(uid);
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
@@ -87,6 +100,15 @@ describe('T4c tenant membership rules', () => {
   it('blocks a viewer from writing a load', async () => {
     expect(await fsPut('viewer-uid', 'tenants/test-company/loads/new')).toBe(403);
   });
+
+  it('lets a dispatcher list the employees collection', async () => {
+    expect(await fsList('dispatcher-uid', 'tenants/test-company/employees')).toBe(200);
+  });
+
+  it('forces driver/viewer to constrained queries and refuses full collections', async () => {
+    expect(await fsList('driver-uid', 'tenants/test-company/employees')).toBe(403);
+    expect(await fsList('viewer-uid', 'tenants/test-company/settlements')).toBe(403);
+  }, 15000);
 
   it('lets a driver read only their own employee and settlement', async () => {
     expect(await fsGet('driver-uid', 'tenants/test-company/employees/driver-emp')).toBe(200);
