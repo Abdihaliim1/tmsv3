@@ -1,5 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
+import { runImportRows } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -145,6 +146,7 @@ const Import: React.FC = () => {
     const fields: { [key: string]: { [key: string]: string[] } } = {
       loads: {
         loadNumber: ['loadnumber', 'load', 'pro', 'pronumber', 'customloadnumber'],
+        status: ['status', 'loadstatus'],
         originCity: ['origincity', 'origin', 'pickupcity', 'fromcity'],
         originState: ['originstate', 'pickupstate', 'fromstate'],
         destCity: ['destcity', 'destinationcity', 'deliverycity', 'tocity'],
@@ -478,29 +480,18 @@ const Import: React.FC = () => {
         const transformed = transformData(data);
         total += transformed.length;
 
-        for (let i = 0; i < transformed.length; i++) {
-          const row = transformed[i];
-          const result = await importRow(dataType, row, skipDuplicates);
-          
-          if (result === 'success') success++;
-          else if (result === 'warning') warnings++;
-          else {
-            errors++;
-            errorList.push(`Row ${i + 2}: ${result}`);
-          }
-
-          const progress = ((success + warnings + errors) / total) * 100;
-          setImportProgress({
-            visible: true,
-            status: 'Processing...',
-            percentage: Math.round(progress),
-            total,
-            success,
-            warnings,
-            errors,
-            errorList: errorList.slice(-10)
-          });
-        }
+        const counted = await runImportRows({
+          rows: transformed,
+          startRow: 2,
+          importRow: (row) => importRow(dataType, row, skipDuplicates),
+          onProgress: (done, ok, warn, errCount, errList) => {
+            const progress = ((success + warnings + errors + done) / total) * 100;
+            setImportProgress({ visible:true, status:'Processing...', percentage:Math.round(progress), total,
+              success: success + ok, warnings: warnings + warn, errors: errors + errCount, errorList: errList.slice(-10) });
+          },
+        });
+        success += counted.success; warnings += counted.warnings; errors += counted.errors;
+        errorList.push(...counted.errorList);
       } catch (error: any) {
         errors++;
         errorList.push(`File ${file.name}: ${error.message}`);
