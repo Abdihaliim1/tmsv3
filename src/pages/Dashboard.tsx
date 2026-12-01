@@ -35,6 +35,7 @@ import {
   isRevenueLoadStatus,
   getLoadBusinessDate,
 } from '../services/businessLogic';
+import { dashboardRateValue } from '../services/dashboardRate';
 
 import { PageType } from '../App';
 
@@ -409,9 +410,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                     </td>
                     {!limitedRole && (
                       <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-slate-900">
-                        {load.driverTotalGross != null
-                          ? `$${load.driverTotalGross.toLocaleString()}`
-                          : `$${getLoadRevenue(load).toLocaleString()}`}
+                        {dashboardRateValue(user?.role, load)}
                       </td>
                     )}
                   </tr>
