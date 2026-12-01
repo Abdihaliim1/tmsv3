@@ -5,13 +5,23 @@ export async function runImportRows<T>(input: {
   importRow: (row: T) => Promise<ImportRowResult>;
   onProgress?: (done: number, success: number, warnings: number, errors: number, errorList: string[]) => void;
   batchSize?: number;
+  timeoutMs?: number;
 }): Promise<{ success:number; warnings:number; errors:number; errorList:string[] }> {
   let success=0, warnings=0, errors=0; const errorList:string[]=[];
   const batchSize = input.batchSize || 50;
+  const timeoutMs = input.timeoutMs ?? 20000;
   for (let i=0;i<input.rows.length;i++) {
     let result: ImportRowResult;
-    try { result = await input.importRow(input.rows[i]); }
-    catch (e) { result = e instanceof Error ? e.message : 'Unknown error'; }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      result = await Promise.race([
+        input.importRow(input.rows[i]),
+        new Promise<ImportRowResult>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Save timed out')), timeoutMs);
+        }),
+      ]);
+    } catch (e) { result = e instanceof Error ? e.message : 'Unknown error'; }
+    finally { if (timer) clearTimeout(timer); }
     if (result === 'success') success++;
     else if (result === 'warning') warnings++;
     else { errors++; errorList.push(`Row ${input.startRow + i}: ${result}`); }
