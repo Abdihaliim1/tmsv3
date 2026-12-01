@@ -2403,7 +2403,7 @@ const Settlements: React.FC = () => {
                 const storedTotal = previewSettlement.totalDeductions ?? 0;
                 const displayDeductions = breakdownTotal > 0 ? breakdownTotal : storedTotal;
                 const otherEarn = (previewSettlement.otherEarnings || []).reduce((s, e) => s + (e.amount || 0), 0);
-                const displayNet = Math.round(((previewSettlement.grossPay || 0) - displayDeductions + Number.EPSILON) * 100) / 100;
+                const displayNet = previewSettlement.netPay ?? Math.round(((previewSettlement.grossPay || 0) + (previewSettlement.lumperReimbursement || 0) - displayDeductions - (previewSettlement.taxes?.total || 0) + Number.EPSILON) * 100) / 100;
                 const mismatch =
                   breakdownTotal > 0 &&
                   Math.abs(breakdownTotal - storedTotal) > 0.009;
@@ -2438,6 +2438,19 @@ const Settlements: React.FC = () => {
                     {otherEarn > 0 && (
                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-900">
                         Includes ${otherEarn.toFixed(2)} accessorial earnings (TONU / layover / detention) in gross.
+                      </div>
+                    )}
+                    {(previewSettlement.lumperReimbursement || 0) > 0 && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-sm text-emerald-900">
+                        Lumper reimbursement: ${(previewSettlement.lumperReimbursement || 0).toFixed(2)} (not taxed, added to net).
+                      </div>
+                    )}
+                    {(previewSettlement.taxes?.total || 0) > 0 && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm text-slate-800 space-y-1">
+                        <div className="flex justify-between"><span>Federal Tax</span><span>${(previewSettlement.taxes.federal || 0).toFixed(2)}</span></div>
+                        <div className="flex justify-between"><span>State Tax</span><span>${(previewSettlement.taxes.state || 0).toFixed(2)}</span></div>
+                        <div className="flex justify-between"><span>Social Security</span><span>${(previewSettlement.taxes.socialSecurity || 0).toFixed(2)}</span></div>
+                        <div className="flex justify-between"><span>Medicare</span><span>${(previewSettlement.taxes.medicare || 0).toFixed(2)}</span></div>
                       </div>
                     )}
                   </>
@@ -2575,9 +2588,11 @@ const Settlements: React.FC = () => {
                             : employees.find(e => e.id === previewSettlement.dispatcherId);
                           const driverPay = isStub
                             ? (load as any).stubPay || 0
-                            : payee
-                              ? calculateDriverPay(load as Load, payee as any)
-                              : 0;
+                            : previewSettlement.type === 'dispatcher' && payee
+                              ? resolveDispatcherCommission(load as Load, payee as any, { ignoreStored: true }).amount
+                              : payee
+                                ? calculateDriverPay(load as Load, payee as any)
+                                : 0;
                           const route = isStub
                             ? 'Load record unavailable'
                             : `${load.originCity}, ${load.originState} → ${load.destCity}, ${load.destState}`;

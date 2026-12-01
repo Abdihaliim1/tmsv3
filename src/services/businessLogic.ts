@@ -77,7 +77,7 @@ export function getDispatcherCommissionBaseAmount(
   if (base === 'linehaul') {
     return { base, amount: roundMoney(coerceMoney(load.rate)) };
   }
-  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load)) };
+  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount)) };
 }
 
 /**

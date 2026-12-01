@@ -8,6 +8,14 @@ import { getLoadRevenue } from './businessLogic';
  *  Helpers - Company Profile to PDF Info
  *  ========================= */
 
+export function settlementTypeLabel(settlement: any, driver: any): string {
+  const isOwnerOperator = driver?.employeeType === 'owner_operator' || driver?.type === 'OwnerOperator';
+  const isDispatcher = settlement?.type === 'dispatcher';
+  if (isDispatcher) return 'Settlement Type: Dispatcher | This document is not a payroll paystub';
+  if (isOwnerOperator) return 'Settlement Type: Owner-Operator (Independent Contractor) | This document is not a payroll paystub';
+  return 'Settlement Type: Company Driver | This document is not a payroll paystub';
+}
+
 const getCompanyInfo = (profile: CompanyProfile) => ({
   name: (profile.companyName || '').toUpperCase(),
   legalName: (profile.legalName || '').toUpperCase(),
@@ -416,10 +424,7 @@ export const generateDriverSettlementPDF = async (
 
   // Settlement type sits below the logo/company header so it never overlaps the logo box
   y = Math.max(y + logoSize + 0.12, cy + 0.08);
-  const isOwnerOperator = (driver as any).employeeType === 'owner_operator' || (driver as any).type === 'OwnerOperator';
-  const settlementTypeText = isOwnerOperator
-    ? 'Settlement Type: Owner-Operator (Independent Contractor) | This document is not a payroll paystub'
-    : 'Settlement Type: Company Driver | This document is not a payroll paystub';
+  const settlementTypeText = settlementTypeLabel(settlement, driver as any);
   drawText(doc, settlementTypeText, margin, y, {
     size: FONT_SIZES.small,
     bold: false,
