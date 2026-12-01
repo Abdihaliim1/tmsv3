@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { calculateIFTAReturn } from '../services/iftaService';
-import { emptyMoveStateMiles } from '../services/emptyMoveMiles';
+import { buildEmptyMoveIftaRows } from '../services/emptyMoveMiles';
 import { defaultIFTARates } from '../services/iftaRates';
 import { rowsToCsv } from '../services/dataSafety';
 
@@ -30,15 +30,7 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
           loadId: load.id, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
         }));
       })
-      .concat((trips || []).filter(t => t.isEmptyMove).flatMap(t => {
-        const truck = trucks.find(tr => tr.id === t.truckId);
-        const driver = drivers.find(d => d.id === t.driverId);
-        const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
-        return emptyMoveStateMiles([t]).map(row => ({
-          date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber,
-          isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
-        }));
-      }))
+      .concat(buildEmptyMoveIftaRows(trips || [], drivers, trucks))
       .filter(r => r.date);
     const fuelPurchases = expenses.filter(e => e.type === 'fuel').map(e => ({
       date: e.date, state: (e as unknown as { state?: string }).state, gallons: e.gallons,

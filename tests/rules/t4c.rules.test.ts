@@ -160,4 +160,8 @@ describe('T4c tenant membership rules', () => {
     expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { rate:9999 })).toBe(403);
     expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { driverId:'other' })).toBe(403);
   });
+  it('dispatcher can create empty-move trip; driver cannot', async () => {
+    expect(await fsPatch('dispatcher-uid', 'tenants/test-company/trips/empty-1', { isEmptyMove:true, totalMiles:150 })).toBe(200);
+    expect(await fsPatch('driver-uid', 'tenants/test-company/trips/empty-2', { isEmptyMove:true, totalMiles:150 })).toBe(403);
+  });
 });

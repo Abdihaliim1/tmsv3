@@ -10,3 +10,16 @@ export function emptyMoveStateMiles(trips: Trip[]): Array<{ state: string; miles
   }
   return out;
 }
+
+import { Driver, Truck } from '../types';
+export function buildEmptyMoveIftaRows(trips: Trip[], drivers: Driver[], trucks: Truck[]) {
+  return (trips || []).filter(t => t.isEmptyMove).flatMap(t => {
+    const truck = trucks.find(tr => tr.id === t.truckId);
+    const driver = drivers.find(d => d.id === t.driverId);
+    const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
+    return emptyMoveStateMiles([t]).map(row => ({
+      date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber,
+      isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
+    }));
+  });
+}
