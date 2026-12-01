@@ -507,7 +507,7 @@ interface NewInvoiceFormProps {
   onSave: () => void;
 }
 
-const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
+export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   customerName: initialCustomerName,
   preSelectedLoadIds,
   onCancel,
