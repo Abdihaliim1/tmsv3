@@ -6,7 +6,7 @@ import { useCompany } from '../context/CompanyContext';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission, computeStoredDriverPayFields } from '../services/businessLogic';
-import { buildSelectOptions } from '../services/importCsv';
+import { buildTrailerPickerOptions } from '../services/trailerOptions';
 import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
@@ -793,7 +793,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                   >
                     <option value="">No Trailer (Bobtail)</option>
-                    {buildSelectOptions(trailers, formData.trailerId, 'trailer').map(option => (
+                    {buildTrailerPickerOptions(trailers, formData.trailerId).map(option => (
                       <option key={option.id} value={option.id}>{option.label}</option>
                     ))}
                   </select>

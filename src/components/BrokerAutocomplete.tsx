@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Broker, NewBrokerInput } from '../types';
 import { normalize, searchBrokers } from '../services/brokerUtils';
 import { isActiveBroker } from '../services/dataSafety';
-import { buildSelectOptions } from '../services/importCsv';
 import { ChevronDown, X, Plus } from 'lucide-react';
 
 interface BrokerAutocompleteProps {
