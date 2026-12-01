@@ -28,10 +28,12 @@ export function calculateSettlementTaxes(
 ): SettlementTaxes {
   const w2 = taxType === 'w2' && driverType !== 'OwnerOperator' && driverType !== 'owner_operator';
   const gross = Math.max(0, Number(grossPay) || 0);
-  const federal = w2 ? cents(gross * (W2_TAX_RATES.federal / 100)) : 0;
-  const state = w2 ? cents(gross * (W2_TAX_RATES.state / 100)) : 0;
-  const socialSecurity = w2 ? cents(gross * (W2_TAX_RATES.socialSecurity / 100)) : 0;
-  const medicare = w2 ? cents(gross * (W2_TAX_RATES.medicare / 100)) : 0;
+  const grossCents = Math.round(gross * 100);
+  const taxCents = (ratePercent: number) => Math.round(grossCents * ratePercent / 100);
+  const federal = w2 ? taxCents(W2_TAX_RATES.federal) / 100 : 0;
+  const state = w2 ? taxCents(W2_TAX_RATES.state) / 100 : 0;
+  const socialSecurity = w2 ? taxCents(W2_TAX_RATES.socialSecurity) / 100 : 0;
+  const medicare = w2 ? taxCents(W2_TAX_RATES.medicare) / 100 : 0;
   return {
     federal, state, socialSecurity, medicare,
     total: cents(federal + state + socialSecurity + medicare),
