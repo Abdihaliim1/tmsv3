@@ -5,12 +5,14 @@ import { calculateIFTAReturn } from '../services/iftaService';
 import { defaultIFTARates } from '../services/iftaRates';
 import { rowsToCsv } from '../services/dataSafety';
 
-const IFTAReportPanel: React.FC = () => {
+const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }> = ({ quarter: controlledQuarter, year: controlledYear }) => {
   const { loads, expenses, drivers, trucks } = useTMS();
   const { companyProfile } = useCompany();
   const now = new Date();
-  const [quarter, setQuarter] = useState<'Q1'|'Q2'|'Q3'|'Q4'>(`Q${Math.floor(now.getMonth()/3)+1}` as never);
-  const [year, setYear] = useState(now.getFullYear());
+  const [quarter, setQuarter] = useState<'Q1'|'Q2'|'Q3'|'Q4'>(controlledQuarter || (`Q${Math.floor(now.getMonth()/3)+1}` as never));
+  const [year, setYear] = useState(controlledYear || now.getFullYear());
+  React.useEffect(() => { if (controlledQuarter) setQuarter(controlledQuarter); }, [controlledQuarter]);
+  React.useEffect(() => { if (controlledYear) setYear(controlledYear); }, [controlledYear]);
   const report = useMemo(() => {
     const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
     const stateMiles = loads
@@ -54,10 +56,11 @@ const IFTAReportPanel: React.FC = () => {
       {report.warnings.length > 0 && <div className="rounded border border-red-400 bg-red-50 p-3 font-bold text-red-700">INCOMPLETE - DO NOT FILE</div>}
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-lg font-semibold">IFTA Fuel Tax</h3>
-        <select value={quarter} onChange={e => setQuarter(e.target.value as never)} className="border rounded px-2 py-1">
+        {!controlledQuarter && <select value={quarter} onChange={e => setQuarter(e.target.value as never)} className="border rounded px-2 py-1">
           {['Q1','Q2','Q3','Q4'].map(q => <option key={q}>{q}</option>)}
-        </select>
-        <input type="number" value={year} onChange={e => setYear(Number(e.target.value) || now.getFullYear())} className="border rounded px-2 py-1 w-24" />
+        </select>}
+        {!controlledYear && <input type="number" value={year} onChange={e => setYear(Number(e.target.value) || now.getFullYear())} className="border rounded px-2 py-1 w-24" />}
+        {controlledQuarter && <span className="text-sm text-slate-600">{quarter} {year}</span>}
         <button onClick={exportCsv} className="px-3 py-1 border rounded">Export CSV</button>
         <button onClick={() => window.print()} className="px-3 py-1 border rounded">Print</button>
       </div>

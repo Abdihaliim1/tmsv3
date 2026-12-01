@@ -16,6 +16,7 @@ import {
   getLoadFsc,
   isRevenueLoadStatus,
   calculateFactoringAccrual,
+  calculateTruckPaymentsForPeriod,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   isCompanyRecognizedExpense,
@@ -455,6 +456,12 @@ const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ onBack })
           }
           return byUnit[id];
         };
+        (trucks || []).filter(t => t.ownership === 'owned' || t.ownership === 'leased' || t.ownership === 'financed')
+          .forEach(t => {
+            const { id, label } = truckUnitGroup(t.id, trucks, t.number);
+            const row = ensure(id, label);
+            row.expenses += calculateTruckPaymentsForPeriod([t], periodStart, periodEnd);
+          });
         periodLoads.forEach(l => {
           const { id, label } = truckUnitGroup(l.truckId, trucks, l.truckNumber);
           const row = ensure(id, label);
@@ -582,17 +589,22 @@ const StateMilesReport: React.FC<{
   title?: string;
   subtitle?: string;
   scope?: 'month' | 'quarter';
+  includeIFTA?: boolean;
 }> = ({
   onBack,
   title = 'IRP / IFTA State Miles',
   subtitle = 'Uses load.stateMiles when present; otherwise allocates total miles by origin/destination state',
   scope = 'month',
+  includeIFTA = false,
 }) => {
   if (scope === 'quarter') {
     return (
       <QuarterScopedReportShell title={title} subtitle={subtitle} onBack={onBack}>
-        {({ periodStart, periodEnd }) => (
-          <StateMilesTable periodStart={periodStart} periodEnd={periodEnd} />
+        {({ periodStart, periodEnd, quarter, year }) => (
+          <div>
+            <StateMilesTable periodStart={periodStart} periodEnd={periodEnd} />
+            {includeIFTA && <IFTAReportPanel quarter={`Q${quarter}` as 'Q1'|'Q2'|'Q3'|'Q4'} year={year} />}
+          </div>
         )}
       </QuarterScopedReportShell>
     );
@@ -1143,7 +1155,8 @@ const MonthlyExpensesReport: React.FC<{ filterType: string; title: string }> = (
 
 // Company Overview Report Component
 const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
-  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices } = useTMS();
+  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks } = useTMS();
+  const { companyProfile } = useCompany();
   const currentYear = new Date().getFullYear();
 
   const [startMonth, setStartMonth] = useState(1);
@@ -1231,9 +1244,15 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
     const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies);
     const factoringExpenses = factoring.total;
 
-    const totalExpensesWithFees = totalExpenses + factoringExpenses + dispatcherCost;
-    const netProfit = totalRevenue - totalExpensesWithFees - totalDriverPay;
-    const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100) : 0;
+    const shared = calculatePeriodFinancials({
+      loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
+      periodStart, periodEnd, trucks: trucks || [],
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+    });
+    const totalExpensesWithFees = shared.operatingExpenses + shared.factoringFees + shared.dispatcherCost + shared.driverPay;
+    const netProfit = shared.netProfit;
+    const profitMargin = shared.profitMargin;
+    const sharedRevenue = shared.revenue;
 
     // Get unique customers and brokers
     const uniqueCustomers = new Set(revenueLoads.map(l => l.customerName).filter(Boolean));
@@ -1242,7 +1261,7 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
     return {
       periodStart,
       periodEnd,
-      totalRevenue,
+      totalRevenue: sharedRevenue,
       totalMiles,
       loadsCompleted,
       totalDriverPay,
@@ -2273,15 +2292,13 @@ const ReportsCombined: React.FC = () => {
         return <StateMilesReport onBack={() => setCurrentReport('menu')} title="IRP - State Miles" />;
       case 'quarterlyIFTA':
         return (
-          <div>
-            <StateMilesReport
-              onBack={() => setCurrentReport('menu')}
-              title="Quarterly IFTA"
-              subtitle="State-allocated miles for the selected calendar quarter"
-              scope="quarter"
-            />
-            <div className="px-6 pb-8"><IFTAReportPanel /></div>
-          </div>
+          <StateMilesReport
+            onBack={() => setCurrentReport('menu')}
+            title="Quarterly IFTA"
+            subtitle="State-allocated miles for the selected calendar quarter"
+            scope="quarter"
+            includeIFTA
+          />
         );
       case 'iftaAudit':
         return (
