@@ -69,7 +69,7 @@ describe('T5f Group 3 import', () => {
     expect(parseImportedMiles('').value).toBe(0);
   });
   it('builds skipped-row CSV and clears mapping on type change', () => {
-    expect(skippedRowsCsv([{ row:2, reason:'bad miles' }])).toContain('"2","bad miles"');
+    expect(skippedRowsCsv([{ row:2, reason:'bad miles' }])).toContain('2,"bad miles"');
     expect(clearedImportState()).toEqual({ selectedFiles:[], parsedData:[], fieldMapping:{} });
   });
 });
