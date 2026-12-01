@@ -12,11 +12,18 @@ interface LayoutProps {
   hasAdminBanner?: boolean; // When admin is viewing a company
 }
 
-const MOBILE_BREAKPOINT = 1024;
+export const MOBILE_BREAKPOINT = 1024;
+export const initialSidebarOpenForWidth = (width: number): boolean => width >= MOBILE_BREAKPOINT;
+export const sidebarOpenAfterResize = (wasMobile: boolean, width: number, currentOpen: boolean): boolean => {
+  const mobile = width < MOBILE_BREAKPOINT;
+  if (mobile && !wasMobile) return false;
+  if (!mobile && wasMobile) return true;
+  return currentOpen;
+};
 
 const Layout: React.FC<LayoutProps> = ({ children, currentPage, onNavigate, hasAdminBanner = false }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= MOBILE_BREAKPOINT : true
+    typeof window !== 'undefined' ? initialSidebarOpenForWidth(window.innerWidth) : true
   );
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < MOBILE_BREAKPOINT : false
@@ -29,11 +36,7 @@ const Layout: React.FC<LayoutProps> = ({ children, currentPage, onNavigate, hasA
       const mobile = window.innerWidth < MOBILE_BREAKPOINT;
       setIsMobile(mobile);
       // Close drawer when entering mobile; restore open sidebar on desktop
-      if (mobile && !wasMobileRef.current) {
-        setIsSidebarOpen(false);
-      } else if (!mobile && wasMobileRef.current) {
-        setIsSidebarOpen(true);
-      }
+      setIsSidebarOpen(open => sidebarOpenAfterResize(wasMobileRef.current, window.innerWidth, open));
       wasMobileRef.current = mobile;
     };
 
