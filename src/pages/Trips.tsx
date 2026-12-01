@@ -2020,11 +2020,13 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
 
 const Trips: React.FC = () => {
   const {
-    trips, addTrip, deleteTrip, updateTrip, loads, dispatchPlannedLoadsToTrip,
+    trips, addTrip, deleteTrip, updateTrip, loads, dispatchPlannedLoadsToTrip, drivers, trucks,
     pendingDispatchLoadIds, clearPendingDispatchLoadIds
   } = useTMS();
 
   const [showAddTrip, setShowAddTrip] = useState(false);
+  const [showEmptyMove, setShowEmptyMove] = useState(false);
+  const [emptyMove, setEmptyMove] = useState({ driverId:'', truckId:'', fromCity:'', fromState:'', toCity:'', toState:'', date:'', miles:'', notes:'' });
   const [showAddBrokerTrip, setShowAddBrokerTrip] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'future' | 'today' | 'past' | 'in_progress' | 'completed' | 'cancelled'>('all');
@@ -2207,7 +2209,7 @@ const Trips: React.FC = () => {
             <Plus size={18} />
             Add Broker Trip
           </button>
-          <button className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
+          <button onClick={() => setShowEmptyMove(true)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             Add Empty Move
           </button>
           <button className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
@@ -2345,6 +2347,46 @@ const Trips: React.FC = () => {
         </div>
       )}
 
+      {showEmptyMove && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4">
+            <h2 className="text-xl font-bold">Add Empty Move</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <select className="border rounded p-2" value={emptyMove.driverId} onChange={e=>setEmptyMove({...emptyMove,driverId:e.target.value})}>
+                <option value="">Driver</option>
+                {drivers.map(d=><option key={d.id} value={d.id}>{d.firstName} {d.lastName}</option>)}
+              </select>
+              <select className="border rounded p-2" value={emptyMove.truckId} onChange={e=>setEmptyMove({...emptyMove,truckId:e.target.value})}>
+                <option value="">Truck</option>
+                {trucks.map(t=><option key={t.id} value={t.id}>{t.number || t.truckNumber || t.id}</option>)}
+              </select>
+              <input className="border rounded p-2" placeholder="From city" value={emptyMove.fromCity} onChange={e=>setEmptyMove({...emptyMove,fromCity:e.target.value})}/>
+              <input className="border rounded p-2" placeholder="From state" value={emptyMove.fromState} onChange={e=>setEmptyMove({...emptyMove,fromState:e.target.value.toUpperCase()})}/>
+              <input className="border rounded p-2" placeholder="To city" value={emptyMove.toCity} onChange={e=>setEmptyMove({...emptyMove,toCity:e.target.value})}/>
+              <input className="border rounded p-2" placeholder="To state" value={emptyMove.toState} onChange={e=>setEmptyMove({...emptyMove,toState:e.target.value.toUpperCase()})}/>
+              <input type="date" className="border rounded p-2" value={emptyMove.date} onChange={e=>setEmptyMove({...emptyMove,date:e.target.value})}/>
+              <input type="number" className="border rounded p-2" placeholder="Miles" value={emptyMove.miles} onChange={e=>setEmptyMove({...emptyMove,miles:e.target.value})}/>
+              <input className="border rounded p-2 col-span-2" placeholder="Notes" value={emptyMove.notes} onChange={e=>setEmptyMove({...emptyMove,notes:e.target.value})}/>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button className="px-4 py-2 border rounded" onClick={()=>setShowEmptyMove(false)}>Cancel</button>
+              <button className="px-4 py-2 bg-blue-600 text-white rounded" onClick={()=>{
+                const miles=Number(emptyMove.miles);
+                if (!Number.isFinite(miles) || miles <= 0) { alert('Miles must be greater than 0.'); return; }
+                const driver=drivers.find(d=>d.id===emptyMove.driverId); const truck=trucks.find(t=>t.id===emptyMove.truckId);
+                addTrip({ type:'company', driverId:emptyMove.driverId||undefined, driverName:driver?`${driver.firstName} ${driver.lastName}`:undefined,
+                  truckId:emptyMove.truckId||undefined, truckNumber:truck?.number||truck?.truckNumber,
+                  plannedLoadIds:[], loads:[], pickupDate:emptyMove.date, deliveryDate:emptyMove.date,
+                  fromCity:emptyMove.fromCity, fromState:emptyMove.fromState, toCity:emptyMove.toCity, toState:emptyMove.toState,
+                  status:'future', totalMiles:miles, revenue:0, driverPay:0, isEmptyMove:true, notes:emptyMove.notes,
+                } as never);
+                setShowEmptyMove(false); setEmptyMove({ driverId:'',truckId:'',fromCity:'',fromState:'',toCity:'',toState:'',date:'',miles:'',notes:'' });
+              }}>Save Empty Move</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Trips List / Empty State */}
       {filteredTrips.length === 0 ? (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-12">
@@ -2407,9 +2449,9 @@ const Trips: React.FC = () => {
                   <tr key={trip.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getTypeBadge(trip.type)}`}
+                        className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.isEmptyMove ? 'bg-amber-100 text-amber-700' : getTypeBadge(trip.type)}`}
                       >
-                        {trip.type}
+                        {trip.isEmptyMove ? 'Empty' : trip.type}
                       </span>
                     </td>
                     <td className="px-4 py-3">

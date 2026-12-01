@@ -27,6 +27,7 @@ import {
 } from '../services/businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { sumStateMiles } from '../services/stateMiles';
+import { emptyMoveStateMiles } from '../services/emptyMoveMiles';
 import { formatExpenseCategoryLabel, normalizeExpenseCategory } from '../services/expenseCategory';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
 import {
@@ -534,7 +535,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
 };
 
 const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ periodStart, periodEnd }) => {
-  const { loads } = useTMS();
+  const { loads, trips } = useTMS();
   const periodLoads = loads.filter(l => {
     if (!isRevenueLoadStatus(l.status)) return false;
     const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
@@ -550,6 +551,14 @@ const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ per
       miles: getLoadMiles(l),
     }))
   );
+  (trips || []).filter(t => t.isEmptyMove).forEach(t => {
+    const d = tryParseDateOnlyLocal(t.pickupDate || '');
+    if (!d || d < periodStart || d > periodEnd) return;
+    emptyMoveStateMiles([t]).forEach(row => {
+      if (!byState[row.state]) byState[row.state] = { miles: 0, loads: 0 };
+      byState[row.state].miles += row.miles;
+    });
+  });
   const sorted = Object.entries(byState).sort((a, b) => b[1].miles - a[1].miles);
   const total = sorted.reduce((s, [, v]) => s + v.miles, 0);
   return (

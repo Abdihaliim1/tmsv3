@@ -210,6 +210,7 @@ export interface Trip {
   totalMiles: number;
   revenue: number;
   driverPay?: number;
+  isEmptyMove?: boolean;
   
   // Metadata
   createdAt: string;
