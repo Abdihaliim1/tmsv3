@@ -18,7 +18,7 @@ import {
   normalizeTenantId,
   hydrateTasksFromBackend,
 } from '../services/workflow/taskService';
-import { useAuth } from './AuthContext';
+import { useAuth, User } from './AuthContext';
 import { auditCreate, auditUpdate, auditStatusChange, auditAdjustment } from '../data/audit';
 import { validatePostDeliveryUpdates, isLoadLocked } from '../services/loadLocking';
 import { canDispatchLoad, canInvoiceLoad } from '../services/documentService';
@@ -64,6 +64,7 @@ import {
   resolveDefaultFactoringPercent,
   roundFactoringFee,
 } from '../services/businessLogic';
+import { buildInvoiceLinkedLoadPatch } from '../services/invoiceLoadPatch';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
@@ -1906,37 +1907,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       invoiceLoadIds.length > 0
         ? loads.map(load => {
             if (!invoiceLoadIds.includes(load.id)) return load;
-            const factoredPatch = newInvoice.isFactored
-              ? {
-                  isFactored: true as const,
-                  factoringCompanyId: newInvoice.factoringCompanyId,
-                  factoringCompanyName: newInvoice.factoringCompanyName,
-                  factoringFeePercent: newInvoice.factoringFeePercent,
-                  factoringFee: roundFactoringFee(
-                    load.grandTotal || load.rate || 0,
-                    newInvoice.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)
-                  ),
-                  factoredDate: newInvoice.factoredDate || newInvoice.factorSubmittedDate,
-                }
-              : {};
             const linked: Load = {
               ...load,
-              ...factoredPatch,
-              invoiceId: newInvoice.id,
-              invoiceNumber: newInvoice.invoiceNumber,
-              invoicedAt,
-              status: LoadStatus.Invoiced,
-              statusHistory: [
-                ...(load.statusHistory || []),
-                {
-                  status: LoadStatus.Invoiced,
-                  timestamp: invoicedAt,
-                  changedBy: authUser?.displayName || authUser?.email || 'system',
-                  changedByRole: (authUser?.role as 'admin' | 'dispatcher' | 'driver' | 'viewer') || 'system',
-                  changedByUserId: authUser?.uid,
-                  note: `Invoiced as ${newInvoice.invoiceNumber}`,
-                },
-              ],
+              ...buildInvoiceLinkedLoadPatch(load, newInvoice, authUser as User | null, factoringCompanies),
             };
             linkedLoadDocs.push(linked);
             return linked;

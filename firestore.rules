@@ -138,8 +138,10 @@ service cloud.firestore {
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher' ||
          (getUserRole(request.auth.uid) == 'accountant' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status','invoiceId','invoiceNumber','invoicedAt','isFactored','factoredDate',
+            'status','statusHistory','invoiceId','invoiceNumber','invoicedAt','isFactored','factoredDate',
             'factoringCompanyId','factoringCompanyName','factoringFeePercent','factoringFee',
+            'factoringStatus','factoredAmount','expectedNet','actualReceived','paymentReceived',
+            'paymentAmount','paymentReceivedDate','fundedAt','factoringPaymentReference','factoringInvoiceId',
             'fundingStatus','paymentStatus','paidAt','paidAmount','updatedAt','version'
           ])));
       

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc } from 'firebase/firestore';
 import admin from 'firebase-admin';
+import { buildInvoiceLinkedLoadPatch } from '../../src/services/invoiceLoadPatch';
 
 const PROJECT = 'demo-tmsv3-rules';
 const FS = 'http://127.0.0.1:8085';
@@ -37,12 +38,19 @@ async function fsList(uid: string, collection: string): Promise<number> {
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${collection}`, { headers: { Authorization: `Bearer ${token}` } });
   return res.status;
 }
+function encodeValue(v: unknown): Record<string, unknown> {
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(encodeValue) } };
+  if (typeof v === 'number') return { integerValue: String(v) };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (v && typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k,x]) => [k, encodeValue(x)])) } };
+  return { stringValue: String(v ?? '') };
+}
 async function fsPatch(uid: string, path: string, fields: Record<string, unknown>): Promise<number> {
   const token = await idToken(uid);
   const mask = Object.keys(fields).map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}?${mask}`, {
     method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k,v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }])) }),
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k,v]) => [k, encodeValue(v)])) }),
   });
   return res.status;
 }
@@ -137,6 +145,14 @@ describe('T4c tenant membership rules', () => {
 
   it('blocks a user with an inactive membership', async () => {
     expect(await fsGet('inactive-uid', 'tenants/test-company')).toBe(403);
+  });
+  it('accepts the exact invoice-linked load patch as accountant', async () => {
+    const load = { id:'l1', loadNumber:'L1', rate:1000, status:'delivered', statusHistory:[] } as never;
+    const invoice = { id:'inv1', invoiceNumber:'INV-1', isFactored:false } as never;
+    const user = { uid:'accountant-uid', role:'accountant', email:'a@test.local', displayName:'A' } as never;
+    const patch = buildInvoiceLinkedLoadPatch(load, invoice, user, []);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', patch as Record<string, unknown>)).toBe(200);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { pay: 5 })).toBe(403);
   });
   it('lets accountant update billing fields but not rate or driver', async () => {
     expect(await fsGet('accountant-uid', 'tenants/test-company/loads/l1')).toBe(200);
