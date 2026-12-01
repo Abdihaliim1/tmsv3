@@ -37,6 +37,7 @@ import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } f
 import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
 import { validateFactoredInvoiceCompany } from '../services/seedPermissions';
+import { calculateInvoiceListStats } from '../services/invoiceListStats';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -1637,22 +1638,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
     return filteredInvoices.slice(start, start + itemsPerPage);
   }, [filteredInvoices, currentPage]);
 
-  // Stats — include partial + draft so summary matches the invoice list
-  const stats = useMemo(() => {
-    const pending = invoices.filter(i => i.status === 'pending').reduce((sum, i) => sum + (i.amount || 0), 0);
-    const partial = invoices.filter(i => i.status === 'partial').reduce((sum, i) => sum + (i.amount || 0), 0);
-    const draft = invoices.filter(i => i.status === 'draft').reduce((sum, i) => sum + (i.amount || 0), 0);
-    const paid = invoices.filter(i => i.status === 'paid').reduce((sum, i) => sum + (i.amount || 0), 0);
-    const overdue = invoices.filter(i => i.status === 'overdue').reduce((sum, i) => sum + (i.amount || 0), 0);
-    return {
-      pending: pending + partial,
-      partial,
-      draft,
-      paid,
-      overdue,
-      total: pending + partial + draft + paid + overdue,
-    };
-  }, [invoices]);
+  const stats = useMemo(() => calculateInvoiceListStats(invoices), [invoices]);
 
   const getStatusBadge = (status: InvoiceStatus, invoice?: Invoice) => {
     if (invoice?.paperworkHold && status !== 'paid') {
