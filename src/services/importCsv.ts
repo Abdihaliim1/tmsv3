@@ -1,4 +1,5 @@
 import { LoadStatus } from '../types';
+import { csvCell } from './dataSafety';
 
 /** RFC-ish CSV parsing: quoted commas and doubled quotes. */
 export function parseCsv(text: string): string[][] {
@@ -29,11 +30,26 @@ export function csvRowsToObjects(text: string): Record<string, string>[] {
 
 const VALID_STATUSES = new Set(Object.values(LoadStatus));
 export function normalizeImportedLoadStatus(status?: string): LoadStatus {
-  const value = String(status || '').trim().toLowerCase();
-  return (VALID_STATUSES.has(value as LoadStatus) ? value : LoadStatus.Available) as LoadStatus;
+  const raw = String(status || '').trim().toLowerCase();
+  const value = raw.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const aliases: Record<string, LoadStatus> = {
+    'in transit': LoadStatus.InTransit,
+    'delivered': LoadStatus.Delivered,
+    'delivered with bol': LoadStatus.DeliveredWithBOL,
+    'bol': LoadStatus.DeliveredWithBOL,
+    'tonu': LoadStatus.TONU,
+    'available': LoadStatus.Available,
+    'dispatched': LoadStatus.Dispatched,
+    'invoiced': LoadStatus.Invoiced,
+    'paid': LoadStatus.Paid,
+    'completed': LoadStatus.Completed,
+    'cancelled': LoadStatus.Cancelled,
+  };
+  if (aliases[value]) return aliases[value];
+  return (VALID_STATUSES.has(raw as LoadStatus) ? raw : LoadStatus.Available) as LoadStatus;
 }
 export function parseImportedMiles(raw: unknown): { ok: boolean; value: number; error?: string } {
-  const text = String(raw ?? '').trim();
+  const text = String(raw ?? '').replace(/,/g, '').trim();
   if (!text) return { ok: true, value: 0 };
   const value = Number(text);
   if (!Number.isFinite(value)) return { ok: false, value: 0, error: `Row miles "${text}" is not a number` };
@@ -41,10 +57,20 @@ export function parseImportedMiles(raw: unknown): { ok: boolean; value: number; 
 }
 export function skippedRowsCsv(rows: Array<{ row: number; reason: string }>): string {
   return [['Row', 'Reason'], ...rows.map(r => [r.row, r.reason])]
-    .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+    .map(r => r.map(v => csvCell(v)).join(','))
     .join('\n');
 }
 
 export function clearedImportState(): { selectedFiles: never[]; parsedData: never[]; fieldMapping: Record<string, string> } {
   return { selectedFiles: [], parsedData: [], fieldMapping: {} };
+}
+
+export function buildSelectOptions<T extends { id?: string; name?: string; trailerNumber?: string; status?: string; isActive?: boolean }>(items: T[], selectedId?: string, kind: 'trailer' | 'broker' = 'trailer'): Array<{ id: string; label: string; inactive: boolean }> {
+  return items
+    .filter(item => (kind === 'trailer' ? item.status !== 'inactive' : item.isActive !== false) || item.id === selectedId)
+    .map(item => {
+      const inactive = kind === 'trailer' ? item.status === 'inactive' : item.isActive === false;
+      const base = kind === 'trailer' ? (item.trailerNumber || item.id || '') : (item.name || item.id || '');
+      return { id: item.id || '', label: inactive ? `${base} (inactive)` : base, inactive };
+    });
 }

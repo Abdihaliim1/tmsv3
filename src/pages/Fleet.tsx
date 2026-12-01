@@ -292,7 +292,7 @@ const Fleet: React.FC = () => {
       ).total;
       const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =
-        operatingExpenses + driverPay + dispatcherCommission + factoringFees + truckPeriodCosts.leasePayments;
+        truckPeriodCosts.total + driverPay + dispatcherCommission + factoringFees;
       const miles = truckLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
       return {
         truckId: truck.id,

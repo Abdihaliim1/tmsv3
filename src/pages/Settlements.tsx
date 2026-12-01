@@ -30,7 +30,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
-import { validateSettlementManualEntries, resetSettlementManualEntries } from '../services/part2T3d';
+import { validateSettlementManualEntries, resetSettlementManualEntries, applySettlementPayeeChange } from '../services/part2T3d';
 import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -1915,19 +1915,18 @@ const Settlements: React.FC = () => {
                 </label>
                 <select
                   value={settlementType === 'driver' ? selectedDriverId : selectedDispatcherId}
-                  onChange={(e) => {
-                    if (settlementType === 'driver') {
-                      setSelectedDriverId(e.target.value);
-                    } else {
-                      setSelectedDispatcherId(e.target.value);
-                    }
-                    setSelectedLoads([]);
-                    resetSettlementManualEntries({
-                      fuel: setFuelDeduction, insurance: setInsuranceDeduction, other: setOtherDeduction,
-                      dispatch: setDispatchDeduction, cashAdvance: setAdvancesDeduction,
+                  onChange={(e) => applySettlementPayeeChange({
+                    type: settlementType,
+                    value: e.target.value,
+                    setDriver: setSelectedDriverId,
+                    setDispatcher: setSelectedDispatcherId,
+                    setLoads: setSelectedLoads,
+                    manualSetters: {
+                      insurance: setInsuranceDeduction, fuel: setFuelDeduction, dispatch: setDispatchDeduction,
+                      cashAdvance: setAdvancesDeduction, other: setOtherDeduction,
                       tonu: setTonuDeduction, layover: setLayoverDeduction, detention: setDetentionDeduction,
-                    });
-                  }}
+                    },
+                  })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select a {settlementType === 'driver' ? 'driver' : 'dispatcher'}...</option>

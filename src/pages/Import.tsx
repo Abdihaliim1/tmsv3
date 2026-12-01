@@ -497,7 +497,7 @@ const Import: React.FC = () => {
           else if (result === 'warning') warnings++;
           else {
             errors++;
-            errorList.push(`Row ${i + 1}: ${result}`);
+            errorList.push(`Row ${i + 2}: ${result}`);
           }
 
           const progress = ((success + warnings + errors) / total) * 100;
@@ -929,7 +929,7 @@ const Import: React.FC = () => {
                   ))}
                 </ul>
                 <button type="button" onClick={() => {
-                  const csv = skippedRowsCsv(importProgress.errorList.map((error, i) => ({ row: i + 1, reason: error })));
+                  const csv = skippedRowsCsv(importProgress.errorList.map((error) => { const m = error.match(/^Row (\d+):\s*(.*)$/); return { row: m ? Number(m[1]) : 0, reason: m ? m[2] : error }; }));
                   const a = document.createElement('a');
                   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
                   a.download = 'skipped-rows.csv'; a.click();

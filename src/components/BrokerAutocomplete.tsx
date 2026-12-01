@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Broker, NewBrokerInput } from '../types';
 import { normalize, searchBrokers } from '../services/brokerUtils';
 import { isActiveBroker } from '../services/dataSafety';
+import { buildSelectOptions } from '../services/importCsv';
 import { ChevronDown, X, Plus } from 'lucide-react';
 
 interface BrokerAutocompleteProps {
@@ -312,7 +313,7 @@ export const BrokerAutocomplete: React.FC<BrokerAutocompleteProps> = ({
                       }`}
                       onMouseEnter={() => setHighlightedIndex(index)}
                     >
-                      <div className="font-medium">{broker.name}</div>
+                      <div className="font-medium">{broker.name}{!isActiveBroker(broker) ? ' (inactive)' : ''}</div>
                       {broker.aliases && broker.aliases.length > 0 && (
                         <div className="text-xs text-slate-500 mt-0.5">
                           Also known as: {broker.aliases.join(', ')}

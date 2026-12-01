@@ -6,6 +6,7 @@ import { useCompany } from '../context/CompanyContext';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission, computeStoredDriverPayFields } from '../services/businessLogic';
+import { buildSelectOptions } from '../services/importCsv';
 import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
@@ -792,10 +793,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                   >
                     <option value="">No Trailer (Bobtail)</option>
-                    {trailers.filter(t => t.status === 'available' || t.status === 'in_use').map(trailer => (
-                      <option key={trailer.id} value={trailer.id}>
-                        {trailer.trailerNumber || trailer.number || trailer.id} - {(trailer.type || 'trailer').replace('_', ' ')} {trailer.assignedTruckId ? '(Assigned)' : ''}
-                      </option>
+                    {buildSelectOptions(trailers, formData.trailerId, 'trailer').map(option => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
                     ))}
                   </select>
                   <p className="text-xs text-slate-500">Select from trailer pool or leave empty for bobtail</p>

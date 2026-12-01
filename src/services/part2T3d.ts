@@ -44,3 +44,17 @@ export function zeroManualSettlementEntries(): Record<string, number> {
 export function resetSettlementManualEntries(setters: Record<string, (value: number) => void>): void {
   for (const setter of Object.values(setters)) setter(0);
 }
+
+export function applySettlementPayeeChange(args: {
+  type: 'driver' | 'dispatcher';
+  value: string;
+  setDriver: (v: string) => void;
+  setDispatcher: (v: string) => void;
+  setLoads: (v: string[]) => void;
+  manualSetters: Record<string, (v: number) => void>;
+}): void {
+  if (args.type === 'driver') args.setDriver(args.value);
+  else args.setDispatcher(args.value);
+  args.setLoads([]);
+  for (const setter of Object.values(args.manualSetters)) setter(0);
+}
