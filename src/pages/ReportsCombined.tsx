@@ -1497,8 +1497,8 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
 };
 
 // Profit & Loss Report Component - TruckingOffice Style
-const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
-  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices } = useTMS();
+export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
+  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks } = useTMS();
   const { companyProfile } = useCompany();
 
   const today = new Date();
@@ -1581,7 +1581,16 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
 
     const operatingExpenses = Object.values(expensesByCategory).reduce((sum, val) => sum + val, 0);
     const totalExpenses = driverExpenses + operatingExpenses + dispatcherCost + factoringExpenses;
-    const profitLoss = totalIncome - totalExpenses;
+    const shared = calculatePeriodFinancials({
+      loads: filteredLoads, expenses, settlements, invoices, factoringCompanies,
+      drivers, employees, trucks: trucks || [], periodStart, periodEnd,
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+    });
+    const truckPayments = shared.truckPayments;
+    const lumperCost = shared.lumperCost;
+    const totalIncomeShared = shared.revenue;
+    const totalExpensesShared = shared.operatingExpenses + shared.factoringFees + shared.dispatcherCost + shared.driverPay;
+    const profitLoss = shared.netProfit;
 
     return {
       periodStart,
@@ -1590,17 +1599,18 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
         primaryFees,
         fuelSurcharge,
         accessoryFees,
-        totalRevenue,
+        totalRevenue: totalIncomeShared,
         otherRevenue,
-        totalIncome,
+        totalIncome: totalIncomeShared,
+        brokerLumper: shared.revenueLoads.reduce((sum, l) => sum + (l.lumperPaidBy === 'broker' ? (l.lumperAmount || l.lumperFee || 0) : 0), 0),
       },
       expenses: {
-        drivers: driverExpenses,
+        drivers: shared.driverPay,
         isEstimated,
         byCategory: expensesByCategory,
-        dispatcher: dispatcherCost,
+        dispatcher: shared.dispatcherCost,
         dispatcherEstimated: accruedDispatcher.isEstimated,
-        factoring: factoringExpenses,
+        factoring: shared.factoringFees,
         factoringActual: factoring.actualFees,
         factoringAccrued: factoring.accruedFees,
         factoredRevenue: factoring.factoredRevenue,
@@ -1608,8 +1618,10 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
         factoringCoveragePercent: factoring.coveragePercent,
         factoringBelowCoverageTarget: factoring.belowCoverageTarget,
         factoringDefaultPercent: factoring.defaultFeePercent,
-        operating: operatingExpenses,
-        total: totalExpenses,
+        operating: shared.operatingExpenses - shared.truckPayments - shared.lumperCost,
+        truckPayments: shared.truckPayments,
+        lumper: shared.lumperCost,
+        total: totalExpensesShared,
       },
       profitLoss,
     };
@@ -1770,7 +1782,9 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
                 String(amt),
               ]),
               ['Expense', 'Total Expenses', String(reportData.expenses.total)],
-              ['Profit', 'Profit / (Loss)', String(reportData.profitLoss)],
+              ['Truck Payments', '', String(reportData.expenses.truckPayments ?? 0)],
+      ['Lumper (company-paid)', '', String(reportData.expenses.lumper ?? 0)],
+      ['Profit', 'Profit / (Loss)', String(reportData.profitLoss)],
             ];
             const csv = rowsToCsv(rows);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1907,6 +1921,14 @@ const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
                     </tr>
                   </>
                 ) : null}
+                <tr className="border-b border-slate-700">
+                  <td className="py-2 px-4 bg-slate-800">Truck Payments (lease/loan)</td>
+                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.expenses.truckPayments || 0)}</td>
+                </tr>
+                <tr className="border-b border-slate-700">
+                  <td className="py-2 px-4">Lumper (company-paid)</td>
+                  <td className="py-2 px-4 text-right">{formatCurrency(reportData!.expenses.lumper || 0)}</td>
+                </tr>
                 {Object.entries(reportData!.expenses.byCategory).map(([category, amount], index) => (
                   <tr key={category} className="border-b border-slate-700">
                     <td className={`py-2 px-4 ${index % 2 === 0 ? 'bg-slate-800' : ''}`}>{category}</td>
@@ -2251,12 +2273,15 @@ const ReportsCombined: React.FC = () => {
         return <StateMilesReport onBack={() => setCurrentReport('menu')} title="IRP - State Miles" />;
       case 'quarterlyIFTA':
         return (
-          <StateMilesReport
-            onBack={() => setCurrentReport('menu')}
-            title="Quarterly IFTA"
-            subtitle="State-allocated miles for the selected calendar quarter"
-            scope="quarter"
-          />
+          <div>
+            <StateMilesReport
+              onBack={() => setCurrentReport('menu')}
+              title="Quarterly IFTA"
+              subtitle="State-allocated miles for the selected calendar quarter"
+              scope="quarter"
+            />
+            <div className="px-6 pb-8"><IFTAReportPanel /></div>
+          </div>
         );
       case 'iftaAudit':
         return (
