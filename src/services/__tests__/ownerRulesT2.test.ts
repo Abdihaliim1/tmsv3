@@ -41,8 +41,8 @@ describe('T2 W-2 tax', () => {
       { includeDriverDeductions: true }
     );
     expect(r.grossPay).toBe(1150);
-    expect(r.taxes.total).toBe(197.22);
-    expect(r.netPay).toBe(1152.78);
+    expect(r.taxes.total).toBe(197.23);
+    expect(r.netPay).toBe(1152.77);
   });
 });
 

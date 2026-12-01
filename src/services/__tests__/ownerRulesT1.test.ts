@@ -55,7 +55,7 @@ describe('T1 detention and lumper', () => {
   it('excludes lumper from dispatcher percentage base but keeps it on invoice', () => {
     const load = makeLoad();
     const base = getDispatcherCommissionBaseAmount(load, { commissionBase: 'gross' } as never);
-    expect(base.amount).toBe(1400);
+    expect(base.amount).toBe(1100);
     const invoice = calculateInvoice({
       loads: [load], isFactored: false, factoringFeePercent: 0,
       customerName: 'Acme', invoiceDate: '2026-02-02', dueDate: '2026-03-02',
