@@ -153,7 +153,7 @@ const QuarterScopedReportShell: React.FC<{
   );
 };
 
-const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { loads, expenses, invoices, settlements, factoringCompanies, drivers, employees, trucks } = useTMS();
   const { companyProfile } = useCompany();
   return (
@@ -414,7 +414,7 @@ const UnitRevenueReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   );
 };
 
-const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { loads, trucks, expenses, drivers, employees, settlements, invoices, factoringCompanies } = useTMS();
   return (
     <MonthScopedReportShell
@@ -456,7 +456,7 @@ const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ onBack })
           }
           return byUnit[id];
         };
-        (trucks || []).filter(t => t.ownership === 'owned' || t.ownership === 'leased' || t.ownership === 'financed')
+        (trucks || []).filter(t => t.ownership !== 'owner_operator' && t.ownerType !== 'owner_operator')
           .forEach(t => {
             const { id, label } = truckUnitGroup(t.id, trucks, t.number);
             const row = ensure(id, label);
@@ -584,7 +584,7 @@ const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ per
   );
 };
 
-const StateMilesReport: React.FC<{
+export const StateMilesReport: React.FC<{
   onBack: () => void;
   title?: string;
   subtitle?: string;
@@ -1154,7 +1154,7 @@ const MonthlyExpensesReport: React.FC<{ filterType: string; title: string }> = (
 );
 
 // Company Overview Report Component
-const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
+export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
   const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks } = useTMS();
   const { companyProfile } = useCompany();
   const currentYear = new Date().getFullYear();
@@ -1249,7 +1249,7 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
       periodStart, periodEnd, trucks: trucks || [],
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
     });
-    const totalExpensesWithFees = shared.operatingExpenses + shared.factoringFees + shared.dispatcherCost + shared.driverPay;
+    const totalExpensesWithFees = shared.operatingExpenses + shared.factoringFees;
     const netProfit = shared.netProfit;
     const profitMargin = shared.profitMargin;
     const sharedRevenue = shared.revenue;
@@ -1264,9 +1264,9 @@ const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel })
       totalRevenue: sharedRevenue,
       totalMiles,
       loadsCompleted,
-      totalDriverPay,
+      totalDriverPay: shared.driverPay,
       isEstimated,
-      dispatcherCost,
+      dispatcherCost: shared.dispatcherCost,
       dispatcherCostEstimated: accruedDispatcher.isEstimated,
       totalExpenses: totalExpensesWithFees,
       netProfit,
