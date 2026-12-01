@@ -30,9 +30,15 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
           loadId: load.id, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
         }));
       })
-      .concat((trips || []).filter(t => t.isEmptyMove).flatMap(t =>
-        emptyMoveStateMiles([t]).map(row => ({ date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber, isOwnerOperator: false, isCompanyTruck: true }))
-      ))
+      .concat((trips || []).filter(t => t.isEmptyMove).flatMap(t => {
+        const truck = trucks.find(tr => tr.id === t.truckId);
+        const driver = drivers.find(d => d.id === t.driverId);
+        const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
+        return emptyMoveStateMiles([t]).map(row => ({
+          date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber,
+          isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
+        }));
+      }))
       .filter(r => r.date);
     const fuelPurchases = expenses.filter(e => e.type === 'fuel').map(e => ({
       date: e.date, state: (e as unknown as { state?: string }).state, gallons: e.gallons,
