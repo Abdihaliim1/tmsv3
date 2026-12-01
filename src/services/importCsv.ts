@@ -74,3 +74,30 @@ export function buildSelectOptions<T extends { id?: string; name?: string; trail
       return { id: item.id || '', label: inactive ? `${base} (inactive)` : base, inactive };
     });
 }
+
+export function mapImportColumns(
+  headers: string[],
+  systemFields: Record<string, string[]>
+): Record<string, string> {
+  const mapping: Record<string, string> = {};
+  const used = new Set<string>();
+  const normalized = headers.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  for (let i = 0; i < headers.length; i++) {
+    const col = normalized[i];
+    if (!col) continue;
+    let best: { field: string; score: number } | null = null;
+    for (const [field, aliases] of Object.entries(systemFields)) {
+      if (!Array.isArray(aliases) || used.has(field)) continue;
+      for (const alias of aliases) {
+        const a = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!a) continue;
+        const exact = col === a;
+        if (exact) { best = { field, score: 10000 + a.length }; break; }
+        if (col.includes(a) && (!best || a.length > best.score)) best = { field, score: a.length };
+      }
+      if (best?.score && best.score >= 10000) break;
+    }
+    if (best) { mapping[headers[i]] = best.field; used.add(best.field); }
+  }
+  return mapping;
+}

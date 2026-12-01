@@ -1,5 +1,5 @@
 import { stripCsvGuard } from '../services/dataSafety';
-import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState } from '../services/importCsv';
+import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -198,21 +198,8 @@ const Import: React.FC = () => {
   };
 
   const autoDetectMapping = (firstRow: any, type: string): FieldMapping => {
-    const mapping: FieldMapping = {};
-    const fileColumns = Object.keys(firstRow);
-    const systemFields = getSystemFields(type);
-
-    fileColumns.forEach(col => {
-      const normalizedCol = col.toLowerCase().trim().replace(/[^a-z0-9]/g, '');
-      for (const [sysField, aliases] of Object.entries(systemFields)) {
-        if (Array.isArray(aliases) && aliases.some(alias => normalizedCol.includes(alias) || alias.includes(normalizedCol))) {
-          mapping[col] = sysField;
-          break;
-        }
-      }
-    });
-
-    return mapping;
+    const systemFields = getSystemFields(type) as Record<string, string[]>;
+    return mapImportColumns(Object.keys(firstRow || {}), systemFields) as FieldMapping;
   };
 
   const startFileImport = async () => {
@@ -408,7 +395,9 @@ const Import: React.FC = () => {
           date: normalizeImportDate(row.date) || new Date().toISOString().split('T')[0],
           description: row.description || '',
           paidBy: 'company',
-          status: 'pending'
+          status: 'pending',
+          state: row.state ? String(row.state).toUpperCase() : undefined,
+          gallons: row.gallons ? Number(row.gallons) : undefined,
         };
 
         await Promise.resolve(addExpense(newExpense));

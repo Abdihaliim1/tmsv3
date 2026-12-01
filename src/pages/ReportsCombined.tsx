@@ -13,6 +13,7 @@ import { calculateCompanyRevenue } from '../services/utils';
 import {
   getLoadMiles,
   getLoadRevenue,
+  getReportingRevenue,
   getLoadFsc,
   isRevenueLoadStatus,
   calculateFactoringAccrual,
@@ -468,12 +469,12 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
           const inv = invoices.find(
             i => i.id === l.invoiceId || (i.loadIds || []).includes(l.id) || i.loadId === l.id
           );
-          row.revenue += getLoadRevenue(l);
+          row.revenue += getReportingRevenue(l);
           row.loads += 1;
           row.miles += getLoadMiles(l);
           row.driver += accruedDriver.byLoadId[l.id] || 0;
           row.dispatcher += accruedDispatcher.byLoadId[l.id] || 0;
-          row.factoring += resolveLoadFactoringFee(l, inv, factoringCompanies);
+          row.factoring += calculateFactoringAccrual([l], invoices, factoringCompanies).total;
         });
         periodExpenses.forEach(e => {
           const { id, label } = truckUnitGroup(e.truckId, trucks, e.truckNumber);
