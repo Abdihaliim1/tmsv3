@@ -14,6 +14,12 @@ import {
   deleteTaskDoc,
 } from '../firestoreService';
 
+const lastSavedTasks = new Map<string, Map<string, string>>();
+function taskFingerprint(task: Task): string {
+  const { updatedAt: _updatedAt, ...rest } = task as Task & { updatedAt?: string };
+  return JSON.stringify(rest);
+}
+
 export function normalizeTenantId(tenantId: string | null | undefined): string {
   return tenantId || 'default';
 }
@@ -83,8 +89,19 @@ function syncTasksRemote(tenantId: string | null, tasks: Task[]): void {
 
 /** Persist tasks locally and sync to shared Firestore backend. */
 export function saveTasks(tenantId: string | null, tasks: Task[]): void {
+  const tid = normalizeTenantId(tenantId);
   saveTasksLocal(tenantId, tasks);
-  syncTasksRemote(tenantId, tasks);
+  const previous = lastSavedTasks.get(tid) || new Map<string, string>();
+  const changed = tasks.filter(task => previous.get(task.id) !== taskFingerprint(task));
+  const next = new Map<string, string>();
+  tasks.forEach(task => next.set(task.id, taskFingerprint(task)));
+  lastSavedTasks.set(tid, next);
+  if (changed.length > 0) syncTasksRemote(tenantId, changed);
+}
+
+/** Test hook: forget the last-saved task fingerprints. */
+export function resetSavedTaskCache(): void {
+  lastSavedTasks.clear();
 }
 
 /**
