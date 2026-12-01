@@ -1,6 +1,6 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
 import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
-  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadMiles, getReportingRevenue,
+  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getReportingRevenue,
   isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
@@ -14,7 +14,7 @@ export function buildUnitOperatingRows(input: {
   const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
   const periodLoads = loads.filter(l => {
     if (!isRevenueLoadStatus(l.status)) return false;
-    const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+    const d = getLoadBusinessDate(l);
     return !!d && d >= periodStart && d <= periodEnd;
   });
   const periodExpenses = expenses.filter(e => {
