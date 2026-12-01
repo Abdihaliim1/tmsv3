@@ -37,6 +37,15 @@ async function fsList(uid: string, collection: string): Promise<number> {
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${collection}`, { headers: { Authorization: `Bearer ${token}` } });
   return res.status;
 }
+async function fsPatch(uid: string, path: string, fields: Record<string, unknown>): Promise<number> {
+  const token = await idToken(uid);
+  const mask = Object.keys(fields).map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+  const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}?${mask}`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k,v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }])) }),
+  });
+  return res.status;
+}
 async function fsPut(uid: string, path: string): Promise<number> {
   const token = await idToken(uid);
   const res = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
@@ -48,7 +57,7 @@ async function fsPut(uid: string, path: string): Promise<number> {
 
 beforeAll(async () => {
   adminApp = admin.initializeApp({ projectId: PROJECT }, 'rules-test');
-  for (const uid of ['dispatcher-uid', 'admin-other', 'viewer-uid', 'inactive-uid', 'driver-uid']) {
+  for (const uid of ['dispatcher-uid', 'admin-other', 'viewer-uid', 'inactive-uid', 'driver-uid', 'accountant-uid']) {
     try { await adminApp.auth().createUser({ uid, email: `${uid}@rules.test` }); }
     catch (e) { if ((e as { code?: string }).code !== 'auth/uid-already-exists') throw e; }
   }
@@ -59,7 +68,7 @@ beforeAll(async () => {
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'tenants/test-company'), { name: 'Test Company' });
-    await setDoc(doc(db, 'tenants/test-company/loads/l1'), { loadNumber: 'L1' });
+    await setDoc(doc(db, 'tenants/test-company/loads/l1'), { loadNumber: 'L1', rate: 1000, status: 'delivered' });
     await setDoc(doc(db, 'tenants/test-company/employees/e1'), { firstName: 'E' });
     await setDoc(doc(db, 'tenants/test-company/settlements/s1'), { status: 'pending' });
     await setDoc(doc(db, 'users/dispatcher-uid'), { role: 'dispatcher' });
@@ -70,6 +79,8 @@ beforeAll(async () => {
     await setDoc(doc(db, 'users/viewer-uid/memberships/test-company'), { active: true });
     await setDoc(doc(db, 'users/inactive-uid'), { role: 'driver' });
     await setDoc(doc(db, 'users/inactive-uid/memberships/test-company'), { active: false });
+    await setDoc(doc(db, 'users/accountant-uid'), { role: 'accountant' });
+    await setDoc(doc(db, 'users/accountant-uid/memberships/test-company'), { active: true });
     await setDoc(doc(db, 'users/driver-uid'), { role: 'driver' });
     await setDoc(doc(db, 'users/driver-uid/memberships/test-company'), { active: true });
     await setDoc(doc(db, 'tenants/test-company/employees/driver-emp'), { firstName: 'Driver', linkedUserId: 'driver-uid' });
@@ -126,5 +137,11 @@ describe('T4c tenant membership rules', () => {
 
   it('blocks a user with an inactive membership', async () => {
     expect(await fsGet('inactive-uid', 'tenants/test-company')).toBe(403);
+  });
+  it('lets accountant update billing fields but not rate or driver', async () => {
+    expect(await fsGet('accountant-uid', 'tenants/test-company/loads/l1')).toBe(200);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { status:'invoiced' })).toBe(200);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { rate:9999 })).toBe(403);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { driverId:'other' })).toBe(403);
   });
 });
