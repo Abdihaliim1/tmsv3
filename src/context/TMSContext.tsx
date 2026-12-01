@@ -65,6 +65,7 @@ import {
   roundFactoringFee,
 } from '../services/businessLogic';
 import { buildInvoiceLinkedLoadPatch } from '../services/invoiceLoadPatch';
+import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
@@ -423,8 +424,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           try {
             const seededBrokers = autoSeedBrokers(tenantId);
             setBrokers(seededBrokers);
-            // Save seeded brokers to Firestore
-            await batchSave(tenantId, 'brokers', seededBrokers);
+            // Save seeded brokers only for roles the rules allow
+            if (canWriteBrokers(authUser?.role)) await batchSave(tenantId, 'brokers', seededBrokers);
           } catch (error) {
             console.warn('Could not auto-seed brokers:', error);
           }
@@ -435,8 +436,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           try {
             const seededFC = autoSeedFactoringCompanies(tenantId);
             setFactoringCompanies(seededFC);
-            // Save seeded factoring companies to Firestore
-            await batchSave(tenantId, 'factoringCompanies', seededFC);
+            // Save seeded factoring companies only for roles the rules allow
+            if (canWriteFactoringCompanies(authUser?.role)) await batchSave(tenantId, 'factoringCompanies', seededFC);
           } catch (error) {
             console.warn('Could not auto-seed factoring companies:', error);
           }
