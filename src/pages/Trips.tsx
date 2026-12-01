@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { Trip, TripStatus, TripType, NewTripInput } from '../types/plannedLoad';
 import { useTMS } from '../context/TMSContext';
+import { getLoadRevenue } from '../services/businessLogic';
+import { tripRevenueForLoads } from '../services/tripRevenue';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
 
 // ============================================================================
@@ -693,6 +695,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
 
   // Get associated loads (from Loads page) - linked by tripId
   const associatedLoads = loads.filter(l => l.tripId === trip.id);
+  const tripRevenue = tripRevenueForLoads(trip, associatedLoads);
 
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
@@ -830,7 +833,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Revenue:</span>
-                  <span className="font-medium text-green-600">${(trip.revenue ?? 0).toLocaleString()}</span>
+                  <span className="font-medium text-green-600">${tripRevenue.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Driver Pay:</span>
@@ -839,7 +842,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
                 <div className="flex justify-between">
                   <span className="text-slate-600">Rate/Mile:</span>
                   <span className="font-medium">
-                    ${trip.totalMiles > 0 ? (trip.revenue / trip.totalMiles).toFixed(2) : '0.00'}
+                    ${trip.totalMiles > 0 ? (tripRevenue / trip.totalMiles).toFixed(2) : '0.00'}
                   </span>
                 </div>
               </div>
