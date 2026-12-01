@@ -65,6 +65,7 @@ import {
   roundFactoringFee,
 } from '../services/businessLogic';
 import { buildInvoiceLinkedLoadPatch } from '../services/invoiceLoadPatch';
+import { canImportAsDelivered, importedDeliveredHistory } from '../services/importDelivered';
 import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
@@ -631,7 +632,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       LoadStatus.InTransit,
     ]);
     const requestedStatus = (sanitizedInput.status || LoadStatus.Available) as LoadStatus;
-    if (!allowedCreateStatuses.has(requestedStatus)) {
+    const adminImportedDelivered = canImportAsDelivered(authUser?.role, requestedStatus, sanitizedInput.importedAsDelivered);
+    if (!allowedCreateStatuses.has(requestedStatus) && !adminImportedDelivered) {
       throw new Error(
         `Cannot create a load as "${requestedStatus}". Start as Available, Dispatched, or In Transit, then advance through the lifecycle with Rate Con / POD.`
       );
@@ -685,6 +687,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       createdAt: new Date().toISOString(),
       createdBy: authUser?.uid || 'system',
       userId: employees.find(e => e.id === sanitizedInput.driverId)?.linkedUserId,
+      importedAsDelivered: adminImportedDelivered || undefined,
+      statusHistory: adminImportedDelivered ? importedDeliveredHistory(new Date().toISOString(), authUser?.displayName || authUser?.email || 'system', authUser?.uid) : undefined,
     } as Load);
 
     // Optimistic Update - add to state immediately

@@ -77,6 +77,7 @@ export interface Load {
    * When empty, reports allocate miles from origin/dest (50/50).
    */
   stateMiles?: Array<{ state: string; miles: number }>;
+  importedAsDelivered?: boolean;
   
   // Dates
   pickupDate: string;
@@ -241,6 +242,7 @@ export interface Load {
 
 export interface NewLoadInput extends Omit<Load, 'id' | 'loadNumber' | 'createdAt' | 'updatedAt' | 'statusHistory'> {
   loadNumber?: string;
+  importedAsDelivered?: boolean;
 }
 
 // ============================================================================

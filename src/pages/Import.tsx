@@ -342,6 +342,7 @@ const Import: React.FC = () => {
         const newLoad: NewLoadInput = {
           loadNumber,
           status: normalizeImportedLoadStatus(row.status),
+          importedAsDelivered: normalizeImportedLoadStatus(row.status) === 'delivered',
           customerName: row.customerName || 'Imported Customer',
           originCity: row.originCity || '',
           originState: row.originState || '',
