@@ -1,0 +1,16 @@
+import { chromium } from 'playwright-core';
+const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+const p=await b.newPage({viewport:{width:1440,height:1100}});
+p.on('dialog', async d => { console.log('ALERT', d.message()); await d.dismiss(); });
+await p.goto('http://127.0.0.1:4441/',{waitUntil:'networkidle'});
+await p.fill('#email','accountant@test.local'); await p.fill('#password','Test123!'); await p.click('button[type="submit"]'); await p.waitForTimeout(4000);
+await p.getByText('Invoices',{exact:true}).first().click(); await p.waitForTimeout(1200);
+await p.getByRole('button',{name:'Invoice / Resolve'}).first().click(); await p.waitForTimeout(1200);
+await p.getByRole('button',{name:'Create Invoice', exact:true}).click(); await p.waitForTimeout(800);
+console.log('RED', await p.getByText(/Select a factoring company before creating/).count());
+console.log('MISSING_DIALOG', await p.getByText('Missing Documents').count());
+await p.screenshot({path:'QA-EVIDENCE/T5k/factoring-inline-error.png',fullPage:true});
+const fsel=p.locator('select').filter({hasText:'Test Factor A'}).first(); await fsel.selectOption({label:'Test Factor A (2.5%)'}); await p.waitForTimeout(400);
+await p.getByRole('button',{name:'Create Invoice', exact:true}).click(); await p.waitForTimeout(1000);
+console.log('MISSING_AFTER_COMPANY', await p.getByText('Missing Documents').count());
+await b.close();

@@ -36,6 +36,7 @@ import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAuto
 import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
 import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
+import { validateFactoredInvoiceCompany } from '../services/seedPermissions';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -542,6 +543,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   // Factoring options
   const [isFactored, setIsFactored] = useState(true);
   const [selectedFactoringCompany, setSelectedFactoringCompany] = useState<FactoringCompany | null>(null);
+  const [factoringError, setFactoringError] = useState<string | null>(null);
   const [factoringFeePercent, setFactoringFeePercent] = useState(companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [docOverrideModal, setDocOverrideModal] = useState<Array<{ load: Load; missing: string[] }> | null>(null);
@@ -749,6 +751,12 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
       return;
     }
 
+    const factoringValidationEarly = validateFactoredInvoiceCompany(isFactored, selectedFactoringCompany?.id);
+    if (factoringValidationEarly) {
+      setFactoringError(factoringValidationEarly);
+      return;
+    }
+
     const missingDocs = checks
       .filter(x => (x.check.missingDocuments?.length || 0) > 0)
       .map(x => ({
@@ -777,10 +785,12 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
       return;
     }
 
-    if (isFactored && !selectedFactoringCompany) {
-      alert('Select a factoring company (or pick one from Remit To) before creating a factored invoice.');
+    const factoringValidation = validateFactoredInvoiceCompany(isFactored, selectedFactoringCompany?.id);
+    if (factoringValidation) {
+      setFactoringError(factoringValidation);
       return;
     }
+    setFactoringError(null);
 
     if (override) {
       const recheck = selectedLoads.map(load =>
@@ -1073,6 +1083,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                   <select
                     value={selectedFactoringCompany?.id || ''}
                     onChange={(e) => {
+                      setFactoringError(null);
                       const company = factoringCompanies.find(fc => fc.id === e.target.value);
                       setSelectedFactoringCompany(company || null);
                       if (company?.feePercentage) {
@@ -1086,6 +1097,7 @@ const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                       <option key={company.id} value={company.id}>{company.name} ({company.feePercentage || resolveDefaultFactoringPercent()}%)</option>
                     ))}
                   </select>
+                  {factoringError && <p className="mt-1 text-sm font-medium text-red-600">{factoringError}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Fee Percentage</label>
