@@ -1,0 +1,57 @@
+import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
+import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
+  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadMiles, getReportingRevenue,
+  isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
+import { tryParseDateOnlyLocal } from '../utils/dateOnly';
+
+export type UnitOperatingRow = { id:string; label:string; revenue:number; expenses:number; driver:number; dispatcher:number; factoring:number; loads:number; miles:number; net:number };
+
+export function buildUnitOperatingRows(input: {
+  loads:Load[]; trucks:Truck[]; expenses:Expense[]; drivers:Driver[]; employees:Employee[];
+  settlements:Settlement[]; invoices:Invoice[]; factoringCompanies:Array<{id:string;feePercentage?:number}>;
+  periodStart:Date; periodEnd:Date;
+}): { rows: UnitOperatingRow[]; totals: {revenue:number;expenses:number;driver:number;dispatcher:number;factoring:number;net:number} } {
+  const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
+  const periodLoads = loads.filter(l => {
+    if (!isRevenueLoadStatus(l.status)) return false;
+    const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+    return !!d && d >= periodStart && d <= periodEnd;
+  });
+  const periodExpenses = expenses.filter(e => {
+    if (!isCompanyRecognizedExpense(e, drivers)) return false;
+    const d = tryParseDateOnlyLocal(String(e.date || e.createdAt || ''));
+    return !!d && d >= periodStart && d <= periodEnd;
+  });
+  const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
+  const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
+  const by = new Map<string, UnitOperatingRow>();
+  const ensure = (id:string,label:string) => { if (!by.has(id)) by.set(id,{id,label,revenue:0,expenses:0,driver:0,dispatcher:0,factoring:0,loads:0,miles:0,net:0}); return by.get(id)!; };
+  trucks.filter(t => t.ownership !== 'owner_operator' && t.ownerType !== 'owner_operator').forEach(t => {
+    const row = ensure(t.id, t.number || t.truckNumber || t.id);
+    row.expenses += calculateTruckPaymentsForPeriod([t], periodStart, periodEnd);
+  });
+  periodLoads.forEach(l => {
+    const key = l.truckId || l.truckNumber || 'unassigned';
+    const truck = trucks.find(t => t.id === l.truckId || t.number === l.truckNumber);
+    const row = ensure(key, truck?.number || truck?.truckNumber || l.truckNumber || 'Unassigned');
+    const inv = invoices.find(i => i.id === l.invoiceId || (i.loadIds || []).includes(l.id) || i.loadId === l.id);
+    row.revenue += getReportingRevenue(l);
+    row.loads += 1;
+    row.miles += getLoadMiles(l);
+    row.driver += driverPay.byLoadId[l.id] || 0;
+    row.dispatcher += dispatcher.byLoadId[l.id] || 0;
+    row.factoring += calculateFactoringAccrual([l], invoices, factoringCompanies).total;
+  });
+  periodExpenses.forEach(e => {
+    const truck = trucks.find(t => t.id === e.truckId || t.number === e.truckNumber);
+    const row = ensure(e.truckId || e.truckNumber || 'unassigned', truck?.number || truck?.truckNumber || e.truckNumber || 'Unassigned');
+    row.expenses += Number(e.amount) || 0;
+  });
+  const rows = [...by.values()].map(r => ({ ...r, net: r.revenue - r.expenses - r.driver - r.dispatcher - r.factoring }));
+  const totals = rows.reduce((s,r) => ({ revenue:s.revenue+r.revenue, expenses:s.expenses+r.expenses, driver:s.driver+r.driver, dispatcher:s.dispatcher+r.dispatcher, factoring:s.factoring+r.factoring, net:s.net+r.net }), {revenue:0,expenses:0,driver:0,dispatcher:0,factoring:0,net:0});
+  return { rows, totals };
+}
+
+export function sharedUnitCheck(input: Parameters<typeof buildUnitOperatingRows>[0]) {
+  return calculatePeriodFinancials(input);
+}
