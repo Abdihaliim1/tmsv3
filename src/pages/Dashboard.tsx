@@ -363,13 +363,13 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                 <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Route</th>
                 <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
                  <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Rate</th>
+                {!limitedRole && <th className="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Rate</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loads.length === 0 ? (
                  <tr>
-                   <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                   <td colSpan={limitedRole ? 5 : 6} className="px-6 py-8 text-center text-slate-500">
                      No loads found. Create a new load to get started.
                    </td>
                  </tr>
@@ -407,9 +407,13 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
                       {load.driverName || <span className="text-slate-400 italic">Unassigned</span>}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-slate-900">
-                      ${getLoadRevenue(load).toLocaleString()}
-                    </td>
+                    {!limitedRole && (
+                      <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-slate-900">
+                        {load.driverTotalGross != null
+                          ? `$${load.driverTotalGross.toLocaleString()}`
+                          : `$${getLoadRevenue(load).toLocaleString()}`}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
