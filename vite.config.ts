@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
         host: '0.0.0.0',
       },
       plugins: [react()],
+      optimizeDeps: {
+        include: ['react', 'react-dom', 'recharts', 'jspdf', 'firebase/firestore', 'firebase/storage'],
+      },
       test: {
         exclude: ['**/node_modules/**', '**/dist/**', 'tests/rules/**'],
       },
