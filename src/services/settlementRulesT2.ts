@@ -247,12 +247,16 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     driverType: input.driver?.type,
   }, { includeDriverDeductions: !isDispatcher });
 
-  const recoveryStart = new Date(input.periodStart || (loads[0]?.deliveryDate ? `${loads[0].deliveryDate}T00:00:00` : 0));
+  const startRaw = String(input.periodStart || '');
+  const recoveryStart = /^\d{4}-\d{2}-\d{2}$/.test(startRaw)
+    ? new Date(Number(startRaw.slice(0,4)), Number(startRaw.slice(5,7))-1, Number(startRaw.slice(8,10)), 0, 0, 0, 0)
+    : new Date(input.periodStart || (loads[0]?.deliveryDate ? `${loads[0].deliveryDate}T00:00:00` : 0));
   const recoveryEndBase = input.periodEnd
     ? new Date(input.periodEnd)
     : (loads[loads.length - 1]?.deliveryDate ? new Date(`${loads[loads.length - 1].deliveryDate}T23:59:59.999`) : new Date(8640000000000000));
-  const recoveryEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(input.periodEnd || ''))
-    ? new Date(recoveryEndBase.getFullYear(), recoveryEndBase.getMonth(), recoveryEndBase.getDate(), 23, 59, 59, 999)
+  const endRaw = String(input.periodEnd || '');
+  const recoveryEnd = /^\d{4}-\d{2}-\d{2}$/.test(endRaw)
+    ? new Date(Number(endRaw.slice(0,4)), Number(endRaw.slice(5,7))-1, Number(endRaw.slice(8,10)), 23, 59, 59, 999)
     : recoveryEndBase;
   const newRecovered = (!isDispatcher && input.driver && input.driver.type === 'OwnerOperator')
     ? getRecoverableOOExpenses(input.expenses || [], input.driver, recoveryStart, recoveryEnd)

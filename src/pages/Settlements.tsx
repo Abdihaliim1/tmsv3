@@ -2272,6 +2272,21 @@ const Settlements: React.FC = () => {
                           </div>
                         </div>
                       )}
+                      {(settlementTotals.recoveredExpenses || []).length > 0 && (
+                        <div className="text-sm text-slate-600 space-y-1 border-t border-slate-200 pt-2" data-testid="recovery-summary">
+                          <p className="font-medium text-slate-700">Owner-operator expenses to recover:</p>
+                          {(settlementTotals.recoveredExpenses || []).map(r => (
+                            <div key={r.expenseId} className="flex justify-between">
+                              <span>{r.date || '—'} · {(r.description || 'Expense')}</span>
+                              <span>{formatCurrency(r.amount || 0)}</span>
+                            </div>
+                          ))}
+                          <div className="flex justify-between font-medium">
+                            <span>Recovery total</span>
+                            <span>{formatCurrency((settlementTotals.recoveredExpenses || []).reduce((sum, r) => sum + (r.amount || 0), 0))}</span>
+                          </div>
+                        </div>
+                      )}
                       <div className="flex justify-between text-slate-600">
                         <span>Gross Pay:</span>
                         <span className="font-medium">{formatCurrency(settlementTotals.grossPay)}</span>
