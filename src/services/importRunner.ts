@@ -37,3 +37,31 @@ export function buildImportHistory(input: {
   const status = input.errors === 0 ? 'success' : input.success > 0 ? 'partial' : 'failed';
   return { id: Date.now().toString(), dateTime: new Date().toISOString(), ...input, status };
 }
+
+export async function runImportWithHistory<T>(input: {
+  rows: T[];
+  startRow: number;
+  saveRow: (row: T) => Promise<ImportRowResult>;
+  onHistory: (entry: ReturnType<typeof buildImportHistory>) => void;
+  onProgress?: (done: number, success: number, warnings: number, errors: number) => void;
+  type: string;
+  source: string;
+}): Promise<{ success:number; warnings:number; errors:number }> {
+  let success=0, warnings=0, errors=0;
+  let failure: string | undefined;
+  try {
+    for (let i=0;i<input.rows.length;i++) {
+      const result = await input.saveRow(input.rows[i]);
+      if (result === 'success') success++;
+      else if (result === 'warning') warnings++;
+      else { errors++; failure = result; }
+      input.onProgress?.(i+1, success, warnings, errors);
+    }
+  } catch (error) {
+    errors++;
+    failure = error instanceof Error ? error.message : 'Import failed';
+  } finally {
+    input.onHistory(buildImportHistory({ type: input.type, source: input.source, total: input.rows.length, success, warnings, errors }));
+  }
+  return { success, warnings, errors };
+}
