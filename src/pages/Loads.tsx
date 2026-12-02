@@ -6,6 +6,7 @@ import {
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { LoadStatus, Load, StatusChangeInfo } from '../types';
+import { buildLoadCopy } from '../services/loadCopy';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
 import { withDispatcherCommission } from '../services/businessLogic';
@@ -820,24 +821,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   }, []);
 
   const handleCopyLoad = useCallback((load: Load) => {
-    // Create a copy of the load with new ID
-    const newLoad = {
-      ...load,
-      loadNumber: `${load.loadNumber}-COPY`,
-      status: LoadStatus.Available,
-      invoiceId: undefined,
-      invoiceNumber: undefined,
-      settlementId: undefined,
-      settlementNumber: undefined,
-      tripId: undefined,
-      tripNumber: undefined,
-    };
-    delete (newLoad as any).id;
-    delete (newLoad as any).createdAt;
-    delete (newLoad as any).updatedAt;
-    delete (newLoad as any).statusHistory;
-
-    addLoad(newLoad);
+    const newLoad = buildLoadCopy(load);
+    addLoad(newLoad as never);
     alert(`Load copied as ${newLoad.loadNumber}`);
   }, [addLoad]);
 
