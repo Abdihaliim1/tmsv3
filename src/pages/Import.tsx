@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
-import { runImportWithHistory, buildImportHistory } from '../services/importRunner';
+import { runImportFilesWithHistory, runImportRows } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -475,36 +475,35 @@ const Import: React.FC = () => {
     let total = 0, success = 0, warnings = 0, errors = 0;
     const errorList: string[] = [];
 
-    for (const file of selectedFiles) {
-      try {
+    const counted = await runImportFilesWithHistory({
+      files: selectedFiles,
+      type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
+      source: selectedFiles.map(f => f.name).join(', '),
+      importFile: async (file) => {
         const data = await parseFile(file);
         const transformed = transformData(data);
         total += transformed.length;
-
-        const counted = await runImportWithHistory({
-          rows: transformed,
-          startRow: 2,
-          saveRow: (row) => importRow(dataType, row, skipDuplicates),
-          type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
-          source: selectedFiles.map(f => f.name).join(', '),
-          onHistory: (entry) => {
-            const updated = [entry as ImportHistory, ...importHistory].slice(0, 20);
-            setImportHistory(updated);
-            localStorage.setItem('importHistory', JSON.stringify(updated));
-          },
-          onProgress: (done, ok, warn, errCount) => {
-            const progress = ((success + warnings + errors + done) / total) * 100;
+        const rows = await runImportRows({
+          rows: transformed, startRow: 2,
+          importRow: (row) => importRow(dataType, row, skipDuplicates),
+          onProgress: (done, ok, warn, errCount, errList) => {
+            const progress = ((success + warnings + errors + done) / Math.max(total, 1)) * 100;
             setImportProgress({ visible:true, status:'Processing...', percentage:Math.round(progress), total,
-              success: success + ok, warnings: warnings + warn, errors: errors + errCount, errorList: errorList.slice(-10) });
+              success: success + ok, warnings: warnings + warn, errors: errors + errCount, errorList: errList.slice(-10) });
           },
         });
-        success += counted.success; warnings += counted.warnings; errors += counted.errors;
-
-      } catch (error: any) {
-        errors++;
-        errorList.push(`File ${file.name}: ${error.message}`);
-      }
-    }
+        return { ...rows, total: transformed.length };
+      },
+      onHistory: (entry) => {
+        setImportHistory(prev => {
+          const updated = [entry as ImportHistory, ...prev].slice(0, 20);
+          localStorage.setItem('importHistory', JSON.stringify(updated));
+          return updated;
+        });
+      },
+    });
+    success += counted.success; warnings += counted.warnings; errors += counted.errors;
+    errorList.push(...counted.errorList);
 
     setImportProgress(prev => ({
       ...prev,

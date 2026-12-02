@@ -66,3 +66,27 @@ export async function runImportWithHistory<T>(input: {
   }
   return { success, warnings, errors };
 }
+
+export async function runImportFilesWithHistory<F>(input: {
+  files: F[];
+  importFile: (file: F) => Promise<{ success:number; warnings:number; errors:number; errorList:string[]; total:number }>;
+  onHistory: (entry: ReturnType<typeof buildImportHistory>) => void;
+  type: string;
+  source: string;
+}): Promise<{ total:number; success:number; warnings:number; errors:number; errorList:string[] }> {
+  let total=0, success=0, warnings=0, errors=0; const errorList:string[]=[];
+  try {
+    for (const file of input.files) {
+      const r = await input.importFile(file);
+      total += r.total; success += r.success; warnings += r.warnings; errors += r.errors;
+      errorList.push(...r.errorList);
+    }
+  } catch (error) {
+    errors++;
+    errorList.push(error instanceof Error ? error.message : 'Import failed');
+    throw error;
+  } finally {
+    input.onHistory(buildImportHistory({ type: input.type, source: input.source, total, success, warnings, errors }));
+  }
+  return { total, success, warnings, errors, errorList };
+}
