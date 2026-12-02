@@ -210,27 +210,25 @@ const Import: React.FC = () => {
       return;
     }
 
-    try {
-      const file = selectedFiles[0];
-      const data = await parseFile(file);
-      
-      if (!data || data.length === 0) {
-        alert('No data found in file');
-        return;
+    let data: any[] | null = null;
+    let firstError = '';
+    for (const file of selectedFiles) {
+      try {
+        const parsed = await parseFile(file);
+        if (parsed && parsed.length > 0) { data = parsed; break; }
+      } catch (error) {
+        firstError = error instanceof Error ? error.message : 'Unknown error';
       }
-
-      const mapping = autoDetectMapping(data[0], dataType);
-      setFieldMapping(mapping);
-      setParsedData(data);
-
-      if (validateData) {
-        setShowFieldMapping(true);
-      } else {
-        setShowPreview(true);
-      }
-    } catch (error: any) {
-      alert('Error parsing file: ' + error.message);
     }
+    if (!data) {
+      alert(firstError ? `No importable rows. ${firstError}` : 'No data found in file');
+      return;
+    }
+    const mapping = autoDetectMapping(data[0], dataType);
+    setFieldMapping(mapping);
+    setParsedData(data);
+    if (validateData) setShowFieldMapping(true);
+    else setShowPreview(true);
   };
 
   const transformData = (data: any[]): any[] => {
@@ -475,10 +473,13 @@ const Import: React.FC = () => {
     let total = 0, success = 0, warnings = 0, errors = 0;
     const errorList: string[] = [];
 
-    const counted = await runImportFilesWithHistory({
+    let counted: Awaited<ReturnType<typeof runImportFilesWithHistory>> | undefined;
+    try {
+    counted = await runImportFilesWithHistory({
       files: selectedFiles,
       type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
       source: selectedFiles.map(f => f.name).join(', '),
+      getName: (file) => file.name,
       importFile: async (file) => {
         const data = await parseFile(file);
         const transformed = transformData(data);
@@ -504,12 +505,13 @@ const Import: React.FC = () => {
     });
     success += counted.success; warnings += counted.warnings; errors += counted.errors;
     errorList.push(...counted.errorList);
-
-    setImportProgress(prev => ({
-      ...prev,
-      status: 'Complete!',
-      errorList: errorList.slice(-10)
-    }));
+    } finally {
+      setImportProgress(prev => ({
+        ...prev,
+        status: errors > 0 ? 'Finished with errors' : 'Complete!',
+        success, warnings, errors, errorList: errorList.slice(-10)
+      }));
+    }
 
     setTimeout(() => {
       setImportProgress(prev => ({ ...prev, visible: false }));
