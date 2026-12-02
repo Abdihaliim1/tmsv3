@@ -60,6 +60,7 @@ export async function runImportWithHistory<T>(input: {
   } catch (error) {
     errors++;
     failure = error instanceof Error ? error.message : 'Import failed';
+    throw error;
   } finally {
     input.onHistory(buildImportHistory({ type: input.type, source: input.source, total: input.rows.length, success, warnings, errors }));
   }
