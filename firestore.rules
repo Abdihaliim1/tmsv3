@@ -131,7 +131,10 @@ service cloud.firestore {
       
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher') &&
+        !(request.resource.data.get('status', 'available') in ['paid', 'invoiced', 'completed']) &&
+        (request.resource.data.get('status', 'available') != 'delivered' ||
+          (isAdmin(request.auth.uid) && request.resource.data.get('importedAsDelivered', false) == true));
       
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&

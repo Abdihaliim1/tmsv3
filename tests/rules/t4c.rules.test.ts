@@ -164,4 +164,10 @@ describe('T4c tenant membership rules', () => {
     expect(await fsPatch('dispatcher-uid', 'tenants/test-company/trips/empty-1', { isEmptyMove:true, totalMiles:150 })).toBe(200);
     expect(await fsPatch('driver-uid', 'tenants/test-company/trips/empty-2', { isEmptyMove:true, totalMiles:150 })).toBe(403);
   });
+  it('admin may import delivered; dispatcher may not; paid/invoiced never', async () => {
+    expect(await fsPatch('admin-other', 'tenants/other-company/loads/imp-d', { status:'delivered', importedAsDelivered:true })).toBe(200);
+    expect(await fsPatch('dispatcher-uid', 'tenants/test-company/loads/imp-d2', { status:'delivered', importedAsDelivered:true })).toBe(403);
+    expect(await fsPatch('admin-other', 'tenants/other-company/loads/imp-paid', { status:'paid', importedAsDelivered:true })).toBe(403);
+    expect(await fsPatch('admin-other', 'tenants/other-company/loads/imp-inv', { status:'invoiced', importedAsDelivered:true })).toBe(403);
+  });
 });
