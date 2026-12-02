@@ -557,6 +557,8 @@ const Expenses: React.FC = () => {
                                     category: expenseToEdit.category,
                                     vendor: expenseToEdit.vendor,
                                     paidBy: expenseToEdit.paidBy,
+                                    state: expenseToEdit.state,
+                                    gallons: expenseToEdit.gallons,
                                   });
                                   setSelectedDriverId(expenseToEdit.driverId || drivers.find(d => `${d.firstName} ${d.lastName}` === expenseToEdit.driverName)?.id || '');
                                   setSelectedTruckId(expenseToEdit.truckId || expenseToEdit.truckNumber || '');

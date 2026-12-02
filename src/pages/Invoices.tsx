@@ -37,7 +37,7 @@ import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } f
 import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
 import { validateFactoredInvoiceCompany } from '../services/seedPermissions';
-import { calculateInvoiceListStats } from '../services/invoiceListStats';
+import { calculateInvoiceListStats, effectiveInvoiceStatus } from '../services/invoiceListStats';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -1587,7 +1587,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
   // Filter invoices (monthly + factoring reporting controls)
   const filteredInvoices = useMemo(() => {
     return invoices.filter(invoice => {
-      const matchesStatus = !statusFilter || invoice.status === statusFilter;
+      const matchesStatus = !statusFilter || effectiveInvoiceStatus(invoice) === statusFilter;
       const matchesSearch = !debouncedSearchTerm ||
         invoice.invoiceNumber.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
         invoice.customerName?.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
@@ -1859,7 +1859,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                     <td className="py-3 px-4">{formatDate(invoice.dueDate)}</td>
                     <td className="py-3 px-4">{invoice.loadIds?.length || 1}</td>
                     <td className="py-3 px-4 text-right font-medium">{formatCurrency(invoice.amount)}</td>
-                    <td className="py-3 px-4 text-center">{getStatusBadge(invoice.status, invoice)}</td>
+                    <td className="py-3 px-4 text-center">{getStatusBadge(effectiveInvoiceStatus(invoice), invoice)}</td>
                     <td className="py-3 px-4 text-center text-xs text-slate-600">
                       {invoice.isFactored ? (invoice.fundingStatus || 'submitted') : '—'}
                     </td>
