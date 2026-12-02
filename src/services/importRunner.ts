@@ -30,3 +30,10 @@ export async function runImportRows<T>(input: {
   }
   return { success, warnings, errors, errorList };
 }
+
+export function buildImportHistory(input: {
+  type: string; source: string; total: number; success: number; warnings: number; errors: number;
+}): { id:string; dateTime:string; type:string; source:string; total:number; success:number; warnings:number; errors:number; status:'success'|'partial'|'failed' } {
+  const status = input.errors === 0 ? 'success' : input.success > 0 ? 'partial' : 'failed';
+  return { id: Date.now().toString(), dateTime: new Date().toISOString(), ...input, status };
+}

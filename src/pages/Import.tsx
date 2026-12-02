@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
-import { runImportRows } from '../services/importRunner';
+import { runImportRows, buildImportHistory } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -499,16 +499,7 @@ const Import: React.FC = () => {
       }
     }
 
-    const historyEntry: ImportHistory = {
-      id: Date.now().toString(),
-      dateTime: new Date().toISOString(),
-      type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
-      source: selectedFiles.map(f => f.name).join(', '),
-      total,
-      success,
-      warnings,
-      errors
-    };
+    const historyEntry = buildImportHistory({ type: dataType.charAt(0).toUpperCase() + dataType.slice(1), source: selectedFiles.map(f => f.name).join(', '), total, success, warnings, errors }) as ImportHistory;
 
     const updatedHistory = [historyEntry, ...importHistory].slice(0, 20);
     setImportHistory(updatedHistory);
