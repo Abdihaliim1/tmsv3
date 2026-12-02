@@ -1,6 +1,6 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
 import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
-  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getReportingRevenue,
+  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getCompanyPaidLumperCost, getLoadBusinessDate, getLoadMiles, getReportingRevenue,
   isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
@@ -41,6 +41,7 @@ export function buildUnitOperatingRows(input: {
     row.driver += driverPay.byLoadId[l.id] || 0;
     row.dispatcher += dispatcher.byLoadId[l.id] || 0;
     row.factoring += calculateFactoringAccrual([l], invoices, factoringCompanies).total;
+    row.expenses += getCompanyPaidLumperCost([l], expenses);
   });
   periodExpenses.forEach(e => {
     const truck = trucks.find(t => t.id === e.truckId || t.number === e.truckNumber);
