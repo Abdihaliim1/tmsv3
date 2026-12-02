@@ -233,3 +233,18 @@ export function getStorageUsage(): { used: number; available: boolean } {
     return { used: 0, available: false };
   }
 }
+
+
+/** Remove import history and all company profile caches on logout. */
+export function clearCompanyCachesOnLogout(): void {
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean) as string[];
+      keys.forEach(key => {
+        if (key === 'importHistory' || key === 'tms_company_profile' || key.endsWith('_company_profile')) {
+          storage.removeItem(key);
+        }
+      });
+    } catch { /* ignore unavailable storage */ }
+  }
+}

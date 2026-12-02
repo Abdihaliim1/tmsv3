@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { clearCompanyCachesOnLogout } from '../utils/storage';
 import { shouldClearOnLogout } from '../services/dataSafety';
 import { setSentryUser, clearSentryUser } from '../lib/sentry';
 import { upsertEmailIndex } from '../services/userRoleSync';
@@ -166,8 +167,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = async (): Promise<void> => {
     try {
       // Clear tenant selection from sessionStorage
-      sessionStorage.removeItem('somtms_activeTenantId');
       sessionStorage.removeItem('somtms_redirectAfterTenantSelect');
+      clearCompanyCachesOnLogout();
       
       await signOut(auth);
       // Auth state change will clear user automatically
