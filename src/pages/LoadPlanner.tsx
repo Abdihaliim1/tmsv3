@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   ClipboardList, Plus, Search, Edit, Copy, Trash2,
   MapPin, FileText, DollarSign, ChevronRight, X, Check, Paperclip
@@ -1750,6 +1750,25 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   };
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const plannerFormRef = useRef<HTMLDivElement>(null);
+  const [plannerDirty, setPlannerDirty] = useState(false);
+  useEffect(() => {
+    if (viewMode !== 'add' && viewMode !== 'edit') return;
+    setPlannerDirty(false);
+    const frame = requestAnimationFrame(() => {
+      plannerFormRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode]);
+  const closePlanner = useCallback(() => {
+    if (plannerDirty && !window.confirm('Discard changes?')) return;
+    setPlannerDirty(false);
+    setViewMode('list');
+    setSelectedLoad(null);
+  }, [plannerDirty]);
+  const handlePlannerKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') { event.preventDefault(); closePlanner(); }
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLoad, setSelectedLoad] = useState<PlannedLoad | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
@@ -1946,28 +1965,28 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   // Render based on view mode
   if (viewMode === 'add') {
     return (
-      <div className="space-y-6">
+      <div ref={plannerFormRef} className="space-y-6" onKeyDown={handlePlannerKeyDown} onChange={() => setPlannerDirty(true)}>
         <div className="flex items-center gap-2">
-          <button onClick={() => setViewMode('list')} className="text-slate-600 hover:text-slate-900">
+          <button onClick={closePlanner} aria-label="Back to Load Planner" className="text-slate-600 hover:text-slate-900">
             <ChevronRight className="rotate-180" size={20} />
           </button>
           <h1 className="text-2xl font-bold text-slate-900">Add Planned Load</h1>
         </div>
-        <PlannedLoadForm onSave={handleSaveLoad} onCancel={() => setViewMode('list')} />
+        <PlannedLoadForm onSave={handleSaveLoad} onCancel={closePlanner} />
       </div>
     );
   }
 
   if (viewMode === 'edit' && selectedLoad) {
     return (
-      <div className="space-y-6">
+      <div ref={plannerFormRef} className="space-y-6" onKeyDown={handlePlannerKeyDown} onChange={() => setPlannerDirty(true)}>
         <div className="flex items-center gap-2">
-          <button onClick={() => { setViewMode('list'); setSelectedLoad(null); }} className="text-slate-600 hover:text-slate-900">
+          <button onClick={closePlanner} aria-label="Back to Load Planner" className="text-slate-600 hover:text-slate-900">
             <ChevronRight className="rotate-180" size={20} />
           </button>
           <h1 className="text-2xl font-bold text-slate-900">Editing Planned Load</h1>
         </div>
-        <PlannedLoadForm load={selectedLoad} onSave={handleSaveLoad} onCancel={() => { setViewMode('list'); setSelectedLoad(null); }} />
+        <PlannedLoadForm load={selectedLoad} onSave={handleSaveLoad} onCancel={closePlanner} />
       </div>
     );
   }
