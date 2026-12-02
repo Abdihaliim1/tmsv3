@@ -93,3 +93,11 @@ export async function runImportFilesWithHistory<F>(input: {
   }
   return { total, success, warnings, errors, errorList };
 }
+
+
+export function importHistoryStatus(entry: { status?: string; errors?: number }): 'Success'|'Partial'|'Failed' {
+  if (entry.status === 'success') return 'Success';
+  if (entry.status === 'partial') return 'Partial';
+  if (entry.status === 'failed') return 'Failed';
+  return (entry.errors || 0) > 0 ? 'Failed' : 'Success';
+}

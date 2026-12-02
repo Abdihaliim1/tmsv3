@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
-import { runImportFilesWithHistory, runImportRows } from '../services/importRunner';
+import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -543,7 +543,7 @@ const Import: React.FC = () => {
 
   const stats = importHistory.reduce((acc, entry) => {
     acc.total += 1;
-    if (entry.errors === 0) acc.success += 1;
+    if (importHistoryStatus(entry) === 'Success') acc.success += 1;
     else acc.failed += 1;
     return acc;
   }, { total: 0, success: 0, failed: 0 });
@@ -948,11 +948,13 @@ const Import: React.FC = () => {
                     <td className="px-6 py-4 text-sm">{entry.total}</td>
                     <td className="px-6 py-4 text-sm">
                       <span className={`px-2 py-1 text-xs rounded-full ${
-                        entry.errors > 0 
-                          ? 'bg-red-100 text-red-800' 
-                          : 'bg-green-100 text-green-800'
+                        importHistoryStatus(entry) === 'Success'
+                          ? 'bg-green-100 text-green-800'
+                          : importHistoryStatus(entry) === 'Partial'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-800'
                       }`}>
-                        {entry.errors > 0 ? 'Failed' : 'Success'}
+                        {importHistoryStatus(entry)}
                       </span>
                     </td>
                   </tr>

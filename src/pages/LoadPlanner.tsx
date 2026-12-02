@@ -1751,6 +1751,11 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const plannerFormRef = useRef<HTMLDivElement>(null);
+  const plannerOpenerRef = useRef<HTMLElement | null>(null);
+  const openPlannerView = (mode: ViewMode) => {
+    plannerOpenerRef.current = document.activeElement as HTMLElement | null;
+    setViewMode(mode);
+  };
   const [plannerDirty, setPlannerDirty] = useState(false);
   useEffect(() => {
     if (viewMode !== 'add' && viewMode !== 'edit') return;
@@ -1765,6 +1770,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     setPlannerDirty(false);
     setViewMode('list');
     setSelectedLoad(null);
+    requestAnimationFrame(() => plannerOpenerRef.current?.focus());
   }, [plannerDirty]);
   const handlePlannerKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); closePlanner(); }
@@ -1996,7 +2002,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     return (
       <ViewPlannedLoad
         load={liveLoad}
-        onEdit={() => setViewMode('edit')}
+        onEdit={() => openPlannerView('edit')}
         onBack={() => { setViewMode('list'); setSelectedLoad(null); }}
         onAddTrip={() => navigateToTripsWithLoad([liveLoad.id])}
         onBrokerTrip={() => alert('Broker Trip functionality coming soon')}
@@ -2188,7 +2194,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <p className="text-slate-600 mt-1">Plan and manage loads before dispatch</p>
         </div>
         <button
-          onClick={() => setViewMode('add')}
+          onClick={() => openPlannerView('add')}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
         >
           <Plus size={18} />
@@ -2242,7 +2248,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                       <p className="text-slate-600 font-medium">No planned loads found</p>
                       <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>
                       <button
-                        onClick={() => setViewMode('add')}
+                        onClick={() => openPlannerView('add')}
                         className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
                       >
                         <Plus size={18} />
@@ -2276,7 +2282,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                           View
                         </button>
                         <button
-                          onClick={() => { setSelectedLoad(load); setViewMode('edit'); }}
+                          onClick={() => { setSelectedLoad(load); openPlannerView('edit'); }}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
                         >
                           Edit
