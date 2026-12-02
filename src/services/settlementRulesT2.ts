@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement } from '../types';
-import { calculateDriverPay, getLumperAmount, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { calculateDriverPay, getLoadMiles, getLumperAmount, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -248,7 +248,12 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
   }, { includeDriverDeductions: !isDispatcher });
 
   const recoveryStart = new Date(input.periodStart || (loads[0]?.deliveryDate ? `${loads[0].deliveryDate}T00:00:00` : 0));
-  const recoveryEnd = new Date(input.periodEnd || (loads[loads.length - 1]?.deliveryDate ? `${loads[loads.length - 1].deliveryDate}T23:59:59` : 8640000000000000));
+  const recoveryEndBase = input.periodEnd
+    ? new Date(input.periodEnd)
+    : (loads[loads.length - 1]?.deliveryDate ? new Date(`${loads[loads.length - 1].deliveryDate}T23:59:59.999`) : new Date(8640000000000000));
+  const recoveryEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(input.periodEnd || ''))
+    ? new Date(recoveryEndBase.getFullYear(), recoveryEndBase.getMonth(), recoveryEndBase.getDate(), 23, 59, 59, 999)
+    : recoveryEndBase;
   const newRecovered = (!isDispatcher && input.driver && input.driver.type === 'OwnerOperator')
     ? getRecoverableOOExpenses(input.expenses || [], input.driver, recoveryStart, recoveryEnd)
     : [];
@@ -368,6 +373,7 @@ export function buildAddLoadsPlan(input: {
     ...settlement,
     loadIds: built.loadIds,
     loads: built.loads,
+    totalMiles: loads.reduce((sum, load) => sum + getLoadMiles(load), 0),
     expenseIds: [...new Set([...(settlement.expenseIds || []), ...built.expenseIds])],
     recoveredExpenses: built.recoveredExpenses,
     grossPay: built.grossPay,
