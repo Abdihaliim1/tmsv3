@@ -2431,7 +2431,24 @@ const Trips: React.FC = () => {
         </div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="sm:hidden divide-y divide-slate-200">
+            {paginatedTrips.map(trip => (
+              <div key={trip.id} className="p-4 space-y-2" data-testid="trip-card">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-blue-600">{trip.tripNumber}</span>
+                  <span className="px-2 py-1 text-xs rounded-full bg-slate-100 capitalize">{trip.isEmptyMove ? 'Empty' : trip.status.replace('_',' ')}</span>
+                </div>
+                <p className="text-sm text-slate-600">{trip.fromCity}, {trip.fromState} → {trip.toCity}, {trip.toState}</p>
+                <p className="text-xs text-slate-500">{trip.pickupDate || '—'} → {trip.deliveryDate || '—'}</p>
+                <p className="text-sm text-slate-600">{trip.driverName || 'Unassigned'} · {trip.truckNumber || '—'}</p>
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">${(trip.revenue || 0).toLocaleString()}</span>
+                  <button onClick={() => handleViewTrip(trip)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>

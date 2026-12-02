@@ -1009,7 +1009,24 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
       {/* Loads Table */}
       <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="sm:hidden divide-y divide-slate-200">
+          {paginatedLoads.map(load => (
+            <div key={load.id} className="p-4 space-y-2" data-testid="load-card">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-blue-600">{load.loadNumber}</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>
+              </div>
+              <p className="text-sm text-slate-600">{load.customerName || '—'} · {load.driverName || 'Unassigned'}</p>
+              <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
+              <p className="text-xs text-slate-500">{load.pickupDate || '—'} → {load.deliveryDate || '—'}</p>
+              <div className="flex items-center justify-between">
+                <span className="font-medium">{limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}</span>
+                <button onClick={() => handleViewLoad(load)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
