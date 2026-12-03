@@ -76,3 +76,20 @@ describe('T5y Report totals', () => {
     expect(shared.revenue - report.total - shared.driverPay).toBe(shared.netProfit);
   });
 });
+
+import { calculateFactoringAccrual } from '../businessLogic';
+import { buildReportExpenseTotals } from '../reportExpenseTotals';
+describe('T5z actual fees/reports', () => {
+  it('factored invoice fee is split exactly across loads', () => {
+    const loads=[1,2,3].map(i=>({ id:`l${i}`, loadNumber:`L${i}`, status:LoadStatus.Delivered, rate:1000, grandTotal:1000, deliveryDate:'2026-11-10', truckId:`t${i}`, driverId:'d1', isFactored:true } as never));
+    const invoices=[{ id:'i1', loadIds:['l1','l2','l3'], amount:3000, isFactored:true, factoringFee:100, factoringFeePercent:2.5 }] as never[];
+    const f=calculateFactoringAccrual(loads,invoices,[]);
+    expect(Object.values(f.byLoadId).reduce((s,v)=>s+v,0)).toBe(100);
+    expect(f.total).toBe(100);
+  });
+  it('reports include factoring once and identity holds', () => {
+    const r=buildReportExpenseTotals({companyExpenses:[],truckPayments:1200,revenueLoads:[],expenses:[],factoringFees:100});
+    expect(r.total).toBe(1300);
+    expect(r.factoringFees).toBe(100);
+  });
+});

@@ -550,7 +550,7 @@ const Reports: React.FC = () => {
     expenseBreakdown.dispatchFees = dispatcherCost;
     
     // Update total expenses to include factoring fees and dispatcher cost
-    const totalExpensesWithFees = totalExpenses + factoringExpenses + dispatcherCost;
+    const totalExpensesWithFees = totalExpenses + dispatcherCost;
 
     // Canonical P&L used by Dashboard/ReportsCombined.
     const canonical = calculatePeriodFinancials({
