@@ -41,6 +41,7 @@ import {
   settlementHasPeriodMismatch,
 } from '../services/settlementPeriod';
 import { PaySummary } from '../components/PaySummary';
+import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 
 type SettlementType = 'driver' | 'dispatcher';
@@ -1589,20 +1590,7 @@ const Settlements: React.FC = () => {
           <h3 className="text-lg font-semibold text-slate-900">
             {settlementType === 'driver' ? 'Driver' : 'Dispatcher'} Settlements
           </h3>
-          <div className="flex items-center gap-4">
-            <button className="text-slate-600 hover:text-slate-800 flex items-center gap-2">
-              <Download size={18} />
-              Export
-            </button>
-            <button className="text-slate-600 hover:text-slate-800 flex items-center gap-2">
-              <Printer size={18} />
-              Print All
-            </button>
-            <button className="text-green-600 hover:text-green-800 flex items-center gap-2">
-              <RefreshCw size={18} />
-              Refresh
-            </button>
-          </div>
+          <SettlementTableActions rows={filteredSettlements} />
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200">
