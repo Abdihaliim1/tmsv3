@@ -17,6 +17,7 @@ export type IFTAReturn = {
   totalMiles: number; totalGallons: number; mpg: number;
   states: IFTAStateResult[]; totalDue: number;
   warnings: string[];
+  excludedMiles: Array<{ reason: string; miles: number }>;
   source: string; effectiveDate: string;
 };
 
@@ -35,12 +36,17 @@ export function calculateIFTAReturn(input: {
     return d.getFullYear() === input.year && Math.floor(d.getMonth() / 3) === Math.floor(qStartMonth / 3);
   };
   const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
+  const excluded = new Map<string, number>();
+  const addExcluded = (reason: string, miles: number) => {
+    excluded.set(reason, (excluded.get(reason) || 0) + (Number(miles) || 0));
+  };
   const rows = input.stateMiles.filter(r => {
     if (!inQuarter(r.date)) return false;
-    if (r.status && !revenueStatuses.includes(String(r.status))) return false;
-    if (r.isOwnerOperator && !r.isCompanyTruck) return false;
+    if (r.status && !revenueStatuses.includes(String(r.status))) { addExcluded('Cancelled / non-revenue loads', r.miles); return false; }
+    if (r.isOwnerOperator && !r.isCompanyTruck) { addExcluded('Owner-operator trucks', r.miles); return false; }
     if (!r.state || !(Number(r.miles) > 0)) {
       warnings.push(`Load ${r.loadId || '(unknown)'} has no state miles.`);
+      addExcluded('Missing state miles', r.miles);
       return false;
     }
     return true;
@@ -84,7 +90,8 @@ export function calculateIFTAReturn(input: {
     quarter: input.quarter, year: input.year,
     totalMiles: cents(totalMiles), totalGallons: cents(totalGallons), mpg,
     states, totalDue: cents(states.reduce((s, r) => s + r.taxDue, 0)),
-    warnings, source: input.rates.source, effectiveDate: input.rates.effectiveDate,
+    warnings,
+    excludedMiles: [...excluded.entries()].map(([reason, miles]) => ({ reason, miles: cents(miles) })), source: input.rates.source, effectiveDate: input.rates.effectiveDate,
   };
 }
 
