@@ -10,7 +10,7 @@ import {
   getLoadMiles,
   getLoadRevenue,
   getReportingRevenue,
-  getCompanyPaidLumperCost,
+  getLumperCostForLoad,
   isRevenueLoadStatus,
   calculateFactoringAccrual,
   calculateAccruedDriverPay,
@@ -21,6 +21,7 @@ import {
   calculatePeriodFinancials,
   getLoadBusinessDate,
 } from '../services/businessLogic';
+import { buildReportExpenseTotals } from '../services/reportExpenseTotals';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
 import {
@@ -287,11 +288,12 @@ const Reports: React.FC = () => {
     );
 
     const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
-    const companyPaidLumper = getCompanyPaidLumperCost(revenueLoads, expenses);
-    const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0) + truckPayments + companyPaidLumper;
+    const reportExpenseTotals = buildReportExpenseTotals({ companyExpenses, truckPayments, revenueLoads, expenses, factoringFees: calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies).total });
+    const companyPaidLumper = reportExpenseTotals.lumper;
+    const totalExpenses = reportExpenseTotals.total;
     
     // Comprehensive expense breakdown matching user specification
-    const expenseBreakdown = {
+    const expenseBreakdown: Record<string, number> = {
       // Fuel expenses (company-paid only)
       fuel: companyExpenses.filter(e => e.type === 'fuel' || e.category === 'fuel').reduce((sum, e) => sum + (e.amount || 0), 0),
       
@@ -923,6 +925,14 @@ const Reports: React.FC = () => {
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-600">Company Truck Tolls</span>
                   <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.parkingTolls || 0)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-600">Lumper (company and driver paid)</span>
+                  <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.lumper || 0)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-600">Truck payments</span>
+                  <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.truckPayments || 0)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-600">
