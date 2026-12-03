@@ -84,7 +84,7 @@ describe('calculateFactoringFees', () => {
     ];
     // Corrupt stored fees equal invoice total — allocate invoice fee by revenue share
     const total = calculateFactoringFees(loads, [invoice]);
-    expect(total).toBe(3753.76);
+    expect(total).toBe(3753.75);
   });
 
   it('matches $150,150 × 2.5% = $3,753.75 across many loads (no per-load fee repeat)', () => {
@@ -111,7 +111,7 @@ describe('calculateFactoringFees', () => {
     } as Invoice;
 
     const total = calculateFactoringFees(loads, [invoice]);
-    expect(total).toBe(3754.10);
+    expect(total).toBe(3753.75);
     // Bug was 70 × $3,217.50-style totals (~$198k); ensure we are nowhere near that
     expect(total).toBeLessThan(10000);
   });

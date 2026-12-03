@@ -628,14 +628,38 @@ export function calculateFactoringAccrual(
   const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads) - brokerLumper(factoredLoads));
   const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads) - brokerLumper(unfactoredLoads));
   const totalRevenue = roundMoney(factoredRevenue + unfactoredRevenue);
+  const actualFees = calculateActualFactoringFees(factoredLoads, invoices, factoringCompanies);
   const byLoadId: Record<string, number> = {};
-  let actualFees = 0;
+  const invoiceGroups = new Map<string, Load[]>();
+  const orphanLoads: Load[] = [];
   factoredLoads.forEach(load => {
     const invoice = invoiceByLoadId.get(load.id);
-    const fee = roundMoney(resolveLoadFactoringFee(load, invoice, factoringCompanies));
-    byLoadId[load.id] = fee;
-    actualFees = roundMoney(actualFees + fee);
+    if (!invoice) { orphanLoads.push(load); return; }
+    const group = invoiceGroups.get(invoice.id) || [];
+    group.push(load);
+    invoiceGroups.set(invoice.id, group);
   });
+  invoiceGroups.forEach((group, invoiceId) => {
+    const invoice = invoices.find(inv => inv.id === invoiceId)!;
+    const invoiceRevenue = Number(invoice.amount) || group.reduce((sum, l) => sum + getLoadRevenue(l), 0);
+    let invoiceFee = Number(invoice.factoringFee) || 0;
+    if (invoiceFee <= 0) {
+      let pct = invoice.factoringFeePercent || 0;
+      if ((!pct || pct <= 0) && invoice.factoringCompanyId) pct = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)?.feePercentage || 0;
+      if (!pct || pct <= 0) pct = resolveDefaultFactoringPercent(factoringCompanies);
+      invoiceFee = invoiceRevenue * (pct / 100);
+    }
+    const groupRevenue = group.reduce((sum, l) => sum + getLoadRevenue(l), 0);
+    const groupFee = invoiceRevenue > 0 ? invoiceFee * (groupRevenue / invoiceRevenue) : group.reduce((sum, l) => sum + resolveLoadFactoringFee(l, invoice, factoringCompanies), 0);
+    let allocated = 0;
+    group.forEach((load, index) => {
+      const isLast = index === group.length - 1;
+      const fee = isLast ? roundMoney(groupFee - allocated) : roundMoney(groupFee * (getLoadRevenue(load) / (groupRevenue || 1)));
+      byLoadId[load.id] = fee;
+      allocated = roundMoney(allocated + fee);
+    });
+  });
+  orphanLoads.forEach(load => { byLoadId[load.id] = roundMoney(resolveLoadFactoringFee(load, null, factoringCompanies)); });
   let accruedFees = 0;
   unfactoredLoads.forEach(load => {
     const revenue = roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));

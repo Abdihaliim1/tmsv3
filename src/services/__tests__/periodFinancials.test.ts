@@ -161,7 +161,7 @@ describe('calculatePeriodFinancials', () => {
     });
 
     expect(result.revenue).toBe(4290); // 2 × 2145
-    expect(result.factoringFees).toBe(107.26); // 4290 × 2.5%
+    expect(result.factoringFees).toBe(107.25); // 4290 × 2.5%
     expect(result.operatingExpenses).toBe(0); // rejected excluded
     expect(result.revenueLoads).toHaveLength(2);
   });
