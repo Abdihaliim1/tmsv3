@@ -58,3 +58,15 @@ export function applySettlementPayeeChange(args: {
   args.setLoads([]);
   for (const setter of Object.values(args.manualSetters)) setter(0);
 }
+
+export function completeAddLoadsToSettlement(setters: {
+  close: () => void;
+  clearLoads: () => void;
+  clearDriver: () => void;
+  clearDispatcher: () => void;
+}): void {
+  setters.close();
+  setters.clearLoads();
+  setters.clearDriver();
+  setters.clearDispatcher();
+}

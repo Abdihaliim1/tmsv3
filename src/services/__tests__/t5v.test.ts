@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { clearCompanyCachesOnLogout } from '../../utils/storage';
 import { buildSettlementTotals } from '../settlementRulesT2';
 import { buildUnitOperatingRows } from '../unitOperating';
@@ -83,5 +83,15 @@ describe('T5w reason gate', () => {
   it('Available copy does not need reason; delivered rate does', () => {
     expect(editRequiresReason({ status: LoadStatus.Available, isLocked: true } as never, { truckId:'t2' })).toBe(false);
     expect(editRequiresReason({ status: LoadStatus.Delivered, isLocked: false } as never, { rate: 2000 })).toBe(true);
+  });
+});
+
+import { completeAddLoadsToSettlement } from '../part2T3d';
+describe('T5x add-loads close', () => {
+  it('closes and clears selection', () => {
+    const close=vi.fn(), clearLoads=vi.fn(), clearDriver=vi.fn(), clearDispatcher=vi.fn();
+    completeAddLoadsToSettlement({ close, clearLoads, clearDriver, clearDispatcher });
+    expect(close).toHaveBeenCalled(); expect(clearLoads).toHaveBeenCalled();
+    expect(clearDriver).toHaveBeenCalled(); expect(clearDispatcher).toHaveBeenCalled();
   });
 });

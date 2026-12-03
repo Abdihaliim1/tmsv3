@@ -30,7 +30,7 @@ import {
   currentISOWeekKey,
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
-import { validateSettlementManualEntries, resetSettlementManualEntries, applySettlementPayeeChange } from '../services/part2T3d';
+import { validateSettlementManualEntries, resetSettlementManualEntries, applySettlementPayeeChange, completeAddLoadsToSettlement } from '../services/part2T3d';
 import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -994,10 +994,12 @@ const Settlements: React.FC = () => {
           try {
             await addLoadsToSettlement(existing.id, loadsToSettle);
             alert(`Added ${loadsToSettle.length} load(s) to ${existing.settlementNumber || 'the settlement'}.`);
-            setIsModalOpen(false);
-            setSelectedLoads([]);
-            setSelectedDriverId('');
-            setSelectedDispatcherId('');
+            completeAddLoadsToSettlement({
+              close: () => setIsModalOpen(false),
+              clearLoads: () => setSelectedLoads([]),
+              clearDriver: () => setSelectedDriverId(''),
+              clearDispatcher: () => setSelectedDispatcherId(''),
+            });
           } catch (error) {
             alert(error instanceof Error ? error.message : 'Failed to add loads to settlement.');
           }
@@ -2246,6 +2248,9 @@ const Settlements: React.FC = () => {
                   {/* Totals */}
                   <div className="bg-slate-50 p-6 rounded-xl border border-slate-200">
                     <h4 className="text-sm font-semibold text-slate-700 mb-3">Pay Summary</h4>
+                    {selectedLoads.length === 0 ? (
+                      <p className="text-sm text-slate-500">Select loads to see pay.</p>
+                    ) : (
                     <div className="space-y-2">
                       {/* Earnings Breakdown */}
                       {settlementTotals.earningsBreakdown && (
@@ -2330,6 +2335,7 @@ const Settlements: React.FC = () => {
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
               )}
