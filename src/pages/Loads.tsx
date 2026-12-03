@@ -7,6 +7,7 @@ import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { LoadStatus, Load, StatusChangeInfo } from '../types';
 import { buildLoadCopy } from '../services/loadCopy';
+import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
 import { withDispatcherCommission } from '../services/businessLogic';
@@ -829,7 +830,14 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const handleUpdateLoad = useCallback(async (updates: Partial<Load>) => {
     if (editingLoad) {
       try {
-        await updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt });
+        const reason = editRequiresReason(editingLoad, updates)
+          ? window.prompt('Changes to a delivered load require a reason:') || ''
+          : undefined;
+        if (editRequiresReason(editingLoad, updates) && !reason.trim()) {
+          alert('A reason is required to change a delivered load.');
+          return;
+        }
+        await updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt }, reason || undefined);
         setEditingLoad(null);
       } catch (error) {
         alert(error instanceof Error ? error.message : 'Failed to save load.');
