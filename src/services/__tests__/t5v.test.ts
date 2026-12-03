@@ -57,3 +57,31 @@ describe('T5v', () => {
     expect(copy.id).toBeUndefined();
   });
 });
+
+import { isLoadLocked } from '../loadLocking';
+import { resolveSettlementPeriod } from '../settlementPeriodResolver';
+import { buildSettlementTotals } from '../settlementRulesT2';
+import { formatLocalDate } from '../../utils/dateOnly';
+describe('T5w', () => {
+  it('unlocks Available copy even with stale isLocked', () => {
+    expect(isLoadLocked({ status: LoadStatus.Available, isLocked: true } as never)).toBe(false);
+    expect(isLoadLocked({ status: LoadStatus.Delivered, isLocked: false } as never)).toBe(true);
+  });
+  it('weekly summary recovers last-day expense and matches saved period', () => {
+    const period = resolveSettlementPeriod({ periodMode:'week', selectedWeek:'2026-W47', loadDates:[new Date(2026,10,18)] });
+    expect(period).not.toBeNull();
+    const driver = { id:'d1', currentTruckId:'t1', type:'OwnerOperator', deductionPreferences:{fuel:true} } as never;
+    const load = { id:'l1', loadNumber:'L1', status:LoadStatus.Delivered, rate:1000, deliveryDate:'2026-11-18', pickupDate:'2026-11-18' } as never;
+    const exp = { id:'e1', type:'fuel', amount:80, date:'2026-11-22', status:'approved', paidBy:'company', driverId:'d1' } as never;
+    const built = buildSettlementTotals({ type:'driver', driver, loads:[load], expenses:[exp], periodStart:formatLocalDate(period!.start), periodEnd:formatLocalDate(period!.end) } as never);
+    expect(built.recoveredExpenses.reduce((s,r)=>s+r.amount,0)).toBe(80);
+  });
+});
+
+import { editRequiresReason } from '../loadReason';
+describe('T5w reason gate', () => {
+  it('Available copy does not need reason; delivered rate does', () => {
+    expect(editRequiresReason({ status: LoadStatus.Available, isLocked: true } as never, { truckId:'t2' })).toBe(false);
+    expect(editRequiresReason({ status: LoadStatus.Delivered, isLocked: false } as never, { rate: 2000 })).toBe(true);
+  });
+});

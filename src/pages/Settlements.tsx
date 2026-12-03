@@ -40,6 +40,7 @@ import {
   deriveSettlementPeriodFromLoads,
   settlementHasPeriodMismatch,
 } from '../services/settlementPeriod';
+import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -481,6 +482,11 @@ const Settlements: React.FC = () => {
     const selected = availableLoads.filter(l => selectedLoads.includes(l.id));
     const driver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
     const dispatcher = settlementType === 'dispatcher' ? employees.find(e => e.id === selectedDispatcherId) : undefined;
+    const summaryPeriod = resolveSettlementPeriod({
+      periodMode,
+      selectedWeek,
+      loadDates: selected.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+    });
     const built = buildSettlementTotals({
       type: settlementType,
       driver,
@@ -495,6 +501,8 @@ const Settlements: React.FC = () => {
       taxType: driver?.taxType,
       weeklyInsurance: driver?.payment?.weeklyInsurance,
       insuranceEnabled: !!driver && driver.type === 'OwnerOperator' && !!driver.deductionPreferences?.insurance,
+      periodStart: summaryPeriod ? formatLocalDate(summaryPeriod.start) : undefined,
+      periodEnd: summaryPeriod ? formatLocalDate(summaryPeriod.end) : undefined,
     });
     return {
       ...built,
@@ -524,6 +532,8 @@ const Settlements: React.FC = () => {
     tonuDeduction,
     layoverDeduction,
     detentionDeduction,
+    periodMode,
+    selectedWeek,
   ]);
 
   // Update period display (custom mode prefers selected-load date span when available)
@@ -939,28 +949,18 @@ const Settlements: React.FC = () => {
 
     const settlementNumber = nextSettlementNumber(settlementType === 'driver' ? 'ST' : 'DSP');
 
-    // Weekly mode: period = ISO week. Custom mode: derive from selected load dates.
-    let periodStartDate: Date;
-    let periodEndDate: Date;
-    let periodDisplaySaved = periodDisplay;
-    if (periodMode === 'custom') {
-      const loadDates = selectedLoadObjs
-        .map(getLoadSettlementDate)
-        .filter((d): d is Date => !!d)
-        .sort((a, b) => a.getTime() - b.getTime());
-      if (loadDates.length === 0) {
-        alert('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
-        return;
-      }
-      periodStartDate = loadDates[0];
-      periodEndDate = loadDates[loadDates.length - 1];
-      periodDisplaySaved = formatDateRange(periodStartDate, periodEndDate);
-    } else {
-      const [year, week] = selectedWeek.split('-W');
-      periodStartDate = getDateOfISOWeekLocal(parseInt(week, 10), parseInt(year, 10));
-      periodEndDate = new Date(periodStartDate);
-      periodEndDate.setDate(periodStartDate.getDate() + 6);
+    const resolvedPeriod = resolveSettlementPeriod({
+      periodMode,
+      selectedWeek,
+      loadDates: selectedLoadObjs.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+    });
+    if (!resolvedPeriod) {
+      alert('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
+      return;
     }
+    const periodStartDate = resolvedPeriod.start;
+    const periodEndDate = resolvedPeriod.end;
+    const periodDisplaySaved = periodMode === 'custom' ? formatDateRange(periodStartDate, periodEndDate) : periodDisplay;
     const manualCheck = validateSettlementManualEntries({
       insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
       cashAdvance: advancesDeduction, other: otherDeduction,
