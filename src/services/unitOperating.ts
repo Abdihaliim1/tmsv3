@@ -24,6 +24,7 @@ export function buildUnitOperatingRows(input: {
     const d = tryParseDateOnlyLocal(String(e.date || e.createdAt || ''));
     return !!d && d >= periodStart && d <= periodEnd;
   });
+  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies);
   const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
   const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
   const by = new Map<string, UnitOperatingRow>();
@@ -42,7 +43,7 @@ export function buildUnitOperatingRows(input: {
     row.miles += getLoadMiles(l);
     row.driver += driverPay.byLoadId[l.id] || 0;
     row.dispatcher += dispatcher.byLoadId[l.id] || 0;
-    row.factoring += calculateFactoringAccrual([l], invoices, factoringCompanies).total;
+    row.factoring += factoring.byLoadId[l.id] || 0;
     row.expenses += getLumperCostForLoad(l, expenses);
   });
   periodExpenses.forEach(e => {

@@ -347,6 +347,8 @@ export type FactoringAccrualResult = {
   coverageTargetPercent: number;
   belowCoverageTarget: boolean;
   defaultFeePercent: number;
+  /** Fee allocated to each load, rounded to the cent. */
+  byLoadId: Record<string, number>;
 };
 
 export type PeriodFinancials = {
@@ -621,13 +623,26 @@ export function calculateFactoringAccrual(
     }
   });
 
-  const actualFees = calculateActualFactoringFees(factoredLoads, invoices, factoringCompanies);
   const brokerLumper = (items: Load[]) => roundMoney(items.reduce((sum, load) =>
     (load.lumperPaidBy === 'broker' ? sum + getLumperAmount(load) : sum), 0));
   const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads) - brokerLumper(factoredLoads));
   const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads) - brokerLumper(unfactoredLoads));
   const totalRevenue = roundMoney(factoredRevenue + unfactoredRevenue);
-  const accruedFees = roundMoney(unfactoredRevenue * (defaultFeePercent / 100));
+  const byLoadId: Record<string, number> = {};
+  let actualFees = 0;
+  factoredLoads.forEach(load => {
+    const invoice = invoiceByLoadId.get(load.id);
+    const fee = roundMoney(resolveLoadFactoringFee(load, invoice, factoringCompanies));
+    byLoadId[load.id] = fee;
+    actualFees = roundMoney(actualFees + fee);
+  });
+  let accruedFees = 0;
+  unfactoredLoads.forEach(load => {
+    const revenue = roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
+    const fee = roundMoney(revenue * (defaultFeePercent / 100));
+    byLoadId[load.id] = fee;
+    accruedFees = roundMoney(accruedFees + fee);
+  });
   const total = roundMoney(actualFees + accruedFees);
   const coveragePercent =
     totalRevenue > 0 ? roundMoney((factoredRevenue / totalRevenue) * 100) : 100;
@@ -644,6 +659,7 @@ export function calculateFactoringAccrual(
     coverageTargetPercent,
     belowCoverageTarget,
     defaultFeePercent,
+    byLoadId,
   };
 }
 
