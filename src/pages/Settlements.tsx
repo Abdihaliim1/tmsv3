@@ -993,6 +993,11 @@ const Settlements: React.FC = () => {
         if (add) {
           try {
             await addLoadsToSettlement(existing.id, loadsToSettle);
+            alert(`Added ${loadsToSettle.length} load(s) to ${existing.settlementNumber || 'the settlement'}.`);
+            setIsModalOpen(false);
+            setSelectedLoads([]);
+            setSelectedDriverId('');
+            setSelectedDispatcherId('');
           } catch (error) {
             alert(error instanceof Error ? error.message : 'Failed to add loads to settlement.');
           }
@@ -2272,7 +2277,7 @@ const Settlements: React.FC = () => {
                           </div>
                         </div>
                       )}
-                      {(settlementTotals.recoveredExpenses || []).length > 0 && (
+                      {selectedLoads.length > 0 && (settlementTotals.recoveredExpenses || []).length > 0 && (
                         <div className="text-sm text-slate-600 space-y-1 border-t border-slate-200 pt-2" data-testid="recovery-summary">
                           <p className="font-medium text-slate-700">Owner-operator expenses to recover:</p>
                           {(settlementTotals.recoveredExpenses || []).map(r => (
