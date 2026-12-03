@@ -213,6 +213,14 @@ export function roundFactoringFee(amount: number, percent: number): number {
 }
 
 /** Company lumper cost, once per load even when an expense row exists. */
+/** Lumper cost the company bears for one load: not broker-paid, and not already an expense row. */
+export function getLumperCostForLoad(load: Load, expenses: Expense[]): number {
+  if ((load.lumperPaidBy || 'company') === 'broker') return 0;
+  const hasExpense = (expenses || []).some(exp => String(exp.loadId || '') === String(load.id) &&
+    `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper'));
+  return hasExpense ? 0 : getLumperAmount(load);
+}
+
 export function getCompanyPaidLumperCost(loads: Load[], expenses: Expense[]): number {
   return roundMoney((loads || []).reduce((sum, load) => {
     if ((load.lumperPaidBy || 'company') !== 'company') return sum;
@@ -414,17 +422,7 @@ export function calculatePeriodFinancials(input: {
       .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0)
   );
 
-  const hasLumperExpense = (load: Load) => expenses.some(exp => {
-    if (String(exp.loadId || '') !== String(load.id)) return false;
-    const type = `${exp.type || ''} ${exp.category || ''}`.toLowerCase();
-    return type.includes('lumper');
-  });
-  const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => {
-    const paidBy = load.lumperPaidBy || 'company';
-    if (paidBy === 'broker') return sum;
-    if (hasLumperExpense(load)) return sum;
-    return sum + getLumperAmount(load);
-  }, 0));
+  const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => sum + getLumperCostForLoad(load, expenses), 0));
   const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
   const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
     defaultFeePercent: defaultFactoringFeePercent,

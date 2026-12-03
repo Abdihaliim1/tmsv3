@@ -1,8 +1,10 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
 import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
-  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getCompanyPaidLumperCost, getLoadBusinessDate, getLoadMiles, getReportingRevenue,
+  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
   isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
+
+const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export type UnitOperatingRow = { id:string; label:string; revenue:number; expenses:number; driver:number; dispatcher:number; factoring:number; loads:number; miles:number; net:number };
 
@@ -41,15 +43,23 @@ export function buildUnitOperatingRows(input: {
     row.driver += driverPay.byLoadId[l.id] || 0;
     row.dispatcher += dispatcher.byLoadId[l.id] || 0;
     row.factoring += calculateFactoringAccrual([l], invoices, factoringCompanies).total;
-    row.expenses += getCompanyPaidLumperCost([l], expenses);
+    row.expenses += getLumperCostForLoad(l, expenses);
   });
   periodExpenses.forEach(e => {
     const truck = trucks.find(t => t.id === e.truckId || t.number === e.truckNumber);
     const row = ensure(e.truckId || e.truckNumber || 'unassigned', truck?.number || truck?.truckNumber || e.truckNumber || 'Unassigned');
     row.expenses += Number(e.amount) || 0;
   });
-  const rows = [...by.values()].map(r => ({ ...r, net: r.revenue - r.expenses - r.driver - r.dispatcher - r.factoring }));
-  const totals = rows.reduce((s,r) => ({ revenue:s.revenue+r.revenue, expenses:s.expenses+r.expenses, driver:s.driver+r.driver, dispatcher:s.dispatcher+r.dispatcher, factoring:s.factoring+r.factoring, net:s.net+r.net }), {revenue:0,expenses:0,driver:0,dispatcher:0,factoring:0,net:0});
+  const rows = [...by.values()].map(r => {
+    const revenue = roundMoney(r.revenue), expenses = roundMoney(r.expenses), driver = roundMoney(r.driver);
+    const dispatcher = roundMoney(r.dispatcher), factoring = roundMoney(r.factoring);
+    return { ...r, revenue, expenses, driver, dispatcher, factoring, net: roundMoney(revenue - expenses - driver - dispatcher - factoring) };
+  });
+  const totals = rows.reduce((s,r) => ({
+    revenue: roundMoney(s.revenue+r.revenue), expenses: roundMoney(s.expenses+r.expenses),
+    driver: roundMoney(s.driver+r.driver), dispatcher: roundMoney(s.dispatcher+r.dispatcher),
+    factoring: roundMoney(s.factoring+r.factoring), net: roundMoney(s.net+r.net),
+  }), {revenue:0,expenses:0,driver:0,dispatcher:0,factoring:0,net:0});
   return { rows, totals };
 }
 
