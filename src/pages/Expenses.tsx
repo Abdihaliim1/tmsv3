@@ -536,6 +536,7 @@ const Expenses: React.FC = () => {
                             e.stopPropagation();
                             setOpenMenuId(openMenuId === expense.id ? null : expense.id);
                           }}
+                          aria-label={`Actions for expense ${expense.description || expense.id}`}
                           className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg relative"
                         >
                           <MoreHorizontal size={18} />
