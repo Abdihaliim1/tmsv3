@@ -10,6 +10,7 @@ import { useCompany } from '../context/CompanyContext';
 import IFTAReportPanel from '../components/IFTAReportPanel';
 import { rowsToCsv } from '../services/dataSafety';
 import { calculateCompanyRevenue } from '../services/utils';
+import { LUMPER_LABEL } from '../services/reportExpenseTotals';
 import {
   getLoadMiles,
   getLoadRevenue,
@@ -1758,7 +1759,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
               ]),
               ['Expense', 'Total Expenses', String(reportData.expenses.total)],
               ['Truck Payments', '', String(reportData.expenses.truckPayments ?? 0)],
-      ['Lumper (company-paid)', '', String(reportData.expenses.lumper ?? 0)],
+      [LUMPER_LABEL, '', String(reportData.expenses.lumper ?? 0)],
       ['Profit', 'Profit / (Loss)', String(reportData.profitLoss)],
             ];
             const csv = rowsToCsv(rows);
@@ -1901,7 +1902,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
                   <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.expenses.truckPayments || 0)}</td>
                 </tr>
                 <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4">Lumper (company-paid)</td>
+                  <td className="py-2 px-4">{LUMPER_LABEL}</td>
                   <td className="py-2 px-4 text-right">{formatCurrency(reportData!.expenses.lumper || 0)}</td>
                 </tr>
                 {Object.entries(reportData!.expenses.byCategory).map(([category, amount], index) => (

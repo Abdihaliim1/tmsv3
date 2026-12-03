@@ -18,3 +18,5 @@ export function buildReportExpenseTotals(input: {
 export function finalReportExpenses(totalExpenses: number, _factoringExpenses: number, dispatcherCost: number): number {
   return round(totalExpenses + dispatcherCost);
 }
+
+export const LUMPER_LABEL = 'Lumper (company and driver paid)';
