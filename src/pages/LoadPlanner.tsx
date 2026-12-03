@@ -1758,6 +1758,17 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   };
   const [plannerDirty, setPlannerDirty] = useState(false);
   useEffect(() => {
+    if (viewMode === 'list') {
+      const opener = plannerOpenerRef.current;
+      if (opener) {
+        requestAnimationFrame(() => {
+          const fallback = document.querySelector<HTMLElement>('[data-planner-opener="add"]');
+          (fallback || opener).focus();
+        });
+        plannerOpenerRef.current = null;
+      }
+      return;
+    }
     if (viewMode !== 'add' && viewMode !== 'edit') return;
     setPlannerDirty(false);
     const frame = requestAnimationFrame(() => {
@@ -1770,7 +1781,6 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     setPlannerDirty(false);
     setViewMode('list');
     setSelectedLoad(null);
-    requestAnimationFrame(() => plannerOpenerRef.current?.focus());
   }, [plannerDirty]);
   const handlePlannerKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); closePlanner(); }
@@ -2194,7 +2204,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <p className="text-slate-600 mt-1">Plan and manage loads before dispatch</p>
         </div>
         <button
-          onClick={() => openPlannerView('add')}
+          data-planner-opener="add" onClick={() => openPlannerView('add')}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
         >
           <Plus size={18} />
@@ -2248,7 +2258,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                       <p className="text-slate-600 font-medium">No planned loads found</p>
                       <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>
                       <button
-                        onClick={() => openPlannerView('add')}
+                        data-planner-opener="add" onClick={() => openPlannerView('add')}
                         className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
                       >
                         <Plus size={18} />
