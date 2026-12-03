@@ -40,6 +40,7 @@ import {
   deriveSettlementPeriodFromLoads,
   settlementHasPeriodMismatch,
 } from '../services/settlementPeriod';
+import { PaySummary } from '../components/PaySummary';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 
 type SettlementType = 'driver' | 'dispatcher';
@@ -2248,9 +2249,7 @@ const Settlements: React.FC = () => {
                   {/* Totals */}
                   <div className="bg-slate-50 p-6 rounded-xl border border-slate-200">
                     <h4 className="text-sm font-semibold text-slate-700 mb-3">Pay Summary</h4>
-                    {selectedLoads.length === 0 ? (
-                      <p className="text-sm text-slate-500">Select loads to see pay.</p>
-                    ) : (
+                    <PaySummary selectedLoadCount={selectedLoads.length}>
                     <div className="space-y-2">
                       {/* Earnings Breakdown */}
                       {settlementTotals.earningsBreakdown && (
@@ -2335,7 +2334,7 @@ const Settlements: React.FC = () => {
                         </div>
                       )}
                     </div>
-                    )}
+                    </PaySummary>
                   </div>
                 </div>
               )}
