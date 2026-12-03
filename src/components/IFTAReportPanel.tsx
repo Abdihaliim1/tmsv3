@@ -73,9 +73,9 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
       <div className="font-semibold">Total {report.totalDue >= 0 ? 'due' : 'credit'}: ${Math.abs(report.totalDue).toFixed(2)} (MPG {report.mpg.toFixed(2)})</div>
       {report.excludedMiles.length > 0 && (
         <div className="text-sm text-slate-600 space-y-0.5" data-testid="ifta-excluded">
-          <div className="font-medium">Not in company IFTA: {report.excludedMiles.reduce((sum, r) => sum + r.miles, 0).toFixed(0)} miles</div>
+          <div className="font-medium">Not in company IFTA: {report.excludedMiles.reduce((sum, r) => sum + r.miles, 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} miles</div>
           {report.excludedMiles.map(r => (
-            <div key={r.reason}>{r.reason}: {r.miles.toFixed(0)} mi</div>
+            <div key={r.reason}>{r.reason}: {r.miles.toLocaleString(undefined, { maximumFractionDigits: 0 })} mi</div>
           ))}
         </div>
       )}
