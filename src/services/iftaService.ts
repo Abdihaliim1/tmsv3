@@ -42,7 +42,16 @@ export function calculateIFTAReturn(input: {
   };
   const rows = input.stateMiles.filter(r => {
     if (!inQuarter(r.date)) return false;
-    if (r.status && !revenueStatuses.includes(String(r.status))) { addExcluded('Cancelled / non-revenue loads', r.miles); return false; }
+    if (r.status && !revenueStatuses.includes(String(r.status))) {
+      const status = String(r.status);
+      const reason = status === 'in_transit'
+        ? 'In Transit (counted when delivered)'
+        : status === 'dispatched' || status === 'available'
+          ? 'Dispatched or Available (not driven yet)'
+          : 'Cancelled or TONU';
+      addExcluded(reason, r.miles);
+      return false;
+    }
     if (r.isOwnerOperator && !r.isCompanyTruck) { addExcluded('Owner-operator trucks', r.miles); return false; }
     if (!r.state || !(Number(r.miles) > 0)) {
       warnings.push(`Load ${r.loadId || '(unknown)'} has no state miles.`);

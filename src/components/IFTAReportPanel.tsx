@@ -17,7 +17,6 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
   const report = useMemo(() => {
     const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
     const stateMiles = loads
-      .filter(load => revenueStatuses.includes(String(load.status)))
       .flatMap(load => {
         const driver = drivers.find(d => d.id === load.driverId);
         const truck = trucks.find(t => t.id === load.truckId);
