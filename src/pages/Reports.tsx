@@ -21,7 +21,7 @@ import {
   calculatePeriodFinancials,
   getLoadBusinessDate,
 } from '../services/businessLogic';
-import { buildReportExpenseTotals } from '../services/reportExpenseTotals';
+import { buildReportExpenseTotals, finalReportExpenses } from '../services/reportExpenseTotals';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
 import {
@@ -550,7 +550,7 @@ const Reports: React.FC = () => {
     expenseBreakdown.dispatchFees = dispatcherCost;
     
     // Update total expenses to include factoring fees and dispatcher cost
-    const totalExpensesWithFees = totalExpenses + dispatcherCost;
+    const totalExpensesWithFees = finalReportExpenses(totalExpenses, factoringExpenses, dispatcherCost);
 
     // Canonical P&L used by Dashboard/ReportsCombined.
     const canonical = calculatePeriodFinancials({

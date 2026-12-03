@@ -13,3 +13,8 @@ export function buildReportExpenseTotals(input: {
   const factoringFees = round(input.factoringFees || 0);
   return { operating, lumper, truckPayments: round(input.truckPayments), factoringFees, total: round(operating + input.truckPayments + lumper + factoringFees) };
 }
+
+/** Final report expenses: total already includes factoring; add only dispatcher once. */
+export function finalReportExpenses(totalExpenses: number, _factoringExpenses: number, dispatcherCost: number): number {
+  return round(totalExpenses + dispatcherCost);
+}
