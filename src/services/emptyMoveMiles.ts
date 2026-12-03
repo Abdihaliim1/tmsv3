@@ -18,7 +18,7 @@ export function buildEmptyMoveIftaRows(trips: Trip[], drivers: Driver[], trucks:
     const driver = drivers.find(d => d.id === t.driverId);
     const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
     return emptyMoveStateMiles([t]).map(row => ({
-      date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber,
+      date: t.pickupDate, state: row.state, miles: row.miles, loadId: t.tripNumber, status: undefined,
       isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
     }));
   });

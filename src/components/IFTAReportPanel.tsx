@@ -26,7 +26,7 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
           : [{ state: '', miles: 0 }];
         return segments.map(sm => ({
           date: load.deliveryDate || load.pickupDate || '', state: sm.state, miles: sm.miles,
-          loadId: load.id, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
+          loadId: load.id, status: load.status, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
         }));
       })
       .concat(buildEmptyMoveIftaRows(trips || [], drivers, trucks))
