@@ -38,6 +38,7 @@ import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
 import { validateFactoredInvoiceCompany } from '../services/seedPermissions';
 import { calculateInvoiceListStats, effectiveInvoiceStatus } from '../services/invoiceListStats';
+import { isInvoiceFactored } from '../services/invoiceFactoring';
 import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
@@ -1594,8 +1595,8 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
         invoice.brokerName?.toLowerCase().includes(debouncedSearchTerm.toLowerCase());
       if (!matchesStatus || !matchesSearch) return false;
 
-      if (factoredFilter === 'factored' && !invoice.isFactored) return false;
-      if (factoredFilter === 'not_factored' && invoice.isFactored) return false;
+      if (factoredFilter === 'factored' && !isInvoiceFactored(invoice, loads)) return false;
+      if (factoredFilter === 'not_factored' && isInvoiceFactored(invoice, loads)) return false;
       if (factoringCompanyFilter && invoice.factoringCompanyId !== factoringCompanyFilter) return false;
       if (fundingStatusFilter && (invoice.fundingStatus || 'not_submitted') !== fundingStatusFilter) return false;
       if (customerFilter && (invoice.customerName || '') !== customerFilter) return false;

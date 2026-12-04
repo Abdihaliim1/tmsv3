@@ -65,6 +65,7 @@ import {
   roundFactoringFee,
 } from '../services/businessLogic';
 import { buildInvoiceLinkedLoadPatch } from '../services/invoiceLoadPatch';
+import { inferInvoiceFactoring } from '../services/invoiceFactoring';
 import { canImportAsDelivered, importedDeliveredHistory } from '../services/importDelivered';
 import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
@@ -1745,6 +1746,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
+    input = inferInvoiceFactoring(input, loads);
     const amountCheck = validateInvoiceAmount(input.amount);
     if (!amountCheck.ok) throw new Error(amountCheck.error);
     // Invoice number uniqueness (case-insensitive)
