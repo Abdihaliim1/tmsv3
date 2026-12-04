@@ -76,6 +76,7 @@ describe('T6g insurance validation and add-loads', () => {
     const inputs = { insuranceEnabled:true, weeklyInsurance:100, insurance:-50, fuel:0 };
     const r = computeSettlementPay([{ basePay: 1738 }], inputs, { includeDriverDeductions:true });
     expect(validateSettlementPay(r, inputs, { includeDriverDeductions:true }).errors).toContain('Insurance: Amount cannot be negative');
+    expect(r.deductions.insurance).toBe(0);
   });
   it('add loads keeps saved 250 insurance once', () => {
     const driver = { id:'o3', type:'OwnerOperator', payment:{ type:'flat_rate', flatRate:1738, weeklyInsurance:100 }, deductionPreferences:{ insurance:true } } as never;
