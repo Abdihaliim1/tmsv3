@@ -170,4 +170,10 @@ describe('T4c tenant membership rules', () => {
     expect(await fsPatch('admin-other', 'tenants/other-company/loads/imp-paid', { status:'paid', importedAsDelivered:true })).toBe(403);
     expect(await fsPatch('admin-other', 'tenants/other-company/loads/imp-inv', { status:'invoiced', importedAsDelivered:true })).toBe(403);
   });
+  it('accountant can set settlement links but not rate or driver', async () => {
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { settlementId:'s1', settlementNumber:'ST-1', settledAt:'2026-12-01' })).toBe(200);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { dispatcherSettlementId:'d1', dispatcherSettlementNumber:'DSP-1' })).toBe(200);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { rate:9999 })).toBe(403);
+    expect(await fsPatch('accountant-uid', 'tenants/test-company/loads/l1', { driverId:'other' })).toBe(403);
+  });
 });
