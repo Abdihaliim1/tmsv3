@@ -53,7 +53,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
-import { buildAddLoadsPlan, assertSettlementMutable } from '../services/settlementRulesT2';
+import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import {
@@ -149,6 +149,7 @@ interface TMSContextType {
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ) => Promise<string>;
   updateSettlement: (id: string, settlement: Partial<Settlement>) => void;
+  markSettlementPaid: (id: string) => void;
   addLoadsToSettlement: (settlementId: string, loadIds: string[]) => Promise<void>;
   deleteSettlement: (id: string, force?: boolean) => void;
   addExpense: (expense: NewExpenseInput) => Promise<void>;
@@ -267,6 +268,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        markSettlementPaid: () => { },
         addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
@@ -2364,6 +2366,18 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
+  const markSettlementPaid = (id: string) => {
+    const settlement = settlements.find(s => s.id === id);
+    if (!settlement) return;
+    if (!canMarkSettlementPaid(settlement.status)) {
+      alert('Only processed settlements can be marked paid.');
+      return;
+    }
+    const updated = { ...settlement, status: 'paid' as const, paidAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    setSettlements(prev => prev.map(s => s.id === id ? updated : s));
+    saveSettlement(tenantId || 'default', updated).catch(e => { console.error('Failed to save settlement:', e); alert('Failed to save settlement: ' + (e instanceof Error ? e.message : 'Unknown error')); });
+  };
+
   const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
     const settlement = settlements.find(s => s.id === settlementId);
     if (!settlement) throw new Error('Settlement not found.');
@@ -3856,6 +3870,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       deleteInvoice,
       addSettlement,
       updateSettlement,
+      markSettlementPaid,
       addLoadsToSettlement,
       deleteSettlement,
       addExpense,
@@ -3960,6 +3975,7 @@ export const useTMS = () => {
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        markSettlementPaid: () => { },
         addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
