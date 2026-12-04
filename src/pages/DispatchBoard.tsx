@@ -9,6 +9,7 @@
  */
 
 import { formatLocalDate } from '../utils/dateOnly';
+import { createDispatchBoardInvoice } from '../services/dispatchInvoice';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
@@ -436,33 +437,16 @@ const DispatchBoard: React.FC = () => {
 
   const handleCreateInvoice = async (loadId: string) => {
     const load = loads.find(l => l.id === loadId);
-    if (!load) {
-      toast.error('Error', 'Load not found');
-      return;
-    }
-
-    if (isLoadAlreadyInvoiced(load)) {
-      toast.warning('Already Invoiced', 'This load already has an invoice');
-      return;
-    }
-
+    if (!load) { toast.error('Error', 'Load not found'); return; }
+    if (isLoadAlreadyInvoiced(load)) { toast.warning('Already Invoiced', 'This load already has an invoice'); return; }
     try {
-      // Generate invoice number
-      const invoiceNumber = await generateUniqueInvoiceNumber(activeTenantId || 'default');
-
-      // Create invoice - TMSContext automatically links the invoice to the load
-      addInvoice({
-        invoiceNumber,
-        loadIds: [loadId],
-        customerId: load.brokerId || '',
-        customerName: load.brokerName || load.customerName || 'Unknown',
-        amount: load.grandTotal || load.rate || 0,
-        status: 'pending',
-        date: formatLocalDate(new Date()),
-        dueDate: formatLocalDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)), // 30 days
+      const result = await createDispatchBoardInvoice({
+        load,
+        generateInvoiceNumber: () => generateUniqueInvoiceNumber(activeTenantId || 'default'),
+        addInvoice: (invoice) => addInvoice(invoice),
       });
-
-      toast.success('Invoice Created', `Invoice ${invoiceNumber} created successfully`);
+      if (!result.created) { toast.warning('Invoice Not Created', result.message); return; }
+      toast.success('Invoice Created', result.message);
     } catch (error: any) {
       toast.error('Invoice Failed', error.message || 'Failed to create invoice');
       console.error('Create invoice error:', error);
