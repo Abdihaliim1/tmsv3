@@ -43,3 +43,27 @@ describe('T6c dispatch invoice paperwork', () => {
     expect(addInvoice).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('T6d dispatch invoice dates', () => {
+  it('uses local date and local +30 due date', async () => {
+    const addInvoice = vi.fn(async () => {});
+    const r = await createDispatchBoardInvoice({
+      load: load({ documents:[{ type:'POD' }, { type:'BOL' }] }),
+      addInvoice, generateInvoiceNumber:()=> 'INV-1',
+      today: new Date(2026, 11, 4, 23, 30),
+    });
+    expect(r.created).toBe(true);
+    const invoice = addInvoice.mock.calls[0][0] as { date:string; dueDate:string };
+    expect(invoice.date).toBe('2026-12-04');
+    expect(invoice.dueDate).toBe('2027-01-03');
+  });
+});
+
+import { invoiceFactoringCompanyId } from '../invoiceFactoring';
+describe('T6d factoring company fallback', () => {
+  it('old invoice gets load company; own wins; unfactored undefined', () => {
+    expect(invoiceFactoringCompanyId({ id:'i1', loadIds:['l1'] } as never, [load({ isFactored:true })])).toBe('fc1');
+    expect(invoiceFactoringCompanyId({ id:'i2', loadIds:['l1'], factoringCompanyId:'own' } as never, [load({ isFactored:true })])).toBe('own');
+    expect(invoiceFactoringCompanyId({ id:'i3', loadIds:['l1'] } as never, [load({ isFactored:false })])).toBeUndefined();
+  });
+});

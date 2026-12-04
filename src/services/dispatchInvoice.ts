@@ -1,5 +1,6 @@
 import { Invoice, Load } from '../types';
 import { canInvoiceLoad } from './documentService';
+import { formatLocalDate } from '../utils/dateOnly';
 export async function createDispatchBoardInvoice(input: {
   load: Load;
   addInvoice: (invoice: Omit<Invoice, 'id'>) => Promise<unknown>;
@@ -17,6 +18,7 @@ export async function createDispatchBoardInvoice(input: {
   }
   const invoiceNumber = await input.generateInvoiceNumber();
   const today = input.today || new Date();
+  const due = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
   await input.addInvoice({
     invoiceNumber,
     loadIds: [load.id],
@@ -24,8 +26,8 @@ export async function createDispatchBoardInvoice(input: {
     customerName: load.brokerName || load.customerName || 'Unknown',
     amount: load.grandTotal || load.rate || 0,
     status: 'pending',
-    date: today.toISOString().slice(0, 10),
-    dueDate: new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    date: formatLocalDate(today),
+    dueDate: formatLocalDate(due),
   } as Omit<Invoice, 'id'>);
   return { created: true, message: `Invoice ${invoiceNumber} created successfully`, invoiceNumber };
 }
