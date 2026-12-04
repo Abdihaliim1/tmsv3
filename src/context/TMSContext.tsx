@@ -72,7 +72,8 @@ import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
-import { assertDeliveryOnOrAfterPickup } from '../utils/dateOnly';
+import { assertDeliveryOnOrAfterPickup, formatLocalDate } from '../utils/dateOnly';
+import { assertEmptyMoveDate, computeTripStatus, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
   deletePlannedLoadPersisted,
@@ -1873,7 +1874,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       const feeAmount = input.factoringFee ?? roundFactoringFee(gross, feePct);
       const netFunded = input.netFundedAmount ?? (gross - feeAmount);
       const txId = `ftx_${invoiceId}`;
-      const today = new Date().toISOString().split('T')[0];
+      const today = formatLocalDate(new Date());
       pendingFactoringTx = {
         id: txId,
         invoiceId,
@@ -3018,6 +3019,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     const dateOrderError = assertDeliveryOnOrAfterPickup(input.pickupDate, input.deliveryDate);
     if (dateOrderError) throw new Error(dateOrderError);
+    assertEmptyMoveDate(input.isEmptyMove, input.pickupDate);
 
     const now = new Date().toISOString();
     const id = generateShortId();
@@ -3042,8 +3044,15 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       createdBy: authUser?.uid || 'system',
     };
 
-    setTrips(prev => [newTrip, ...prev]);
-    saveTrip(tenantId || 'default', newTrip).catch(e => { console.error('Failed to save trip:', e); alert('Failed to save trip: ' + (e instanceof Error ? e.message : 'Unknown error')); });
+    void persistNewTripWithRollback({
+      trip: newTrip,
+      setTrips,
+      save: () => saveTrip(tenantId || 'default', newTrip),
+      onError: (e) => {
+        console.error('Failed to save trip:', e);
+        alert('Failed to save trip: ' + (e instanceof Error ? e.message : 'Unknown error'));
+      },
+    });
 
     logger.info('[TMSContext] Trip created', { id, tripNumber });
     return id;

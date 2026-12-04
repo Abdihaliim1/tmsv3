@@ -22,6 +22,8 @@ describe('T5n empty move', () => {
     fireEvent.change(screen.getByPlaceholderText('From state'), { target:{ value:'TX' } });
     fireEvent.change(screen.getByPlaceholderText('To city'), { target:{ value:'Dallas' } });
     fireEvent.change(screen.getByPlaceholderText('To state'), { target:{ value:'TX' } });
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.change(dateInput, { target:{ value:'2026-12-04' } });
     fireEvent.change(screen.getByPlaceholderText('Miles'), { target:{ value:'150' } });
     fireEvent.click(screen.getByText('Save Empty Move'));
     expect(addTrip).toHaveBeenCalledWith(expect.objectContaining({ isEmptyMove:true, totalMiles:150, revenue:0, plannedLoadIds:[] }));

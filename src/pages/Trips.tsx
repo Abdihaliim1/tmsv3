@@ -9,6 +9,7 @@ import { useTMS } from '../context/TMSContext';
 import { getLoadRevenue } from '../services/businessLogic';
 import { tripRevenueForLoads } from '../services/tripRevenue';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
+import { getActiveEmptyMoveOptions } from '../services/emptyMoveOptions';
 
 // ============================================================================
 // Create Driver Modal Component
@@ -2357,11 +2358,11 @@ const Trips: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <select className="border rounded p-2" value={emptyMove.driverId} onChange={e=>setEmptyMove({...emptyMove,driverId:e.target.value})}>
                 <option value="">Driver</option>
-                {drivers.map(d=><option key={d.id} value={d.id}>{d.firstName} {d.lastName}</option>)}
+                {getActiveEmptyMoveOptions(trucks, drivers).drivers.map(d=><option key={d.id} value={d.id}>{d.firstName} {d.lastName}</option>)}
               </select>
               <select className="border rounded p-2" value={emptyMove.truckId} onChange={e=>setEmptyMove({...emptyMove,truckId:e.target.value})}>
                 <option value="">Truck</option>
-                {trucks.map(t=><option key={t.id} value={t.id}>{t.number || t.truckNumber || t.id}</option>)}
+                {getActiveEmptyMoveOptions(trucks, drivers).trucks.map(t=><option key={t.id} value={t.id}>{t.number || t.truckNumber || t.id}</option>)}
               </select>
               <input className="border rounded p-2" placeholder="From city" value={emptyMove.fromCity} onChange={e=>setEmptyMove({...emptyMove,fromCity:e.target.value})}/>
               <input className="border rounded p-2" placeholder="From state" value={emptyMove.fromState} onChange={e=>setEmptyMove({...emptyMove,fromState:e.target.value.toUpperCase()})}/>
@@ -2374,6 +2375,7 @@ const Trips: React.FC = () => {
             <div className="flex justify-end gap-2">
               <button className="px-4 py-2 border rounded" onClick={()=>setShowEmptyMove(false)}>Cancel</button>
               <button className="px-4 py-2 bg-blue-600 text-white rounded" onClick={()=>{
+                if (!emptyMove.date) { alert('Date is required.'); return; }
                 const miles=Number(emptyMove.miles);
                 if (!Number.isFinite(miles) || miles <= 0) { alert('Miles must be greater than 0.'); return; }
                 const driver=drivers.find(d=>d.id===emptyMove.driverId); const truck=trucks.find(t=>t.id===emptyMove.truckId);
