@@ -40,7 +40,7 @@ describe('T2b buildSettlementTotals', () => {
   });
 
   it('keeps saved manual fuel and weekly insurance on add for an O/O', () => {
-    const savedManual = { fuel: 50, insurance: 0, other: 0 };
+    const savedManual = { fuel: 50, insurance: 100, other: 0 };
     const all = buildSettlementTotals({
       type: 'driver', driver: oo, loads: [load('l1'), load('l2')], taxType: '1099',
       manualDeductions: savedManual, insuranceEnabled: true, weeklyInsurance: 100,

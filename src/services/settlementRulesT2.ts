@@ -234,7 +234,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
 
   const entries = input.manualEntries;
   const pay = computeSettlementPay(loadPays, {
-    insurance: entries ? entries.insurance : (manual.insurance || 0),
+    insurance: input.manualDeductions?.insurance ?? (entries ? entries.insurance : manual.insurance),
     fuel: entries ? entries.fuel : (manual.fuel || 0),
     dispatch: isDispatcher ? 0 : (entries ? entries.dispatch : (manual.dispatch || 0)),
     advances: entries ? entries.cashAdvance : (manual.cashAdvance || 0),
@@ -368,6 +368,10 @@ export function buildAddLoadsPlan(input: {
     manualEntries: settlement.manualEntries || deriveManualEntries(settlement, input.expenses || []),
     taxType: settlement.taxType || input.driver?.taxType,
     weeklyInsurance: input.driver?.payment?.weeklyInsurance,
+    manualDeductions: {
+      ...(settlement.deductions || deriveManualEntries(settlement, input.expenses || [])),
+      insurance: settlement.deductions?.insurance ?? input.driver?.payment?.weeklyInsurance,
+    },
     insuranceEnabled: !!input.driver && input.driver.type === 'OwnerOperator' && !!input.driver.deductionPreferences?.insurance,
     recoveredExpenses: settlement.recoveredExpenses || [],
     settlementId: settlement.id,
@@ -405,6 +409,21 @@ export function settlementDisplayNet(settlement: Settlement): number {
   const deductions = settlement.totalDeductions ?? (typeof settlement.deductions === 'number' ? settlement.deductions : 0);
   const recovered = (settlement.recoveredExpenses || []).reduce((sum, r) => sum + (r.amount || 0), 0);
   return Math.round(((settlement.grossPay || 0) + (settlement.lumperReimbursement || 0) - (settlement.taxes?.total || 0) - deductions - recovered + Number.EPSILON) * 100) / 100;
+}
+
+export function getOOSettlementInsuranceExpenses(expenses: Expense[], driver: Driver, start: Date, end: Date): Expense[] {
+  const truckId = driver.currentTruckId || driver.truckId;
+  return (expenses || []).filter(exp => {
+    if ((exp.paidBy || 'company') !== 'company') return false;
+    if (exp.status && exp.status !== 'approved' && exp.status !== 'pending') return false;
+    const belongs = String(exp.driverId || '') === String(driver.id) || (!!truckId && String(exp.truckId || '') === String(truckId));
+    if (!belongs) return false;
+    const type = String(exp.type || exp.category || '').toLowerCase();
+    if (!type.includes('insurance')) return false;
+    const raw = String(exp.date || exp.createdAt || '');
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(Number(raw.slice(0,4)), Number(raw.slice(5,7))-1, Number(raw.slice(8,10)), 12) : new Date(raw);
+    return !Number.isNaN(d.getTime()) && d >= start && d <= end;
+  });
 }
 
 export function canMarkSettlementPaid(status?: string): boolean {

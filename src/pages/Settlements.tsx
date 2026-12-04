@@ -43,7 +43,7 @@ import {
 import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
-import { settlementDisplayNet } from '../services/settlementRulesT2';
+import { settlementDisplayNet, getOOSettlementInsuranceExpenses } from '../services/settlementRulesT2';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -2056,6 +2056,15 @@ const Settlements: React.FC = () => {
                               step="0.01"
                               className="w-full border rounded px-3 py-2"
                             />
+                            {(() => {
+                              const d = drivers.find(dr => dr.id === selectedDriverId);
+                              const week = settlementWeekFromLoads(loads.filter(l => selectedLoads.includes(l.id)));
+                              if (!d || d.type !== 'OwnerOperator' || !week) return null;
+                              const ins = getOOSettlementInsuranceExpenses(expenses, d, week.start, week.end);
+                              if (!ins.length) return null;
+                              const amount = ins.reduce((sum, e) => sum + (e.amount || 0), 0);
+                              return <p className="text-xs text-amber-700 mt-1">Insurance expenses this week: {formatCurrency(amount)} (not deducted; adjust the insurance amount if needed)</p>;
+                            })()}
                           </div>
                           <div>
                             <label className="block text-sm text-slate-600 mb-1">Fuel</label>

@@ -40,3 +40,13 @@ describe('T6e flexible O/O insurance', () => {
     expect(built.deductions.insurance).toBe(100);
   });
 });
+
+describe('T6f Oscar typed insurance', () => {
+  const oscar = { id:'o2', type:'OwnerOperator', currentTruckId:'t2', payment:{ weeklyInsurance:100 }, deductionPreferences:{ insurance:true } } as never;
+  const l = { id:'o1', loadNumber:'O1', status:LoadStatus.Delivered, rate:1738, driverTotalGross:1738, deliveryDate:'2026-11-18', pickupDate:'2026-11-18' } as never;
+  const build = (manual?: Record<string, unknown>) => buildSettlementTotals({ type:'driver', driver:oscar, loads:[l], expenses:[], weeklyInsurance:100, insuranceEnabled:true, taxType:'1099', manualDeductions:manual, periodStart:'2026-11-16', periodEnd:'2026-11-22' } as never);
+  it('default 100 leaves net 1638', () => { const b=build(); expect(b.deductions.insurance).toBe(100); expect(b.netPay).toBe(1638); expect(b.recoveredExpenses).toHaveLength(0); });
+  it('typed 250 leaves net 1488', () => { const b=build({ insurance:250 }); expect(b.deductions.insurance).toBe(250); expect(b.netPay).toBe(1488); });
+  it('typed 0 leaves net 1738', () => { const b=build({ insurance:0 }); expect(b.deductions.insurance).toBe(0); expect(b.netPay).toBe(1738); });
+  it('two loads keep insurance once', () => { const b=buildSettlementTotals({ type:'driver', driver:oscar, loads:[l,{...l,id:'o2'}], expenses:[], weeklyInsurance:100, insuranceEnabled:true, taxType:'1099', manualDeductions:{ insurance:250 }, periodStart:'2026-11-16', periodEnd:'2026-11-22' } as never); expect(b.deductions.insurance).toBe(250); expect(b.netPay).toBe(3226); });
+});

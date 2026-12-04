@@ -155,7 +155,7 @@ export function computeSettlementPay(
 
   const insurance = includeDriverDeductions
     ? (inputs.insuranceEnabled
-        ? roundCents(Number(inputs.weeklyInsurance) || 0)
+        ? roundCents(Number(inputs.insurance ?? inputs.weeklyInsurance) || 0)
         : requireMoney('Insurance', inputs.insurance, errors))
     : 0;
   const fuel = includeDriverDeductions

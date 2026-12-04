@@ -50,7 +50,7 @@ describe('T2 weekly insurance and O/O expenses', () => {
   it('takes weekly insurance once and never monthly cap', () => {
     const r = computeSettlementPay(
       [{ basePay: 1000 }],
-      { insuranceEnabled: true, weeklyInsurance: 100, insurance: 0, fuel: 0 },
+      { insuranceEnabled: true, weeklyInsurance: 100, insurance: 100, fuel: 0 },
       { includeDriverDeductions: true }
     );
     expect(r.deductions.insurance).toBe(100);
@@ -116,7 +116,7 @@ describe('T2 add-loads equals all-at-once', () => {
 
   it('matches for an O/O with weekly insurance and manual fuel', () => {
     const pays = [{ basePay: 1000 }, { basePay: 500 }];
-    const inputs = { insuranceEnabled: true, weeklyInsurance: 100, insurance: 0, fuel: 75, other: 0 };
+    const inputs = { insuranceEnabled: true, weeklyInsurance: 100, insurance: 100, fuel: 75, other: 0 };
     const all = computeSettlementPay(pays, inputs, { includeDriverDeductions: true });
     const added = computeSettlementPay([...pays], inputs, { includeDriverDeductions: true });
     expect(added.netPay).toBe(all.netPay);
