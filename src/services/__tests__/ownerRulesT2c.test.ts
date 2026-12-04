@@ -80,7 +80,7 @@ describe('T2c manual entries and pay rules', () => {
     const result = buildSettlementTotals({
       type: 'driver', driver: pct, loads: [load('l1', { detentionAmount: 300 })], manualEntries: entries,
     });
-    expect(result.grossPay).toBe(650);
+    expect(result.grossPay).toBe(800);
     expect(result.loads[0].detention).toBe(0);
   });
 

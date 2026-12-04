@@ -57,7 +57,7 @@ describe('T2 weekly insurance and O/O expenses', () => {
     expect(r.netPay).toBe(900);
   });
 
-  it('recovers only company-paid ON-switch expenses and skips recovered rows', () => {
+  it('recovers only company-paid ON-switch expenses and leaves insurance to the editable amount', () => {
     const expense = (id: string, type: Expense['type'], paidBy: Expense['paidBy'], settlementId?: string): Expense => ({
       id, type, paidBy, settlementId, amount: 50, description: id, date: '2026-01-06', status: 'approved', driverId: 'd2', truckId: 't1',
     } as Expense);
@@ -68,7 +68,7 @@ describe('T2 weekly insurance and O/O expenses', () => {
       expense('done', 'fuel', 'company', 's1'),
     ];
     const result = getRecoverableOOExpenses(rows, oo, new Date(2026, 0, 1), new Date(2026, 0, 31));
-    expect(result.map(e => e.id)).toEqual(['fuel', 'ins']);
+    expect(result.map(e => e.id)).toEqual(['fuel']);
   });
 });
 
