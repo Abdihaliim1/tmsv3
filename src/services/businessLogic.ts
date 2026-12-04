@@ -896,7 +896,10 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
       console.warn(`[BUSINESS LOGIC] Driver ${driver.firstName} ${driver.lastName} has no pay percentage configured. Pay = 0.`);
       return 0;
     }
-    return loadRate * pay.percentageFraction;
+    const linehaul = Number(load.rate) || 0;
+    const fsc = driver.payment?.fuelSurcharge ? getLoadFsc(load) : 0;
+    const passThrough = (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + (Number(load.tonuFee) || 0);
+    return roundMoney((linehaul + fsc) * pay.percentageFraction + passThrough);
   }
 
   if (pay.type === 'flat_rate') {
