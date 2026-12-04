@@ -321,7 +321,7 @@ const Import: React.FC = () => {
         const loadNumber = String(row.loadNumber || '').trim() || generateLoadNumber();
 
         if (skipDup && loads.find(l => l.loadNumber === loadNumber)) {
-          return 'warning';
+          return `warning:Duplicate load number ${loadNumber} (skipped)`;
         }
 
         const pickupDate = normalizeImportDate(row.pickupDate);

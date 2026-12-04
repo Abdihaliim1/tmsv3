@@ -24,6 +24,7 @@ export async function runImportRows<T>(input: {
     finally { if (timer) clearTimeout(timer); }
     if (result === 'success') success++;
     else if (result === 'warning') warnings++;
+    else if (result.startsWith('warning:')) { warnings++; errorList.push(`Row ${input.startRow + i}: ${result.slice(8)}`); }
     else { errors++; errorList.push(`Row ${input.startRow + i}: ${result}`); }
     input.onProgress?.(i+1, success, warnings, errors, errorList);
     if ((i+1) % batchSize === 0) await new Promise(r => setTimeout(r, 0));

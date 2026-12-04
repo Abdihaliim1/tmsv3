@@ -82,7 +82,24 @@ export function mapImportColumns(
   const mapping: Record<string, string> = {};
   const used = new Set<string>();
   const normalized = headers.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const exactCandidates: Array<{ index: number; field: string; length: number }> = [];
   for (let i = 0; i < headers.length; i++) {
+    for (const [field, aliases] of Object.entries(systemFields)) {
+      if (!Array.isArray(aliases)) continue;
+      for (const alias of aliases) {
+        const a = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (a && normalized[i] === a) exactCandidates.push({ index: i, field, length: a.length });
+      }
+    }
+  }
+  exactCandidates.sort((a, b) => b.length - a.length);
+  for (const candidate of exactCandidates) {
+    if (mapping[headers[candidate.index]] || used.has(candidate.field)) continue;
+    mapping[headers[candidate.index]] = candidate.field;
+    used.add(candidate.field);
+  }
+  for (let i = 0; i < headers.length; i++) {
+    if (mapping[headers[i]]) continue;
     const col = normalized[i];
     if (!col) continue;
     let best: { field: string; score: number } | null = null;
