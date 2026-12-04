@@ -119,6 +119,7 @@ export function getRecoverableOOExpenses(
       (!!truckId && String(exp.truckId || '') === String(truckId));
     if (!belongs) return false;
     const type = String(exp.type || exp.category || '').toLowerCase();
+    if (type.includes('insurance')) return false;
     const pref = EXPENSE_TYPE_MAP[type] || 'other';
     if (!prefs[pref]) return false;
     const rawDate = String(exp.date || exp.createdAt || '');
@@ -397,4 +398,15 @@ export function buildAddLoadsPlan(input: {
       : { settlementId: settlement.id, settlementNumber: settlement.settlementNumber },
   }));
   return { ok: true, linkFields, updatedSettlement: updated, recoveredExpenseIds: built.recoveredExpenses.map(r => r.expenseId) };
+}
+
+export function settlementDisplayNet(settlement: Settlement): number {
+  if (settlement.netPay != null) return settlement.netPay;
+  const deductions = settlement.totalDeductions ?? (typeof settlement.deductions === 'number' ? settlement.deductions : 0);
+  const recovered = (settlement.recoveredExpenses || []).reduce((sum, r) => sum + (r.amount || 0), 0);
+  return Math.round(((settlement.grossPay || 0) + (settlement.lumperReimbursement || 0) - (settlement.taxes?.total || 0) - deductions - recovered + Number.EPSILON) * 100) / 100;
+}
+
+export function canMarkSettlementPaid(status?: string): boolean {
+  return status === 'processed';
 }

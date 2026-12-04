@@ -43,6 +43,7 @@ import {
 import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
+import { settlementDisplayNet } from '../services/settlementRulesT2';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -182,7 +183,7 @@ function isLoadSettledForType(
 }
 
 const Settlements: React.FC = () => {
-  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, updateExpense, addLoadsToSettlement, employees } = useTMS();
+  const { settlements, drivers, loads, expenses, addSettlement, deleteSettlement, updateSettlement, markSettlementPaid, updateExpense, addLoadsToSettlement, employees } = useTMS();
   const { companyProfile } = useCompany();
   const { user } = useAuth();
   const { isPlatformAdmin } = useTenant();
@@ -197,6 +198,11 @@ const Settlements: React.FC = () => {
   const [selectedLoads, setSelectedLoads] = useState<string[]>([]);
   const [fuelDeduction, setFuelDeduction] = useState<number>(0);
   const [insuranceDeduction, setInsuranceDeduction] = useState<number>(0);
+  useEffect(() => {
+    if (settlementType !== 'driver' || !selectedDriverId) return;
+    const d = drivers.find(dr => dr.id === selectedDriverId);
+    setInsuranceDeduction(d && d.type === 'OwnerOperator' && d.deductionPreferences?.insurance ? Number(d.payment?.weeklyInsurance) || 0 : 0);
+  }, [selectedDriverId, settlementType]);
   const [dispatchDeduction, setDispatchDeduction] = useState<number>(0);
   const [advancesDeduction, setAdvancesDeduction] = useState<number>(0);
   const [otherDeduction, setOtherDeduction] = useState<number>(0);
@@ -977,12 +983,6 @@ const Settlements: React.FC = () => {
       return;
     }
     const selectedDriver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
-    if (selectedDriver && (selectedDriver.type === 'OwnerOperator') &&
-        selectedDriver.deductionPreferences?.insurance &&
-        !(Number(selectedDriver.payment?.weeklyInsurance) > 0)) {
-      alert('Set the weekly insurance amount in the driver profile.');
-      return;
-    }
     if (selectedDriver && selectedDriver.type === 'Company' && !selectedDriver.taxType) {
       alert('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
@@ -1220,10 +1220,7 @@ const Settlements: React.FC = () => {
     if (status === 'pending') {
       updateSettlement(settlement.id, { status: 'processed' });
     } else if (status === 'processed') {
-      updateSettlement(settlement.id, {
-        status: 'paid',
-        paidAt: new Date().toISOString(),
-      });
+      markSettlementPaid(settlement.id);
     }
   };
 
@@ -1702,13 +1699,7 @@ const Settlements: React.FC = () => {
                         })())}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-green-600">
-                        {formatCurrency((() => {
-                          const fromBreakdown = sumStoredDeductions(settlement.deductions as any);
-                          if (fromBreakdown > 0 && settlement.grossPay != null) {
-                            return Math.round((settlement.grossPay - fromBreakdown + Number.EPSILON) * 100) / 100;
-                          }
-                          return settlement.netPay;
-                        })())}
+                        {formatCurrency(settlementDisplayNet(settlement))}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`px-2 py-1 text-xs rounded-full ${getStatusBadge(settlement.status)}`}>
@@ -1949,7 +1940,7 @@ const Settlements: React.FC = () => {
                   if (pay.type === 'percentage' && pay.percentageDisplay > 0) {
                     return (
                       <p className="text-xs text-blue-600 mt-1">
-                        <strong>Note:</strong> Paid {pay.percentageDisplay.toFixed(pay.percentageDisplay % 1 === 0 ? 0 : 2)}% of load gross revenue (includes accessorials; they are not added again).
+                        <strong>Note:</strong> Paid {pay.percentageDisplay.toFixed(pay.percentageDisplay % 1 === 0 ? 0 : 2)}% of linehaul (plus fuel surcharge if checked in the profile); detention 100%.
                       </p>
                     );
                   }
@@ -2014,7 +2005,7 @@ const Settlements: React.FC = () => {
                                   ? `${miles} mi × $${pay.perMileRate.toFixed(2)}/mi`
                                   : `0 mi × $${pay.perMileRate.toFixed(2)}/mi (set miles on load)`;
                               } else if (pay.type === 'percentage') {
-                                payFormula = `Company gross × ${pay.percentageDisplay.toFixed(2)}%`;
+                                payFormula = `Linehaul × ${pay.percentageDisplay.toFixed(2)}% + pass-through`;
                               } else {
                                 payFormula = `Flat $${pay.flatRate.toFixed(2)}`;
                               }
