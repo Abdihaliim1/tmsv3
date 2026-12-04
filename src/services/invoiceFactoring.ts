@@ -32,3 +32,11 @@ export function inferInvoiceFactoring<T extends Partial<Invoice>>(input: T, load
     factoringFeePercent: first.factoringFeePercent,
   };
 }
+
+export function invoiceFactoringCompanyId(invoice: Invoice, loads: Load[]): string | undefined {
+  if (invoice.factoringCompanyId) return invoice.factoringCompanyId;
+  if (!isInvoiceFactored(invoice, loads)) return undefined;
+  const ids = new Set([...(invoice.loadIds || []), ...(invoice.loadId ? [invoice.loadId] : [])]);
+  const companies = new Set((loads || []).filter(l => ids.has(l.id) && l.isFactored && l.factoringCompanyId).map(l => l.factoringCompanyId!));
+  return companies.size === 1 ? [...companies][0] : undefined;
+}
