@@ -17,7 +17,7 @@ import type { Driver, Load, Truck } from '../../types';
 
 const driver = {
   id: 'd1', firstName: 'Pat', lastName: 'Driver', type: 'Company',
-  payment: { type: 'percentage', percentage: 50 },
+  payment: { type: 'percentage', percentage: 50, fuelSurcharge: true },
 } as unknown as Driver;
 
 const makeLoad = (patch: Partial<Load> = {}) => ({

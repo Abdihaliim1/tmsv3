@@ -50,3 +50,40 @@ describe('T6f Oscar typed insurance', () => {
   it('typed 0 leaves net 1738', () => { const b=build({ insurance:0 }); expect(b.deductions.insurance).toBe(0); expect(b.netPay).toBe(1738); });
   it('two loads keep insurance once', () => { const b=buildSettlementTotals({ type:'driver', driver:oscar, loads:[l,{...l,id:'o2'}], expenses:[], weeklyInsurance:100, insuranceEnabled:true, taxType:'1099', manualDeductions:{ insurance:250 }, periodStart:'2026-11-16', periodEnd:'2026-11-22' } as never); expect(b.deductions.insurance).toBe(250); expect(b.netPay).toBe(3226); });
 });
+
+import { computeStoredDriverPayFields } from '../businessLogic';
+describe('T6g stored percentage fields', () => {
+  const nina = { id:'n1', firstName:'Nina', lastName:'P', type:'Company', payment:{ type:'percentage', percentage:30 } } as never;
+  const ninaFsc = { ...nina, payment:{ type:'percentage', percentage:30, fuelSurcharge:true } } as never;
+  const load = { id:'l1', loadNumber:'L1', status:LoadStatus.Delivered, rate:1850, fscAmount:100, detentionAmount:200, deliveryDate:'2026-11-18', pickupDate:'2026-11-18' } as never;
+  it('unchecked stores base 555 total 755', () => {
+    const f=computeStoredDriverPayFields(load,nina); expect(f.driverBasePay).toBe(555); expect(f.driverTotalGross).toBe(755);
+  });
+  it('checked stores base 585 total 785', () => {
+    const f=computeStoredDriverPayFields(load,ninaFsc); expect(f.driverBasePay).toBe(585); expect(f.driverTotalGross).toBe(785);
+  });
+  it('settlement uses stored unchecked fields and pays 755 once', () => {
+    const f=computeStoredDriverPayFields(load,nina);
+    const b=buildSettlementTotals({type:'driver',driver:nina,loads:[{...load,...f}],expenses:[],taxType:'1099',periodStart:'2026-11-16',periodEnd:'2026-11-22'} as never);
+    expect(b.grossPay).toBe(755);
+  });
+});
+
+import { computeSettlementPay, validateSettlementPay } from '../settlementMath';
+import { buildAddLoadsPlan } from '../settlementRulesT2';
+describe('T6g insurance validation and add-loads', () => {
+  it('negative insurance is an error', () => {
+    const inputs = { insuranceEnabled:true, weeklyInsurance:100, insurance:-50, fuel:0 };
+    const r = computeSettlementPay([{ basePay: 1738 }], inputs, { includeDriverDeductions:true });
+    expect(validateSettlementPay(r, inputs, { includeDriverDeductions:true }).errors).toContain('Insurance: Amount cannot be negative');
+  });
+  it('add loads keeps saved 250 insurance once', () => {
+    const driver = { id:'o3', type:'OwnerOperator', payment:{ type:'flat_rate', flatRate:1738, weeklyInsurance:100 }, deductionPreferences:{ insurance:true } } as never;
+    const load = (id:string) => ({ id, loadNumber:id, status:LoadStatus.Delivered, rate:1738, deliveryDate:'2026-11-18', pickupDate:'2026-11-18' } as never);
+    const settlement = { id:'s1', type:'driver', status:'pending', driverId:'o3', loadIds:['o1'], loadId:'o1', settlementNumber:'S1', periodStart:'2026-11-16', periodEnd:'2026-11-22', deductions:{ insurance:250 } } as never;
+    const plan: any = buildAddLoadsPlan({ settlement, allLoads:[load('o1'),load('o2')], addedLoadIds:['o2'], driver, expenses:[] });
+    expect(plan.ok).toBe(true);
+    expect(plan.updatedSettlement.deductions.insurance).toBe(250);
+    expect(plan.updatedSettlement.netPay).toBe(3226);
+  });
+});

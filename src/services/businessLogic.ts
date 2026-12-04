@@ -27,9 +27,10 @@ export function getLumperAmount(load: Partial<Load>): number {
   return roundMoney(coerceMoney(load.lumperFee ?? load.lumperAmount));
 }
 
-/** Percentage driver pay base: linehaul + FSC, excluding detention/lumper/layover. */
-export function getDriverPercentageBaseAmount(load: Partial<Load>): number {
-  return roundMoney(coerceMoney(load.rate) + getLoadFsc(load));
+/** Percentage driver pay base: linehaul, plus FSC only when the driver FSC box is checked. */
+export function getDriverPercentageBaseAmount(load: Partial<Load>, driver?: Driver): number {
+  const fsc = driver && !driver.payment?.fuelSurcharge ? 0 : getLoadFsc(load);
+  return roundMoney(coerceMoney(load.rate) + fsc);
 }
 
 export type DispatcherCommissionType = 'percentage' | 'flat_fee' | 'per_mile';
@@ -896,10 +897,9 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
       console.warn(`[BUSINESS LOGIC] Driver ${driver.firstName} ${driver.lastName} has no pay percentage configured. Pay = 0.`);
       return 0;
     }
-    const linehaul = Number(load.rate) || 0;
-    const fsc = driver.payment?.fuelSurcharge ? getLoadFsc(load) : 0;
+    const base = getDriverPercentageBaseAmount(load, driver) * pay.percentageFraction;
     const passThrough = (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + (Number(load.tonuFee) || 0);
-    return roundMoney((linehaul + fsc) * pay.percentageFraction + passThrough);
+    return roundMoney(base + passThrough);
   }
 
   if (pay.type === 'flat_rate') {
@@ -930,14 +930,14 @@ export function calculateDriverBasePay(load: Load, driver?: Driver): number {
   const pay = resolveDriverPayment(driver);
 
   if (pay.type === 'per_mile') return loadMiles * pay.perMileRate;
-  if (pay.type === 'percentage') return getDriverPercentageBaseAmount(load) * pay.percentageFraction;
+  if (pay.type === 'percentage') return getDriverPercentageBaseAmount(load, driver) * pay.percentageFraction;
   if (pay.type === 'flat_rate') return pay.flatRate;
   return 0;
 }
 
 /**
  * Compute canonical stored driver pay fields for a load.
- * Percentage drivers: % of company gross (includes detention/FSC) — do NOT add accessorials again.
+ * Percentage drivers: % of linehaul, plus FSC only when checked; detention/layover pass through once.
  * Per-mile / flat: base + detention + layover pass-through.
  */
 export function computeStoredDriverPayFields(
