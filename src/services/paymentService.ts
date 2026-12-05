@@ -284,3 +284,27 @@ export function getDaysOutstanding(invoice: Invoice, asOfDate: Date = new Date()
 }
 
 
+
+export interface ARAgingBuckets {
+  current: number; days1_30: number; days31_60: number; days61_90: number; days90Plus: number; total: number;
+}
+
+/** Local date-only AR buckets: current (not due), 1–30, 31–60, 61–90, over 90. */
+export function calculateARAgingBuckets(invoices: Invoice[], today: Date = new Date()): ARAgingBuckets {
+  const asOf = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const out: ARAgingBuckets = { current: 0, days1_30: 0, days31_60: 0, days61_90: 0, days90Plus: 0, total: 0 };
+  (invoices || []).forEach(invoice => {
+    const outstanding = calculateOutstandingBalance(invoice);
+    if (outstanding <= 0) return;
+    const due = invoice.dueDate ? tryParseDateOnlyLocal(invoice.dueDate) : null;
+    if (!due) { out.current += outstanding; out.total += outstanding; return; }
+    const daysPastDue = Math.floor((asOf.getTime() - new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime()) / 86400000);
+    if (daysPastDue <= 0) out.current += outstanding;
+    else if (daysPastDue <= 30) out.days1_30 += outstanding;
+    else if (daysPastDue <= 60) out.days31_60 += outstanding;
+    else if (daysPastDue <= 90) out.days61_90 += outstanding;
+    else out.days90Plus += outstanding;
+    out.total += outstanding;
+  });
+  return out;
+}

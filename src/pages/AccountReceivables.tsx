@@ -7,7 +7,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
-import { validatePayment, calculateOutstandingBalance, calculateARAgingSummary } from '../services/paymentService';
+import { validatePayment, calculateOutstandingBalance, calculateARAgingBuckets } from '../services/paymentService';
 import { parseLocalOrDateTime, formatLocalDate } from '../utils/dateOnly';
 import { isInvoiceOverdueByDate, isPaidInMonth } from '../services/arDates';
 import {
@@ -459,11 +459,10 @@ const AccountReceivables: React.FC = () => {
       </div>
 
       {(() => {
-        const aging = calculateARAgingSummary(invoices, new Date());
-        const buckets: Array<[string, number]> = [['Current', aging.current], ['1–30', aging.days31_60], ['31–60', aging.days61_90], ['61–90', aging.days90Plus], ['Over 90', aging.days90Plus]];
+        const aging = calculateARAgingBuckets(invoices, new Date());
         return (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-            {[['Current', aging.current], ['1 to 30', 0], ['31 to 60', aging.days31_60], ['61 to 90', aging.days61_90], ['Over 90', aging.days90Plus]].map(([label, value]) => (
+            {[['Current', aging.current], ['1 to 30', aging.days1_30], ['31 to 60', aging.days31_60], ['61 to 90', aging.days61_90], ['Over 90', aging.days90Plus]].map(([label, value]) => (
               <div key={String(label)} className="bg-white border rounded-lg p-3">
                 <p className="text-xs text-slate-500">{label}</p>
                 <p className="text-lg font-semibold text-slate-900">${Number(value).toFixed(2)}</p>
