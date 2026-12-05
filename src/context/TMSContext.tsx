@@ -73,6 +73,7 @@ import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
+import { filterLoadsBySearch } from '../services/loadSearch';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
@@ -3805,16 +3806,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const filteredLoads = useMemo(() => {
-    if (!searchTerm) return loads;
-    const lowerTerm = searchTerm.toLowerCase();
-    return loads.filter(load =>
-      load.customerName.toLowerCase().includes(lowerTerm) ||
-      load.loadNumber.toLowerCase().includes(lowerTerm) ||
-      load.originCity.toLowerCase().includes(lowerTerm) ||
-      load.destCity.toLowerCase().includes(lowerTerm)
-    );
-  }, [loads, searchTerm]);
+  const filteredLoads = useMemo(() => filterLoadsBySearch(loads, searchTerm), [loads, searchTerm]);
 
   return (
     <TMSContext.Provider value={{

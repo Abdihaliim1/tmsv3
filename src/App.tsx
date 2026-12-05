@@ -53,6 +53,16 @@ setupGlobalErrorHandlers();
 /**
  * Main app content - requires AuthProvider and TenantProvider to be available
  */
+export class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.error('Page error:', error); }
+  render() {
+    if (this.state.failed) return <div className="p-8 text-center text-red-700">This page had an error. Reload the page.</div>;
+    return this.props.children;
+  }
+}
+
 function MainAppContent() {
   const [currentPage, setCurrentPage] = useState<PageType>('Dashboard');
   const { user, logout } = useAuth();
@@ -212,7 +222,7 @@ function MainAppContent() {
       }
     })();
 
-    return <Suspense fallback={<PageLoader />}>{pageContent}</Suspense>;
+    return <Suspense fallback={<PageLoader />}><PageErrorBoundary>{pageContent}</PageErrorBoundary></Suspense>;
   };
 
   return (
