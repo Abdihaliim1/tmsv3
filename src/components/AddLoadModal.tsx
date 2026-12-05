@@ -340,7 +340,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
   useEffect(() => {
     setFormData(prev => {
-      const fscAmount = calculateFscAmount({ enabled: prev.hasFSC, type: prev.fscType, rate: prev.fscRate, miles: prev.miles, linehaul: prev.rate });
+      const fscAmount = calculateFscAmount({ enabled: prev.hasFSC, type: prev.fscType, rate: prev.fscRate, miles: prev.miles, linehaul: prev.rate, savedAmount: prev.fscAmount });
       return fscAmount === prev.fscAmount ? prev : { ...prev, fscAmount };
     });
   }, [formData.hasFSC, formData.fscType, formData.fscRate, formData.miles, formData.rate]);
