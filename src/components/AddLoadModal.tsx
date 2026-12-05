@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, MapPin, Calculator, Clock, FileText } from 'lucide-react';
 import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types';
+import { calculateFscAmount, calculateDetentionAmount } from '../services/loadInputs';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { calculateDistance } from '../services/utils';
@@ -331,13 +332,18 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
   // Auto-calculate detention amount
   useEffect(() => {
-    if (formData.hasDetention && formData.detentionHours > 0 && formData.detentionRate > 0) {
-      const detentionAmount = formData.detentionHours * formData.detentionRate;
-      setFormData(prev => ({ ...prev, detentionAmount }));
-    } else {
-      setFormData(prev => ({ ...prev, detentionAmount: 0 }));
-    }
+    setFormData(prev => {
+      const detentionAmount = calculateDetentionAmount(prev.detentionHours, prev.detentionRate, prev.detentionAmount);
+      return detentionAmount === prev.detentionAmount ? prev : { ...prev, detentionAmount };
+    });
   }, [formData.hasDetention, formData.detentionHours, formData.detentionRate]);
+
+  useEffect(() => {
+    setFormData(prev => {
+      const fscAmount = calculateFscAmount({ enabled: prev.hasFSC, type: prev.fscType, rate: prev.fscRate, miles: prev.miles, linehaul: prev.rate });
+      return fscAmount === prev.fscAmount ? prev : { ...prev, fscAmount };
+    });
+  }, [formData.hasFSC, formData.fscType, formData.fscRate, formData.miles, formData.rate]);
 
   // Auto-calculate TONU amount
   useEffect(() => {
