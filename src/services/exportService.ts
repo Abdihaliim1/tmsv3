@@ -61,6 +61,8 @@ export function exportLoadsToCSV(loads: Load[]): string {
     'Settlement Number',
     'Dispatcher Settlement',
     'Created At',
+    'Truck Number',
+    'Trailer Number',
   ];
 
   const rows = loads.map(load => [
@@ -90,6 +92,8 @@ export function exportLoadsToCSV(loads: Load[]): string {
     load.settlementNumber || '',
     load.dispatcherSettlementNumber || '',
     load.createdAt || '',
+    load.truckNumber || '',
+    load.trailerNumber || '',
   ]);
 
   return rowsToCsv([headers, ...rows]);
