@@ -232,3 +232,35 @@ export function parseLocalOrDateTime(raw: string | null | undefined): Date | nul
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/** Local date N days after `now` (day arithmetic stays local). */
+export function localDatePlusDays(days: number, now: Date = new Date()): string {
+  return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
+export function defaultExpenseDate(now: Date = new Date()): string {
+  return formatLocalDate(now);
+}
+
+export function invoiceBusinessDates(now: Date = new Date()): { date: string; dueDate: string } {
+  return { date: formatLocalDate(now), dueDate: localDatePlusDays(30, now) };
+}
+
+export function fundingStatusPatch(status: string, now: Date = new Date()): Record<string, string> {
+  const today = formatLocalDate(now);
+  if (status === 'funded') return { fundingStatus: status, factorFundedDate: today };
+  if (status === 'customer_paid') return { fundingStatus: status, factorCustomerPaidDate: today };
+  if (status === 'submitted') return { fundingStatus: status, factorSubmittedDate: today };
+  return { fundingStatus: status };
+}
+
+export function fleetProfitDateDefaults(now: Date = new Date()): { from: string; to: string } {
+  return {
+    from: formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1)),
+    to: formatLocalDate(now),
+  };
+}
+
+export function iftaEffectiveDate(year: number, quarterMonthIndex: number): string {
+  return `${year}-${String(quarterMonthIndex + 1).padStart(2, '0')}-01`;
+}

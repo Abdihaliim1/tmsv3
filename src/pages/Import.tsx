@@ -1,4 +1,5 @@
 import { stripCsvGuard } from '../services/dataSafety';
+import { defaultExpenseDate } from '../utils/dateOnly';
 import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
@@ -393,7 +394,7 @@ const Import: React.FC = () => {
           type: row.type,
           category: row.type,
           amount: parseFloat(row.amount || 0),
-          date: normalizeImportDate(row.date) || new Date().toISOString().split('T')[0],
+          date: normalizeImportDate(row.date) || defaultExpenseDate(),
           description: row.description || '',
           paidBy: 'company',
           status: 'pending',

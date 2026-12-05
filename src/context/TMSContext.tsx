@@ -72,7 +72,7 @@ import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
-import { assertDeliveryOnOrAfterPickup, formatLocalDate } from '../utils/dateOnly';
+import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
@@ -2503,7 +2503,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       category: input.category || input.type || 'other',
       description: input.description || '',
       amount: Number(input.amount) || 0,
-      date: input.date || new Date().toISOString().slice(0, 10),
+      date: input.date || defaultExpenseDate(),
       id: generateShortId(),
       createdAt: new Date().toISOString(),
     };
