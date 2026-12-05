@@ -222,11 +222,12 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
       layover = load.driverLayoverPay || 0;
       tonu = load.tonuFee || 0;
     } else if (input.driver) {
+      const tonuAlreadyInRate = load.status === 'tonu' && Number(load.rate || 0) === Number(load.tonuFee || 0);
       basePay = calculateDriverPay(load, input.driver);
       if (resolveDriverPayment(input.driver).type !== 'percentage') {
         detention = load.detentionAmount || 0;
         layover = load.layoverAmount || 0;
-        tonu = load.tonuFee || 0;
+        tonu = tonuAlreadyInRate ? 0 : (load.tonuFee || 0);
       }
     }
     return { basePay, detention, layover, tonu, lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0 };

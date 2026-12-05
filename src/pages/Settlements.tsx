@@ -333,7 +333,8 @@ const Settlements: React.FC = () => {
             load.status === LoadStatus.DeliveredWithBOL ||
             load.status === LoadStatus.Invoiced ||
             load.status === LoadStatus.Paid ||
-            load.status === LoadStatus.Completed;
+            load.status === LoadStatus.Completed ||
+            (settlementType === 'driver' && load.status === LoadStatus.TONU);
           if (!isDelivered) return false;
 
           if (isLoadSettledForType(load, settlementType, settlements)) return false;
@@ -2334,7 +2335,7 @@ const Settlements: React.FC = () => {
                     <p className="text-sm mb-2">To see loads here, they must:</p>
                     <ul className="text-sm text-left list-disc list-inside space-y-1">
                       <li>Be assigned to this {settlementType === 'driver' ? 'driver' : 'dispatcher'}</li>
-                      <li>Have status Delivered, Delivered with BOL, Invoiced, Paid, or Completed</li>
+                      <li>Have status Delivered, Delivered with BOL, Invoiced, Paid, Completed, or TONU (driver settlements)</li>
                       <li>Have a delivery (or pickup) date within the selected week or custom date range</li>
                       <li>Not already be on another {settlementType} settlement</li>
                     </ul>
