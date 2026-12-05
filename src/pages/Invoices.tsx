@@ -31,7 +31,7 @@ import {
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { generateInvoicePDF } from '../services/invoicePDF';
 import { useDebounce } from '../utils/debounce';
-import { formatDateOnly, formatLocalDate, getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
+import { formatDateOnly, formatLocalDate, fundingStatusPatch, getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
 import { parseLocalOrDateTime } from '../utils/dateOnly';
@@ -1890,11 +1890,8 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                   <button
                                     key={status}
                                     onClick={async () => {
-                                      const today = new Date().toISOString().split('T')[0];
-                                      const patch: Partial<Invoice> = { fundingStatus: status };
-                                      if (status === 'funded') patch.factorFundedDate = today;
-                                      if (status === 'customer_paid') patch.factorCustomerPaidDate = today;
-                                      if (status === 'submitted') patch.factorSubmittedDate = today;
+                                      const today = fundingStatusPatch(status).factorFundedDate || fundingStatusPatch(status).factorCustomerPaidDate || fundingStatusPatch(status).factorSubmittedDate || '';
+                                      const patch = fundingStatusPatch(status) as Partial<Invoice>;
                                       updateInvoice(invoice.id, patch);
                                       const tx = factoringTransactions.find(t => t.invoiceId === invoice.id || t.id === invoice.factoringTransactionId);
                                       if (tx) {
