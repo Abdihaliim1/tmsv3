@@ -1,3 +1,4 @@
+import { iftaEffectiveDate } from '../utils/dateOnly';
 /** Default IFTA rates in cents per gallon. Editable per tenant in Settings. */
 export type IFTARateTable = {
   quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
@@ -21,6 +22,6 @@ export function defaultIFTARates(date: Date = new Date()): IFTARateTable {
   return {
     quarter, year, rates,
     source: 'Prefill — enter official IFTA rates for this quarter',
-    effectiveDate: new Date(year, Math.floor(date.getMonth() / 3) * 3, 1).toISOString().slice(0, 10),
+    effectiveDate: iftaEffectiveDate(year, Math.floor(date.getMonth() / 3) * 3),
   };
 }
