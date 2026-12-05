@@ -73,7 +73,7 @@ import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, formatLocalDate } from '../utils/dateOnly';
-import { assertEmptyMoveDate, computeTripStatus, persistNewTripWithRollback } from '../services/tripEmptyMove';
+import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
   deletePlannedLoadPersisted,
@@ -3021,28 +3021,16 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (dateOrderError) throw new Error(dateOrderError);
     assertEmptyMoveDate(input.isEmptyMove, input.pickupDate);
 
-    const now = new Date().toISOString();
+    const now = new Date();
     const id = generateShortId();
     const tripNumber = input.tripNumber || generateTripNumber();
-
-    // Determine trip status based on dates
-    const today = new Date().toISOString().split('T')[0];
-    let status: TripStatus = 'future';
-    if (input.pickupDate <= today && input.deliveryDate >= today) {
-      status = 'in_progress';
-    } else if (input.deliveryDate < today) {
-      status = 'past';
-    }
-
-    const newTrip: Trip = {
-      ...input,
+    const newTrip: Trip = buildNewTripForSave({
+      trip: input as unknown as { pickupDate: string; deliveryDate: string },
       id,
       tripNumber,
-      status,
-      createdAt: now,
-      updatedAt: now,
+      now,
       createdBy: authUser?.uid || 'system',
-    };
+    }) as unknown as Trip;
 
     void persistNewTripWithRollback({
       trip: newTrip,
@@ -3423,23 +3411,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       } else {
         tripId = dispatchClaimEntityId;
         tripNumber = tripData.tripNumber || generateTripNumber();
-        const today = new Date().toISOString().split('T')[0];
-        let status: TripStatus = 'future';
-        if (tripData.pickupDate <= today && tripData.deliveryDate >= today) {
-          status = 'in_progress';
-        } else if (tripData.deliveryDate < today) {
-          status = 'past';
-        }
-        newTrip = {
-          ...tripData,
+        newTrip = buildNewTripForSave({
+          trip: tripData as unknown as { pickupDate: string; deliveryDate: string },
           id: tripId,
           tripNumber,
-          plannedLoadIds,
-          status,
-          createdAt: now,
-          updatedAt: now,
+          now: new Date(now),
           createdBy: authUser?.uid || 'system',
-        };
+          extra: { plannedLoadIds },
+        }) as unknown as typeof newTrip;
       }
 
       const updatedPlannedLoads: PlannedLoad[] = loadsToDispatch.map(pl => {

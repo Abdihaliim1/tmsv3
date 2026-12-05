@@ -23,3 +23,24 @@ export async function persistNewTripWithRollback<T extends { id: string }>(input
     input.onError(error);
   }
 }
+
+export function buildNewTripForSave<T extends { pickupDate: string; deliveryDate: string }>(input: {
+  trip: T;
+  id: string;
+  tripNumber: string;
+  now: Date;
+  createdBy: string;
+  extra?: Record<string, unknown>;
+}): T & { id: string; tripNumber: string; status: 'future' | 'in_progress' | 'past'; createdAt: string; updatedAt: string; createdBy: string } {
+  const nowIso = input.now.toISOString();
+  return {
+    ...input.trip,
+    ...(input.extra || {}),
+    id: input.id,
+    tripNumber: input.tripNumber,
+    status: computeTripStatus(input.trip.pickupDate, input.trip.deliveryDate, input.now),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    createdBy: input.createdBy,
+  } as T & { id: string; tripNumber: string; status: 'future' | 'in_progress' | 'past'; createdAt: string; updatedAt: string; createdBy: string };
+}
