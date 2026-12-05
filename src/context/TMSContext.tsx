@@ -2068,7 +2068,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
-    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => { console.error('Failed to save invoice:', e); alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error')); });
+    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => {
+      setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
+      console.error('Failed to save invoice:', e);
+      alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error'));
+    });
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
@@ -2079,7 +2083,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       if (invoiceLoadIds.length > 0) {
         setLoads(prev => prev.map(load => {
           if (invoiceLoadIds.includes(load.id)) {
-            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidAt };
+            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: formatLocalDate(new Date(paidAt)) };
           }
           return load;
         }));

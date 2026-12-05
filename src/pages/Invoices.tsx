@@ -18,6 +18,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
 import {
   Invoice,
   InvoiceStatus,
@@ -1371,6 +1372,7 @@ interface PaymentModalProps {
 }
 
 const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, onSave }) => {
+  const { loads } = useTMS();
   const totalPaid = calculateTotalPaid(invoice);
   const balanceDue = calculateOutstandingBalance(invoice);
 
@@ -1381,6 +1383,9 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, onSave })
 
   const handleSubmit = () => {
     const paymentAmount = parseFloat(amount);
+    const ids = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
+    const allFunded = invoice.isFactored && ids.length > 0 && ids.every(id => loads.find(l => l.id === id)?.factoringStatus === 'funded');
+    if (allFunded) { alert('This invoice was paid by the factoring company.'); return; }
     const validation = validatePayment(invoice, paymentAmount);
     if (!validation.valid) {
       alert(validation.error || 'Invalid payment amount');
@@ -2035,6 +2040,7 @@ const factoringStatusBadge = (status: string) => {
 };
 
 const FactoredLoadsTab: React.FC = () => {
+  const { user: authUser } = useAuth();
   const {
     loads,
     invoices,
@@ -2174,6 +2180,10 @@ const FactoredLoadsTab: React.FC = () => {
   };
 
   const handleMarkLoadFunded = async (loadId: string) => {
+    if (!authUser || !hasPermission(authUser.role, 'invoices', 'update')) {
+      alert('You do not have permission to mark loads funded.');
+      return;
+    }
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
     try {

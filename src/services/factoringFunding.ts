@@ -1,3 +1,4 @@
+import { formatLocalDate } from '../utils/dateOnly';
 /**
  * Per-load factoring funding — independent of customer invoice.status.
  */
@@ -229,7 +230,7 @@ export function buildMarkLoadFundedPatch(
     actualReceived: expectedNet,
     paymentReceived: true,
     paymentAmount: expectedNet,
-    paymentReceivedDate: now.split('T')[0],
+    paymentReceivedDate: formatLocalDate(new Date(now)),
     fundedAt: now,
     factoringPaymentReference: paymentReference || 'Factoring',
     factoringCompanyId: load.factoringCompanyId || invoice?.factoringCompanyId,
@@ -323,7 +324,7 @@ export function deriveInvoiceFundingFromLoads(
     status: 'paid',
     fundingStatus: 'funded',
     paidAmount: actual,
-    factorFundedDate: fundedAt.split('T')[0],
+    factorFundedDate: formatLocalDate(new Date(fundedAt)),
     paidAt: fundedAt,
     paymentMethod: 'Factoring',
     paymentReference: 'Factored',
