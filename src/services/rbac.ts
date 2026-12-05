@@ -112,6 +112,10 @@ export function getRolePermissions(role: UserRole): Permission[] {
 /**
  * Check if user can access a page/route
  */
+export function canSeeInvoicesNav(role?: string): boolean {
+  return role !== 'driver' && role !== 'viewer';
+}
+
 export function canAccessPage(role: UserRole, page: string): boolean {
   // Map pages to resources
   const pageResourceMap: Record<string, string> = {

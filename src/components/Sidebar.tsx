@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard,
   Receipt,
-  FileText,
+  FileText, DollarSign,
   BarChart3,
   Settings,
   LogOut,
@@ -44,6 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { icon: Package, label: 'Loads' },
     { icon: KanbanSquare, label: 'DispatchBoard', displayLabel: 'Dispatch Board' },
     { icon: FileText, label: 'Invoices' },
+    { icon: DollarSign, label: 'AccountReceivables', displayLabel: 'Account Receivables' },
     { icon: Receipt, label: 'Expenses' },
     { icon: BarChart3, label: 'ReportsCombined', displayLabel: 'Reports' },
     { icon: Settings, label: 'SettingsMore', displayLabel: 'Settings & More' },
@@ -51,7 +52,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
   const visibleMenuItems = limitedRole
-    ? menuItems.filter(item => !['ReportsCombined', 'Invoices', 'Expenses'].includes(item.label))
+    ? menuItems.filter(item => !['ReportsCombined', 'Invoices', 'AccountReceivables', 'Expenses'].includes(item.label))
     : menuItems;
 
   return (
