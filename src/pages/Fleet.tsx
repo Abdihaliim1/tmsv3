@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
+import { fleetProfitDateDefaults } from '../utils/dateOnly';
 import { useTMS } from '../context/TMSContext';
 import { Truck as TruckType, TruckStatus, TruckOwnership, NewTruckInput, Trailer, TrailerStatus, TrailerType, NewTrailerInput } from '../types';
 import { useDebounce } from '../utils/debounce';
@@ -46,14 +47,9 @@ const Fleet: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-  const [profitDateFrom, setProfitDateFrom] = useState<string>(() => {
-    const today = new Date();
-    const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-    return firstDay.toISOString().split('T')[0];
-  });
-  const [profitDateTo, setProfitDateTo] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
-  });
+  const initialProfitDates = fleetProfitDateDefaults();
+  const [profitDateFrom, setProfitDateFrom] = useState<string>(initialProfitDates.from);
+  const [profitDateTo, setProfitDateTo] = useState<string>(initialProfitDates.to);
   const [truckProfitRows, setTruckProfitRows] = useState<TruckProfitRow[] | null>(null);
 
   // Filter trucks
