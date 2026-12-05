@@ -12,3 +12,11 @@ describe('T6k error boundary', () => {
     expect(screen.getByText(/TEST MODE/)).toBeTruthy();
   });
 });
+
+it('renders a new page after key change', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { rerender } = render(<PageErrorBoundary key="a"><Boom /></PageErrorBoundary>);
+  expect(screen.getByText('This page had an error. Reload the page.')).toBeTruthy();
+  rerender(<PageErrorBoundary key="b"><div>New Page</div></PageErrorBoundary>);
+  expect(screen.getByText('New Page')).toBeTruthy();
+});

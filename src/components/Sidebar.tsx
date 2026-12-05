@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageType } from '../App';
+import { canSeeInvoicesNav } from '../services/rbac';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -50,7 +51,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { icon: Settings, label: 'SettingsMore', displayLabel: 'Settings & More' },
   ];
 
-  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+  const limitedRole = !canSeeInvoicesNav(user?.role);
   const visibleMenuItems = limitedRole
     ? menuItems.filter(item => !['ReportsCombined', 'Invoices', 'AccountReceivables', 'Expenses'].includes(item.label))
     : menuItems;

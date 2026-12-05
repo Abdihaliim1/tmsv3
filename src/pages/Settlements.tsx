@@ -43,7 +43,7 @@ import {
 import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
-import { settlementDisplayNet, getOOSettlementInsuranceExpenses } from '../services/settlementRulesT2';
+import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement } from '../services/settlementRulesT2';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -328,14 +328,7 @@ const Settlements: React.FC = () => {
 
           if (!isPayee) return false;
 
-          const isDelivered =
-            load.status === LoadStatus.Delivered ||
-            load.status === LoadStatus.DeliveredWithBOL ||
-            load.status === LoadStatus.Invoiced ||
-            load.status === LoadStatus.Paid ||
-            load.status === LoadStatus.Completed ||
-            (settlementType === 'driver' && load.status === LoadStatus.TONU);
-          if (!isDelivered) return false;
+          if (!isLoadEligibleForSettlement(load, settlementType)) return false;
 
           if (isLoadSettledForType(load, settlementType, settlements)) return false;
 

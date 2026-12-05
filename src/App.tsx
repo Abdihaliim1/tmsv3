@@ -222,7 +222,7 @@ function MainAppContent() {
       }
     })();
 
-    return <Suspense fallback={<PageLoader />}><PageErrorBoundary>{pageContent}</PageErrorBoundary></Suspense>;
+    return <Suspense fallback={<PageLoader />}><PageErrorBoundary key={currentPage}>{pageContent}</PageErrorBoundary></Suspense>;
   };
 
   return (
