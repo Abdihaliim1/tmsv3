@@ -6,7 +6,7 @@
  */
 
 import { Load, Invoice, InvoiceStatus, Payment, Broker, FactoringCompany } from '../types';
-import { tryParseDateOnlyLocal } from '../utils/dateOnly';
+import { invoiceBusinessDates, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { generateInvoiceNumber, generateInvoiceId, generatePaymentId } from '../utils/idGenerator';
 
 // ============================================================================
@@ -214,14 +214,9 @@ export function createInvoice(
   options?: { invoiceNumber?: string; status?: InvoiceStatus }
 ): Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> {
   const invoiceNumber = options?.invoiceNumber || generateInvoiceNumber();
-  const today = new Date().toISOString().split('T')[0];
-
-  // Calculate due date (default: Net 30)
-  const dueDate = input.dueDate || (() => {
-    const due = new Date();
-    due.setDate(due.getDate() + 30);
-    return due.toISOString().split('T')[0];
-  })();
+  const dates = invoiceBusinessDates();
+  const today = dates.date;
+  const dueDate = input.dueDate || dates.dueDate;
 
   return {
     invoiceNumber,
