@@ -879,6 +879,8 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
     return load.driverBasePay + (load.driverDetentionPay || 0) + (load.driverLayoverPay || 0);
   }
 
+  if (isTonuWithoutStoredPay(load)) return calculateTonuOnlyPay(load);
+
   // PRIORITY 3: Calculate from resolved payment profile
   const loadRate = getLoadRevenue(load);
   const loadMiles = getLoadMiles(load);
@@ -912,6 +914,17 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
 
   console.warn(`[BUSINESS LOGIC] Driver ${driver.firstName} ${driver.lastName} (ID: ${driver.id}) has no payment configuration. Pay = 0.`);
   return 0;
+}
+
+/** TONU with no stored driver pay: driver gets the TONU fee only, plus pass-through accessorials. */
+export function isTonuWithoutStoredPay(load: Load): boolean {
+  return load.status === 'tonu' &&
+    !(Number(load.driverTotalGross) > 0) &&
+    !(Number(load.driverBasePay) > 0);
+}
+
+export function calculateTonuOnlyPay(load: Load): number {
+  return roundMoney((Number(load.tonuFee) || 0) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0));
 }
 
 /**

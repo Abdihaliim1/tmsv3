@@ -1,5 +1,5 @@
-import { Driver, Expense, Load, Settlement } from '../types';
-import { calculateDriverPay, getLoadMiles, getLumperAmount, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
+import { calculateDriverPay, getLoadMiles, getLumperAmount, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -222,12 +222,18 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
       layover = load.driverLayoverPay || 0;
       tonu = load.tonuFee || 0;
     } else if (input.driver) {
-      const tonuAlreadyInRate = load.status === 'tonu' && Number(load.rate || 0) === Number(load.tonuFee || 0);
-      basePay = calculateDriverPay(load, input.driver);
-      if (resolveDriverPayment(input.driver).type !== 'percentage') {
+      if (isTonuWithoutStoredPay(load)) {
+        basePay = load.tonuFee || 0;
         detention = load.detentionAmount || 0;
         layover = load.layoverAmount || 0;
-        tonu = tonuAlreadyInRate ? 0 : (load.tonuFee || 0);
+        tonu = 0;
+      } else {
+        basePay = calculateDriverPay(load, input.driver);
+        if (resolveDriverPayment(input.driver).type !== 'percentage') {
+          detention = load.detentionAmount || 0;
+          layover = load.layoverAmount || 0;
+          tonu = load.tonuFee || 0;
+        }
       }
     }
     return { basePay, detention, layover, tonu, lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0 };
@@ -425,6 +431,12 @@ export function getOOSettlementInsuranceExpenses(expenses: Expense[], driver: Dr
     const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(Number(raw.slice(0,4)), Number(raw.slice(5,7))-1, Number(raw.slice(8,10)), 12) : new Date(raw);
     return !Number.isNaN(d.getTime()) && d >= start && d <= end;
   });
+}
+
+export function isLoadEligibleForSettlement(load: Load, type: 'driver' | 'dispatcher'): boolean {
+  const base = [LoadStatus.Delivered, LoadStatus.DeliveredWithBOL, LoadStatus.Invoiced, LoadStatus.Paid, LoadStatus.Completed];
+  if (base.includes(load.status as LoadStatus)) return true;
+  return type === 'driver' && load.status === LoadStatus.TONU;
 }
 
 export function canMarkSettlementPaid(status?: string): boolean {
