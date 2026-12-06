@@ -1,4 +1,10 @@
-export function buildSettlementEarningsLines(loads: any[], grossShare: number): Array<{ description: string; amount: number }> {
+export function calculatePdfGrossShareRow(li: any, isDispatcher: boolean): number {
+  return isDispatcher
+    ? (li.basePay || li.dispatchFee || 0)
+    : ((li.basePay || 0) + (li.detention || 0) + (li.layover || 0) + (li.tonu || 0));
+}
+
+export function buildSettlementEarningsLines(loads: any[], grossShare: number, fallbackLabel = 'Driver gross share'): Array<{ description: string; amount: number }> {
   const total = (key: string) => loads.reduce((sum, l) => sum + (Number(l?.[key]) || 0), 0);
   const parts = [
     { description: 'Base pay', amount: total('payBase') },
@@ -7,7 +13,7 @@ export function buildSettlementEarningsLines(loads: any[], grossShare: number): 
     { description: 'TONU', amount: total('payTonu') },
   ].filter(p => p.amount > 0);
   const sum = parts.reduce((s, p) => s + p.amount, 0);
-  if (!parts.length || Math.abs(sum - grossShare) > 0.005) return [{ description: 'Driver gross share', amount: grossShare }];
+  if (!parts.length || Math.abs(sum - grossShare) > 0.005) return [{ description: fallbackLabel, amount: grossShare }];
   return parts;
 }
 
@@ -540,9 +546,7 @@ export const generateDriverSettlementPDF = async (
     const load = loads.find((l) => l.id === li.loadId);
 
     // Money from snapshot only — never recalculate from live employee rates
-    const rowShare = isDispatcher
-      ? (li.basePay || li.dispatchFee || 0)
-      : (li.basePay || 0);
+    const rowShare = calculatePdfGrossShareRow(li, isDispatcher);
     const loadAmount =
       li.companyGross != null && li.companyGross > 0
         ? li.companyGross
@@ -660,7 +664,7 @@ export const generateDriverSettlementPDF = async (
   const earnHeadH = drawTableHeader(doc, margin, y, earnW, earnCols);
   y += earnHeadH;
 
-  const earningLines = buildSettlementEarningsLines(settlementLoads, totalGrossPay);
+  const earningLines = buildSettlementEarningsLines(settlementLoads, totalGrossPay, isDispatcher ? 'Dispatch commission' : 'Driver gross share');
   earningLines.forEach((r, idx) => {
     drawTableRow(doc, margin, y, earnW, [r.description.toUpperCase(), formatCurrency(r.amount)], { altFill: idx % 2 === 0, rightCols: [1], rowHeight: 0.16 });
     y += 0.16;
@@ -679,7 +683,7 @@ export const generateDriverSettlementPDF = async (
   });
   y += 0.28;
 
-  const adjustedGrossPay = totalGrossPay + totalEarnings;
+  const adjustedGrossPay = totalGrossPay;
 
   /** ====== OTHER EARNINGS (optional section) ====== */
   const otherEarnings = settlement.otherEarnings || [];
