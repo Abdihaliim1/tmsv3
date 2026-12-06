@@ -74,6 +74,7 @@ import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
+import { convertPlannedFees } from '../services/plannedFeeConversion';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
@@ -328,8 +329,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const [loads, setLoads] = useState<Load[]>([]);
   const loadsRef = React.useRef<Load[]>([]);
   loadsRef.current = loads;
+
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const invoicesRef = React.useRef<Invoice[]>([]);
+  invoicesRef.current = invoices;
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [trailers, setTrailers] = useState<Trailer[]>([]);
@@ -2060,17 +2064,19 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateInvoice = async (id: string, updates: Partial<Invoice>): Promise<boolean> => {
-    const currentInvoice = invoices.find(i => i.id === id);
+    const currentInvoice = invoicesRef.current.find(i => i.id === id);
     if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return false; }
-    const invoice = invoices.find(inv => inv.id === id);
+    const invoice = invoicesRef.current.find(inv => inv.id === id);
     if (!invoice) return false;
 
     const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
+    invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
     try {
       await saveInvoice(tenantId || 'default', updatedInvoice);
     } catch (e) {
+      invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? invoice : inv);
       setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
       console.error('Failed to save invoice:', e);
       alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error'));
@@ -3537,13 +3543,15 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           destState: lastDelivery?.consignee?.state || tripData.toState || '',
           pickupDate: firstPickup?.pickupDate || tripData.pickupDate,
           deliveryDate: lastDelivery?.deliveryDate || tripData.deliveryDate,
-          rate: plannedLoad.fees?.primaryFee || 0,
+          rate: convertPlannedFees(plannedLoad).rate,
           miles: plannedLoad.totalMiles || tripData.totalMiles || 0,
-          ratePerMile: plannedLoad.totalMiles && plannedLoad.fees?.primaryFee
-            ? plannedLoad.fees.primaryFee / plannedLoad.totalMiles
+          ratePerMile: plannedLoad.totalMiles && convertPlannedFees(plannedLoad).rate
+            ? convertPlannedFees(plannedLoad).rate / plannedLoad.totalMiles
             : 0,
-          hasFSC: (plannedLoad.fees?.fscAmount || 0) > 0,
-          fscAmount: plannedLoad.fees?.fscAmount || 0,
+          hasFSC: convertPlannedFees(plannedLoad).fscAmount > 0,
+          fscAmount: convertPlannedFees(plannedLoad).fscAmount,
+          fscType: plannedLoad.fees?.fscType,
+          fscRate: plannedLoad.fees?.fscType && plannedLoad.fees.fscType !== 'flat' ? (Number(plannedLoad.fees?.fscAmount) || 0) : 0,
           hasDetention: (plannedLoad.fees?.accessoryFees?.detention || 0) > 0,
           detentionAmount: plannedLoad.fees?.accessoryFees?.detention || 0,
           hasLumper: (plannedLoad.fees?.accessoryFees?.lumper || 0) > 0,
