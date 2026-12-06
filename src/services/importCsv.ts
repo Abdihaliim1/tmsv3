@@ -118,3 +118,11 @@ export function mapImportColumns(
   }
   return mapping;
 }
+
+export function validateNonNegativeImportNumber(value: unknown, label: string): { ok: boolean; error?: string } {
+  if (value === undefined || value === null || String(value).trim() === '') return { ok: true };
+  const n = Number(String(value).trim());
+  if (!Number.isFinite(n)) return { ok: false, error: `${label} must be a number` };
+  if (n < 0) return { ok: false, error: `${label} cannot be negative` };
+  return { ok: true };
+}

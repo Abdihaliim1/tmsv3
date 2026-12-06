@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { defaultExpenseDate } from '../utils/dateOnly';
-import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns } from '../services/importCsv';
+import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns, validateNonNegativeImportNumber } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
@@ -331,6 +331,10 @@ const Import: React.FC = () => {
           return `Load ${loadNumber}: delivery date is before pickup date`;
         }
 
+        for (const [key, label] of [['rate','rate'],['miles','miles'],['fscAmount','FSC'],['detentionAmount','detention'],['lumperAmount','lumper']] as const) {
+          const check = validateNonNegativeImportNumber(row[key], label);
+          if (!check.ok) return `Load ${loadNumber}: ${check.error}`;
+        }
         const milesCheck = parseImportedMiles(row.miles);
         if (!milesCheck.ok) return `Load ${loadNumber}: ${milesCheck.error}`;
         const driver = resolveDriver(row);
@@ -393,7 +397,13 @@ const Import: React.FC = () => {
         const newExpense: NewExpenseInput = {
           type: row.type,
           category: row.type,
-          amount: parseFloat(row.amount || 0),
+          amount: (() => {
+            for (const [key, label] of [['amount','amount'],['gallons','gallons']] as const) {
+              const check = validateNonNegativeImportNumber(row[key], label);
+              if (!check.ok) throw new Error(check.error);
+            }
+            return Number(row.amount);
+          })(),
           date: normalizeImportDate(row.date) || defaultExpenseDate(),
           description: row.description || '',
           paidBy: 'company',

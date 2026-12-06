@@ -91,6 +91,11 @@ export function resolveDispatcherCommission(
   dispatcher?: Employee | null,
   options?: { ignoreStored?: boolean }
 ): { type?: DispatcherCommissionType; rate: number; amount: number; formula: string; base?: CommissionBase } {
+  if (load.status === 'tonu') {
+    const type = load.dispatcherCommissionType || dispatcher?.dispatcherCommissionType || dispatcher?.defaultCommissionType;
+    const rate = load.dispatcherCommissionRate || dispatcher?.dispatcherCommissionRate || dispatcher?.defaultCommissionRate || 0;
+    return { type, rate, amount: 0, formula: 'No dispatcher pay on TONU' };
+  }
   if (
     !options?.ignoreStored &&
     load.dispatcherCommissionAmount !== undefined &&

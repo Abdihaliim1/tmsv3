@@ -99,6 +99,7 @@ export function allocatePaymentAcrossLoads(
  * Calculate outstanding balance
  */
 export function calculateOutstandingBalance(invoice: Invoice): number {
+  if (invoice.isFactored && invoice.status === 'paid' && (invoice.fundingStatus === 'funded' || invoice.fundingStatus === 'customer_paid')) return 0;
   const totalPaid = calculateTotalPaid(invoice);
   return Math.max(0, invoice.amount - totalPaid);
 }
