@@ -21,7 +21,8 @@ describe('T5u', () => {
     expect(getRecoverableOOExpenses([exp], driver, new Date(2026,10,1), new Date(2026,10,7,23,59,59,999))).toHaveLength(1);
   });
   it('overdue and partial statuses do not double count', () => {
-    const yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10);
+    const yd = new Date(); yd.setDate(yd.getDate() - 1);
+    const yesterday = `${yd.getFullYear()}-${String(yd.getMonth()+1).padStart(2,'0')}-${String(yd.getDate()).padStart(2,'0')}`;
     const inv = { id:'i1', status:'pending', amount:1000, paidAmount:0, dueDate:yesterday } as never;
     expect(effectiveInvoiceStatus(inv)).toBe('overdue');
     const stats = calculateInvoiceListStats([inv]);
