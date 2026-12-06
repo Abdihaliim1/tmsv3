@@ -19,7 +19,7 @@ import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
-import { isPaidByFactor, markLoadFundedFlow } from '../services/factoringFundingFlow';
+import { canMarkLoadsFunded, isPaidByFactor, markLoadFundedFlow } from '../services/factoringFundingFlow';
 import { buildFactoringTransactionPatch } from '../services/factoringFunding';
 import {
   Invoice,
@@ -715,6 +715,10 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
         alert('Enter a valid invoice amount greater than 0.');
         return;
       }
+      const factoringValidation = validateFactoredInvoiceCompany(isFactored, selectedFactoringCompany?.id);
+      if (factoringValidation) { alert(factoringValidation); return; }
+      const feePercent = companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies);
+      const fee = roundFactoringFee(amount, feePercent);
       setIsSubmitting(true);
       try {
         const finalInvoiceNumber = (customInvoiceNumber || invoiceNumber).trim();
@@ -728,9 +732,14 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
           loadIds: [],
           notes: note || undefined,
           remitTo: remitTo.trim() || undefined,
-          isFactored: true,
-          factoringFeePercent: companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies),
-          factoringFee: roundFactoringFee(amount, companyProfile.factoringFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies)),
+          isFactored,
+          factoringCompanyId: isFactored ? selectedFactoringCompany?.id : undefined,
+          factoringCompanyName: isFactored ? selectedFactoringCompany?.name : undefined,
+          factoredDate: isFactored ? invoiceDate : undefined,
+          factoringFeePercent: isFactored ? feePercent : undefined,
+          factoringFee: isFactored ? fee : undefined,
+          netFundedAmount: isFactored ? Math.round((amount - fee + Number.EPSILON) * 100) / 100 : undefined,
+          fundingStatus: isFactored ? 'submitted' : undefined,
         } as any);
         onSave();
       } catch (error) {
@@ -1879,7 +1888,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                       {openMenuId === invoice.id && (
                         <div className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg z-10 border border-slate-200">
                           <div className="py-1">
-                            {invoice.status !== 'paid' && (
+                            {invoice.status !== 'paid' && !isPaidByFactor(invoice, loads) && (
                               <button
                                 onClick={() => handleMarkAsPaid(invoice)}
                                 className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
@@ -2230,6 +2239,7 @@ const FactoredLoadsTab: React.FC = () => {
   };
 
   const handleMarkAllFunded = async (opts?: { loadIds?: string[] }) => {
+    if (authUser && !canMarkLoadsFunded(authUser.role)) { alert('You do not have permission to mark loads funded.'); return; }
     if (isMarkingAll) return;
     // Prefer explicit IDs (row Mark All) else every pending load in the filtered view
     const scope = opts?.loadIds?.length
@@ -2333,7 +2343,7 @@ const FactoredLoadsTab: React.FC = () => {
         <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Pending Loads</p>
           <p className="text-xl font-bold text-yellow-700 mt-1">{factoringStats.pendingLoads}</p>
-          {factoringStats.pendingLoads >= 2 && (
+          {factoringStats.pendingLoads >= 2 && authUser && canMarkLoadsFunded(authUser.role) && (
             <button
               type="button"
               disabled={isMarkingAll}
@@ -2533,7 +2543,7 @@ const FactoredLoadsTab: React.FC = () => {
                               Hold (paperwork)
                             </button>
                           )}
-                          {showMarkAll && (
+                          {showMarkAll && authUser && canMarkLoadsFunded(authUser.role) && (
                             <button
                               type="button"
                               disabled={isMarkingAll}

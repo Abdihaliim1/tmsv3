@@ -1,4 +1,9 @@
 import { Invoice, Load } from '../types';
+import { hasPermission } from './rbac';
+
+export function canMarkLoadsFunded(role?: string): boolean {
+  return !!role && hasPermission(role as never, 'invoices', 'update');
+}
 
 export function isPaidByFactor(invoice: Invoice, loads: Load[]): boolean {
   if (!invoice.isFactored) return false;
