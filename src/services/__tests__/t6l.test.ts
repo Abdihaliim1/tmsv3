@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+process.env.TZ = 'America/New_York';
 import { calculateDriverPay } from '../businessLogic';
 import { buildSettlementTotals, isLoadEligibleForSettlement } from '../settlementRulesT2';
 import { calculateFscAmount } from '../loadInputs';
@@ -46,9 +47,18 @@ describe('T6l TONU/FSC/AR/eligibility/factoring', () => {
     expect(isLoadEligibleForSettlement({ status:LoadStatus.InTransit } as never, 'driver')).toBe(false);
   });
   it('funded one-load factored invoice derives paid and local dates', () => {
-    const load = { id:'l1', factoringStatus:'funded', isFactored:true, factoringCompanyId:'fc' } as never;
-    const invoice = { id:'i1', loadIds:['l1'], isFactored:true, amount:1000, factoringFee:25, status:'pending' } as never;
-    expect(deriveInvoiceFundingFromLoads(invoice, [load]).status).toBe('paid');
-    expect(buildMarkLoadFundedPatch(load, invoice).paymentReceivedDate).toBe('2026-12-05');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T04:30:00Z'));
+    try {
+      const load = { id:'l1', factoringStatus:'funded', isFactored:true, factoringCompanyId:'fc', factoringFeePercent:2.5 } as never;
+      const invoice = { id:'i1', loadIds:['l1'], isFactored:true, amount:1000, factoringFee:25, status:'pending', factoringFeePercent:2.5 } as never;
+      const patch = buildMarkLoadFundedPatch(load, invoice);
+      expect(patch.paymentReceivedDate).toBe('2026-12-04');
+      const fundedLoad = { ...load, ...patch } as never;
+      expect(deriveInvoiceFundingFromLoads({ ...invoice, status:'pending' } as never, [fundedLoad]).status).toBe('paid');
+      expect(deriveInvoiceFundingFromLoads({ ...invoice, status:'pending' } as never, [fundedLoad]).factorFundedDate).toBe('2026-12-04');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

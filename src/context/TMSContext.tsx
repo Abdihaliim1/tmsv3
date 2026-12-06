@@ -140,7 +140,7 @@ interface TMSContextType {
   markLoadsFunded: (
     items: Array<{ loadId: string; patch: Partial<Load> }>
   ) => Promise<{ fundedIds: string[]; failed: Array<{ loadId: string; error: string }> }>;
-  updateInvoice: (id: string, invoice: Partial<Invoice>) => void;
+  updateInvoice: (id: string, invoice: Partial<Invoice>) => Promise<boolean>;
   deleteInvoice: (id: string, force?: boolean) => void;
   recordInvoicePayment: (
     invoiceId: string,
@@ -263,7 +263,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
           throw new Error('TMS not ready');
         },
         markLoadsFunded: async () => ({ fundedIds: [], failed: [] }),
-        updateInvoice: () => { },
+        updateInvoice: async () => false,
         deleteInvoice: () => { },
         recordInvoicePayment: async () => {
           throw new Error('TMS not ready');
@@ -2059,20 +2059,23 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return { fundedIds: Array.from(new Set(fundedIds)), failed };
   };
 
-  const updateInvoice = (id: string, updates: Partial<Invoice>) => {
+  const updateInvoice = async (id: string, updates: Partial<Invoice>): Promise<boolean> => {
     const currentInvoice = invoices.find(i => i.id === id);
-    if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
+    if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return false; }
     const invoice = invoices.find(inv => inv.id === id);
-    if (!invoice) return;
+    if (!invoice) return false;
 
     const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
-    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => {
+    try {
+      await saveInvoice(tenantId || 'default', updatedInvoice);
+    } catch (e) {
       setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
       console.error('Failed to save invoice:', e);
       alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error'));
-    });
+      return false;
+    }
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
@@ -2107,6 +2110,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         });
       }
     }
+    return true;
   };
 
   /**
@@ -3952,7 +3956,7 @@ export const useTMS = () => {
           throw new Error('TMS not ready');
         },
         markLoadsFunded: async () => ({ fundedIds: [], failed: [] }),
-        updateInvoice: () => { },
+        updateInvoice: async () => false,
         deleteInvoice: () => { },
         recordInvoicePayment: async () => {
           throw new Error('TMS not ready');

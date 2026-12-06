@@ -19,6 +19,7 @@ import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
+import { isPaidByFactor, markLoadFundedFlow } from '../services/factoringFundingFlow';
 import {
   Invoice,
   InvoiceStatus,
@@ -1383,9 +1384,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, onSave })
 
   const handleSubmit = () => {
     const paymentAmount = parseFloat(amount);
-    const ids = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
-    const allFunded = invoice.isFactored && ids.length > 0 && ids.every(id => loads.find(l => l.id === id)?.factoringStatus === 'funded');
-    if (allFunded) { alert('This invoice was paid by the factoring company.'); return; }
+    if (isPaidByFactor(invoice, loads)) { alert('This invoice was paid by the factoring company.'); return; }
     const validation = validatePayment(invoice, paymentAmount);
     if (!validation.valid) {
       alert(validation.error || 'Invalid payment amount');
@@ -2180,23 +2179,29 @@ const FactoredLoadsTab: React.FC = () => {
   };
 
   const handleMarkLoadFunded = async (loadId: string) => {
-    if (!authUser || !hasPermission(authUser.role, 'invoices', 'update')) {
-      alert('You do not have permission to mark loads funded.');
-      return;
-    }
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
     try {
-      const patch = buildMarkLoadFundedPatch(
-        item.load,
-        item.invoice,
-        item.factoringCompany?.feePercentage,
-        `Factored-${item.load.loadNumber}`
-      );
-      await updateLoad(loadId, patch, 'Factoring: Mark Load Funded');
+      const patch = buildMarkLoadFundedPatch(item.load, item.invoice, item.factoringCompany?.feePercentage, `Factored-${item.load.loadNumber}`);
       const nextLoads = loads.map(l => (l.id === loadId ? { ...l, ...patch } : l));
+      const result = await markLoadFundedFlow({
+        canEdit: !!authUser && hasPermission(authUser.role, 'invoices', 'update'),
+        load: item.load,
+        patch,
+        invoice: item.invoice,
+        nextLoads,
+        buildInvoicePatch: (rows) => {
+          if (!item.invoice) return {};
+          const d = deriveInvoiceFundingFromLoads(item.invoice, rows);
+          return { status: d.status, fundingStatus: d.fundingStatus, paidAmount: d.paidAmount, factorFundedDate: d.factorFundedDate, paidAt: d.paidAt, paymentMethod: d.paymentMethod, paymentReference: d.paymentReference, netFundedAmount: d.paidAmount };
+        },
+        updateLoad: (id, updates, reason) => updateLoad(id, updates, reason),
+        updateInvoice: (id, updates) => updateInvoice(id, updates),
+      });
+      if (!result.ok) { alert(result.message); return; }
       if (item.invoice) {
-        syncInvoiceFromLoads(item.invoice.id, nextLoads);
+        const tx = factoringTransactions.find(t => t.invoiceId === item.invoice!.id);
+        if (tx) updateFactoringTransaction(tx.id, { fundingStatus: 'funded', fundedDate: formatLocalDate(new Date()), netFundedAmount: deriveInvoiceFundingFromLoads(item.invoice, nextLoads).paidAmount });
       }
     } catch (error) {
       console.error('Mark Load Funded failed:', error);
@@ -2510,7 +2515,7 @@ const FactoredLoadsTab: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex flex-col gap-1 items-start">
-                          {!funded && !held && (
+                          {!funded && !held && authUser && hasPermission(authUser.role, 'invoices', 'update') && (
                             <button
                               onClick={() => handleMarkLoadFunded(load.id)}
                               className="text-blue-600 hover:text-blue-900 flex items-center gap-1"
