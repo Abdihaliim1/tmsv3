@@ -330,3 +330,12 @@ export function deriveInvoiceFundingFromLoads(
     paymentReference: 'Factored',
   };
 }
+
+export function buildFactoringTransactionPatch(invoice: Invoice, nextLoads: Load[]) {
+  const derived = deriveInvoiceFundingFromLoads(invoice, nextLoads);
+  return {
+    fundingStatus: derived.fundingStatus,
+    fundedDate: derived.factorFundedDate,
+    netFundedAmount: derived.paidAmount,
+  };
+}

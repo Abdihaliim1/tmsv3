@@ -20,6 +20,7 @@ import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
 import { isPaidByFactor, markLoadFundedFlow } from '../services/factoringFundingFlow';
+import { buildFactoringTransactionPatch } from '../services/factoringFunding';
 import {
   Invoice,
   InvoiceStatus,
@@ -2201,7 +2202,7 @@ const FactoredLoadsTab: React.FC = () => {
       if (!result.ok) { alert(result.message); return; }
       if (item.invoice) {
         const tx = factoringTransactions.find(t => t.invoiceId === item.invoice!.id);
-        if (tx) updateFactoringTransaction(tx.id, { fundingStatus: 'funded', fundedDate: formatLocalDate(new Date()), netFundedAmount: deriveInvoiceFundingFromLoads(item.invoice, nextLoads).paidAmount });
+        if (tx) updateFactoringTransaction(tx.id, buildFactoringTransactionPatch(item.invoice, nextLoads) as never);
       }
     } catch (error) {
       console.error('Mark Load Funded failed:', error);
