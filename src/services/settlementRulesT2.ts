@@ -313,6 +313,10 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     detention: loadPays[i].detention,
     layover: loadPays[i].layover,
     tonu: loadPays[i].tonu,
+    payBase: isTonuWithoutStoredPay(load) ? 0 : (Number(load.driverBasePay) || loadPays[i].basePay),
+    payDetention: Number(load.driverDetentionPay) || loadPays[i].detention,
+    payLayover: Number(load.driverLayoverPay) || loadPays[i].layover,
+    payTonu: isTonuWithoutStoredPay(load) ? (Number(load.tonuFee) || 0) : loadPays[i].tonu,
     dispatchFee: isDispatcher ? loadPays[i].basePay : load.dispatcherCommissionAmount,
   }));
 

@@ -1,3 +1,16 @@
+export function buildSettlementEarningsLines(loads: any[], grossShare: number): Array<{ description: string; amount: number }> {
+  const total = (key: string) => loads.reduce((sum, l) => sum + (Number(l?.[key]) || 0), 0);
+  const parts = [
+    { description: 'Base pay', amount: total('payBase') },
+    { description: 'Detention', amount: total('payDetention') },
+    { description: 'Layover', amount: total('payLayover') },
+    { description: 'TONU', amount: total('payTonu') },
+  ].filter(p => p.amount > 0);
+  const sum = parts.reduce((s, p) => s + p.amount, 0);
+  if (!parts.length || Math.abs(sum - grossShare) > 0.005) return [{ description: 'Driver gross share', amount: grossShare }];
+  return parts;
+}
+
 import { jsPDF } from 'jspdf';
 import { Settlement, Employee, Load, CompanyProfile } from '../types';
 import { formatDateOnly, yearFromDateOnly } from '../utils/dateOnly';
@@ -647,21 +660,11 @@ export const generateDriverSettlementPDF = async (
   const earnHeadH = drawTableHeader(doc, margin, y, earnW, earnCols);
   y += earnHeadH;
 
-  const earnRows = [
-    { desc: 'DETENTION FEES', amt: totalDetention },
-    { desc: 'TONU FEE', amt: totalTonu },
-    { desc: 'LAYOVER FEE', amt: totalLayover },
-  ].filter((r) => r.amt > 0);
-
-  if (earnRows.length === 0) {
-    drawTableRow(doc, margin, y, earnW, ['N/A', '$0.00'], { altFill: true, rightCols: [1], rowHeight: 0.16 });
+  const earningLines = buildSettlementEarningsLines(settlementLoads, totalGrossPay);
+  earningLines.forEach((r, idx) => {
+    drawTableRow(doc, margin, y, earnW, [r.description.toUpperCase(), formatCurrency(r.amount)], { altFill: idx % 2 === 0, rightCols: [1], rowHeight: 0.16 });
     y += 0.16;
-  } else {
-    earnRows.forEach((r, idx) => {
-      drawTableRow(doc, margin, y, earnW, [r.desc, formatCurrency(r.amt)], { altFill: idx % 2 === 0, rightCols: [1], rowHeight: 0.16 });
-      y += 0.16;
-    });
-  }
+  });
 
   // Total earnings row
   y += 0.06;
@@ -669,7 +672,7 @@ export const generateDriverSettlementPDF = async (
   setBorder(doc);
   doc.line(margin + earnW[0], y, margin + earnW[0], y + 0.20);
   drawText(doc, 'TOTAL EARNINGS', margin + 0.06, y + 0.13, { size: FONT_SIZES.body, bold: true });
-  drawText(doc, formatCurrency(totalEarnings), margin + earnW[0] + earnW[1] - 0.06, y + 0.13, {
+  drawText(doc, formatCurrency(totalGrossPay), margin + earnW[0] + earnW[1] - 0.06, y + 0.13, {
     size: FONT_SIZES.body,
     bold: true,
     align: 'right',
@@ -809,7 +812,7 @@ export const generateDriverSettlementPDF = async (
   const bandH = drawTotalsBand(doc, margin, y, contentW, [
     { label: 'TOTAL COMPANY GROSS', value: formatCurrency(totalLoadAmount) },
     { label: isDispatcher ? 'DISPATCH COMMISSION' : 'DRIVER GROSS SHARE', value: formatCurrency(totalGrossPay) },
-    { label: 'ACCESSORIALS', value: formatCurrency(totalEarnings + totalOtherEarnings) },
+    { label: 'OTHER EARNINGS', value: formatCurrency(totalOtherEarnings) },
     { label: 'GROSS SETTLEMENT', value: formatCurrency(grossPay) },
   ]);
   y += bandH + 0.18;
