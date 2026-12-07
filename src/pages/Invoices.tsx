@@ -20,6 +20,7 @@ import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
 import { buildInvoiceFactoringFields, canMarkLoadsFunded, isPaidByFactor, markAllFundedFlow, markLoadFundedFlow } from '../services/factoringFundingFlow';
+import { getInvoiceStatusDisplay } from '../services/invoiceStatusDisplay';
 import { buildFactoringTransactionPatch } from '../services/factoringFunding';
 import {
   Invoice,
@@ -1649,13 +1650,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
   const stats = useMemo(() => calculateInvoiceListStats(invoices), [invoices]);
 
   const getStatusBadge = (status: InvoiceStatus, invoice?: Invoice) => {
-    if (invoice?.paperworkHold && status !== 'paid') {
-      return (
-        <span className="px-2 py-1 rounded-full text-xs font-medium border bg-orange-50 text-orange-700 border-orange-200">
-          PAPERWORK HOLD
-        </span>
-      );
-    }
+    const display = invoice ? getInvoiceStatusDisplay(invoice) : { statusLabel: status.toUpperCase(), paperworkHold: false };
     const styles: Record<InvoiceStatus, string> = {
       pending: 'bg-yellow-50 text-yellow-700 border-yellow-200',
       paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -1664,8 +1659,15 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
       draft: 'bg-slate-50 text-slate-700 border-slate-200',
     };
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${styles[status]}`}>
-        {status.toUpperCase()}
+      <span className="inline-flex items-center gap-1">
+        <span className={`px-2 py-1 rounded-full text-xs font-medium border ${styles[status]}`}>
+          {display.statusLabel}
+        </span>
+        {display.paperworkHold && (
+          <span className="px-2 py-1 rounded-full text-xs font-medium border bg-orange-50 text-orange-700 border-orange-200">
+            PAPERWORK HOLD
+          </span>
+        )}
       </span>
     );
   };

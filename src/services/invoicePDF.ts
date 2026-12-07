@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { getInvoiceStatusDisplay } from './invoiceStatusDisplay';
 import { Invoice, Load, CompanyProfile, FactoringCompany } from '../types';
 import { formatDateOnly } from '../utils/dateOnly';
 import { drawPdfLogo, loadLogoForPdf } from '../utils/pdfLogo';
@@ -215,9 +216,10 @@ export async function generateInvoicePDF(
     draft: COLORS.gray,
   };
   const statusColor = statusColors[invoice.status] || COLORS.gray;
-  const statusText = invoice.paperworkHold
-    ? 'PAPERWORK HOLD'
-    : String(invoice.status || 'pending').toUpperCase();
+  const statusDisplay = getInvoiceStatusDisplay(invoice);
+  const statusText = statusDisplay.paperworkHold
+    ? `${statusDisplay.statusLabel} / PAPERWORK HOLD`
+    : statusDisplay.statusLabel;
   const statusWidth = Math.min(doc.getTextWidth(statusText) + 6, 45);
 
   doc.setFillColor(...(invoice.paperworkHold ? [234, 88, 12] as [number, number, number] : statusColor));
