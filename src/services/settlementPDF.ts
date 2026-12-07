@@ -529,7 +529,7 @@ export const generateDriverSettlementPDF = async (
         miles: load?.miles || 0,
         // Legacy settlements without snapshots: use stored driver pay fields only — never recalculate
         basePay: isDispatcher
-          ? getLoadDispatcherCommissionAmount(load)
+          ? (load ? getLoadDispatcherCommissionAmount(load) : 0)
           : (load?.driverBasePay || load?.driverTotalGross || 0),
         detention: load?.driverDetentionPay || 0,
         tonu: load?.tonuFee || 0,
