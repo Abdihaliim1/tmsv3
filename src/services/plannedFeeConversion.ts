@@ -16,3 +16,19 @@ export function convertPlannedFees(plannedLoad: any): { rate: number; fscAmount:
   const accessory = (fees.accessoryFees?.detention || 0) + (fees.accessoryFees?.lumper || 0) + (fees.accessoryFees?.stopOff || 0) + (fees.accessoryFees?.tarpFee || 0);
   return { rate, fscAmount, miles, totalCharge: Math.round((rate + fscAmount + accessory - (fees.invoiceAdvance || 0) + Number.EPSILON) * 100) / 100 };
 }
+
+export function buildLoadFeesFromPlanned(plannedLoad: any, miles: number): { rate: number; ratePerMile: number; hasFSC: boolean; fscAmount: number; fscType?: 'percentage' | 'per_mile' | 'flat'; fscRate: number; grandTotal: number } {
+  const converted = convertPlannedFees({ ...plannedLoad, totalMiles: miles });
+  const fees = plannedLoad?.fees || {};
+  const fscType = fees.fscType as 'percentage' | 'per_mile' | 'flat' | undefined;
+  const fscRate = fscType && fscType !== 'flat' ? (Number(fees.fscAmount) || 0) : 0;
+  return {
+    rate: converted.rate,
+    ratePerMile: miles ? Math.round((converted.rate / miles + Number.EPSILON) * 100) / 100 : 0,
+    hasFSC: converted.fscAmount > 0,
+    fscAmount: converted.fscAmount,
+    fscType,
+    fscRate,
+    grandTotal: converted.totalCharge,
+  };
+}

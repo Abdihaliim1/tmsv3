@@ -74,7 +74,7 @@ import { allocateStateMiles } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
-import { convertPlannedFees } from '../services/plannedFeeConversion';
+import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
@@ -3543,15 +3543,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           destState: lastDelivery?.consignee?.state || tripData.toState || '',
           pickupDate: firstPickup?.pickupDate || tripData.pickupDate,
           deliveryDate: lastDelivery?.deliveryDate || tripData.deliveryDate,
-          rate: convertPlannedFees(plannedLoad).rate,
+          rate: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).rate,
           miles: plannedLoad.totalMiles || tripData.totalMiles || 0,
-          ratePerMile: plannedLoad.totalMiles && convertPlannedFees(plannedLoad).rate
-            ? convertPlannedFees(plannedLoad).rate / plannedLoad.totalMiles
-            : 0,
-          hasFSC: convertPlannedFees(plannedLoad).fscAmount > 0,
-          fscAmount: convertPlannedFees(plannedLoad).fscAmount,
-          fscType: plannedLoad.fees?.fscType,
-          fscRate: plannedLoad.fees?.fscType && plannedLoad.fees.fscType !== 'flat' ? (Number(plannedLoad.fees?.fscAmount) || 0) : 0,
+          ratePerMile: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).ratePerMile,
+          hasFSC: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).hasFSC,
+          fscAmount: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscAmount,
+          fscType: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscType,
+          fscRate: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscRate,
           hasDetention: (plannedLoad.fees?.accessoryFees?.detention || 0) > 0,
           detentionAmount: plannedLoad.fees?.accessoryFees?.detention || 0,
           hasLumper: (plannedLoad.fees?.accessoryFees?.lumper || 0) > 0,
@@ -3561,15 +3559,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             (plannedLoad.fees?.accessoryFees?.lumper || 0) +
             (plannedLoad.fees?.accessoryFees?.stopOff || 0) +
             (plannedLoad.fees?.accessoryFees?.tarpFee || 0),
-          grandTotal: plannedLoad.totalCharge || (
-            (plannedLoad.fees?.primaryFee || 0) +
-            (plannedLoad.fees?.fscAmount || 0) +
-            (plannedLoad.fees?.accessoryFees?.detention || 0) +
-            (plannedLoad.fees?.accessoryFees?.lumper || 0) +
-            (plannedLoad.fees?.accessoryFees?.stopOff || 0) +
-            (plannedLoad.fees?.accessoryFees?.tarpFee || 0) -
-            (plannedLoad.fees?.invoiceAdvance || 0)
-          ),
+          grandTotal: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).grandTotal,
           bolNumber: firstPickup?.bolNumber,
           documents: plannedDocs as Load['documents'],
           rateConUrl:
