@@ -339,3 +339,15 @@ export function buildFactoringTransactionPatch(invoice: Invoice, nextLoads: Load
     netFundedAmount: derived.paidAmount,
   };
 }
+
+export function buildInvoiceSyncFromFactoringTx(invoice: Invoice | undefined | null, tx: any): Partial<Invoice> | null {
+  if (!invoice || invoice.status === 'paid') return null;
+  return {
+    fundingStatus: tx.fundingStatus,
+    factorFundedDate: tx.fundedDate,
+    factorCustomerPaidDate: tx.customerPaidDate,
+    factorSubmittedDate: tx.submittedDate,
+    factoringFee: tx.feeAmount,
+    netFundedAmount: tx.netFundedAmount,
+  };
+}

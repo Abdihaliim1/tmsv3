@@ -53,6 +53,7 @@ import {
   batchSave
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
+import { buildInvoiceSyncFromFactoringTx } from '../services/factoringFunding';
 import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
@@ -2727,16 +2728,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       throw e instanceof Error ? e : new Error('Failed to save factoring transaction');
     }
 
-    // Keep linked invoice funding fields in sync
+    // Keep linked invoice funding fields in sync, but never touch a paid invoice
     if (updated.invoiceId) {
-      updateInvoice(updated.invoiceId, {
-        fundingStatus: updated.fundingStatus,
-        factorFundedDate: updated.fundedDate,
-        factorCustomerPaidDate: updated.customerPaidDate,
-        factorSubmittedDate: updated.submittedDate,
-        factoringFee: updated.feeAmount,
-        netFundedAmount: updated.netFundedAmount,
-      });
+      const invoice = invoicesRef.current.find(i => i.id === updated.invoiceId);
+      const patch = buildInvoiceSyncFromFactoringTx(invoice, updated);
+      if (patch) updateInvoice(updated.invoiceId, patch);
     }
   };
 
