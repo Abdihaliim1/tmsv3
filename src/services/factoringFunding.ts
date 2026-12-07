@@ -351,3 +351,35 @@ export function buildInvoiceSyncFromFactoringTx(invoice: Invoice | undefined | n
     netFundedAmount: tx.netFundedAmount,
   };
 }
+
+export function buildInvoiceFundingMenuPatch(invoice: Invoice, chosenStatus: string, nextLoads: Load[], today: Date = new Date()): Partial<Invoice> | null {
+  if (invoice.status === 'paid') return null;
+  const ids = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
+  if (ids.length > 0) {
+    const d = deriveInvoiceFundingFromLoads(invoice, nextLoads);
+    return {
+      fundingStatus: chosenStatus as Invoice['fundingStatus'],
+      status: d.status,
+      paidAmount: d.paidAmount,
+      netFundedAmount: d.paidAmount,
+      factorFundedDate: d.factorFundedDate,
+      paidAt: d.paidAt,
+      paymentMethod: d.paymentMethod,
+      paymentReference: d.paymentReference,
+    };
+  }
+  if (chosenStatus !== 'funded' && chosenStatus !== 'customer_paid') return { fundingStatus: chosenStatus as Invoice['fundingStatus'] };
+  const amount = Number(invoice.amount) || 0;
+  const fee = Number(invoice.factoringFee) || 0;
+  const net = Math.round((amount - fee + Number.EPSILON) * 100) / 100;
+  const date = formatLocalDate(today);
+  return {
+    fundingStatus: chosenStatus as Invoice['fundingStatus'],
+    status: 'paid',
+    paidAmount: net,
+    netFundedAmount: net,
+    factorFundedDate: date,
+    paidAt: date,
+    paymentMethod: 'factoring',
+  };
+}

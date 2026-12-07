@@ -21,7 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
 import { buildInvoiceFactoringFields, canMarkLoadsFunded, isPaidByFactor, markAllFundedFlow, markLoadFundedFlow } from '../services/factoringFundingFlow';
 import { getInvoiceStatusDisplay } from '../services/invoiceStatusDisplay';
-import { buildFactoringTransactionPatch } from '../services/factoringFunding';
+import { buildFactoringTransactionPatch, buildInvoiceFundingMenuPatch } from '../services/factoringFunding';
 import {
   Invoice,
   InvoiceStatus,
@@ -1530,6 +1530,7 @@ interface InvoiceListProps {
 
 const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
   const { invoices, loads, factoringCompanies, factoringTransactions, deleteInvoice, updateInvoice, updateLoad, updateFactoringTransaction, addFactoringTransaction, recordInvoicePayment } = useTMS();
+  const { user: authUser } = useAuth();
   const { companyProfile } = useCompany();
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -1892,7 +1893,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                 Record Payment
                               </button>
                             )}
-                            {invoice.isFactored && (
+                            {invoice.isFactored && invoice.status !== 'paid' && authUser && canMarkLoadsFunded(authUser.role) && (
                               <>
                                 <div className="px-4 py-1 text-xs font-semibold text-slate-400 uppercase">Factor funding</div>
                                 {(['submitted', 'approved', 'funded', 'customer_paid', 'rejected', 'repurchased'] as FactoringFundingStatus[]).map(status => (
@@ -1900,8 +1901,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                     key={status}
                                     onClick={async () => {
                                       const today = fundingStatusPatch(status).factorFundedDate || fundingStatusPatch(status).factorCustomerPaidDate || fundingStatusPatch(status).factorSubmittedDate || '';
-                                      const patch = fundingStatusPatch(status) as Partial<Invoice>;
-                                      updateInvoice(invoice.id, patch);
+                                      let nextLoads = loads;
                                       const tx = factoringTransactions.find(t => t.invoiceId === invoice.id || t.id === invoice.factoringTransactionId);
                                       if (tx) {
                                         updateFactoringTransaction(tx.id, {
@@ -1930,11 +1930,14 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                           );
                                           try {
                                             await updateLoad(loadId, loadPatch, 'Factoring: invoice marked funded');
+                                            nextLoads = nextLoads.map(l => l.id === loadId ? { ...l, ...loadPatch } : l);
                                           } catch (err) {
                                             console.error('Failed to sync load funding from invoice:', err);
                                           }
                                         }
                                       }
+                                      const invoicePatch = buildInvoiceFundingMenuPatch(invoice, status, nextLoads);
+                                      if (invoicePatch) await updateInvoice(invoice.id, invoicePatch);
                                       setOpenMenuId(null);
                                     }}
                                     className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 capitalize"
