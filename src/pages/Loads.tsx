@@ -40,9 +40,10 @@ interface ViewLoadModalProps {
   onClose: () => void;
   load: Load | null;
   onEdit: () => void;
+  limitedRole?: boolean;
 }
 
-const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, onEdit }) => {
+export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, onEdit, limitedRole = false }) => {
   if (!isOpen || !load) return null;
 
   const getStatusColor = (status: LoadStatus) => {
@@ -124,28 +125,36 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
             </div>
 
             {/* Financial */}
-            <div className="bg-slate-50 rounded-lg p-4">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                <DollarSign size={16} />
-                Financial
-              </h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Rate:</span>
-                  <span className="font-medium text-green-600">{formatCurrency(load.rate)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Rate/Mile:</span>
-                  <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
-                </div>
-                {load.grandTotal && load.grandTotal !== load.rate && (
+            {!limitedRole && (
+              <div className="bg-slate-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                  <DollarSign size={16} />
+                  Financial
+                </h3>
+                <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Total:</span>
-                    <span className="font-medium">{formatCurrency(load.grandTotal)}</span>
+                    <span className="text-slate-600">Rate:</span>
+                    <span className="font-medium text-green-600">{formatCurrency(load.rate)}</span>
                   </div>
-                )}
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Rate/Mile:</span>
+                    <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
+                  </div>
+                  {load.grandTotal && load.grandTotal !== load.rate && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Total:</span>
+                      <span className="font-medium">{formatCurrency(load.grandTotal)}</span>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
+            {limitedRole && (
+              <div className="bg-slate-50 rounded-lg p-4 text-sm">
+                <span className="text-slate-600">Your pay: </span>
+                <span className="font-medium">{load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—'}</span>
+              </div>
+            )}
           </div>
 
           {/* Details Grid */}
@@ -210,7 +219,7 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
           </div>
 
           {/* Accessorials */}
-          {!!(load.hasFSC || load.hasDetention || load.hasLumper || (load.totalAccessorials ?? 0) > 0) && (
+          {!limitedRole && !!(load.hasFSC || load.hasDetention || load.hasLumper || (load.totalAccessorials ?? 0) > 0) && (
             <div className="border border-slate-200 rounded-lg p-4">
               <h3 className="text-sm font-semibold text-slate-700 mb-3">Accessorials</h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
@@ -262,16 +271,18 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
           >
             Close
           </button>
-          <button
-            onClick={() => {
-              onClose();
-              onEdit();
-            }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
-          >
-            <Edit size={16} />
-            Edit Load
-          </button>
+          {!limitedRole && (
+            <button
+              onClick={() => {
+                onClose();
+                onEdit();
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
+            >
+              <Edit size={16} />
+              Edit Load
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -1147,7 +1158,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         isOpen={viewingLoad !== null}
         onClose={() => setViewingLoad(null)}
         load={viewingLoad}
+        limitedRole={limitedRole}
         onEdit={() => {
+          if (limitedRole) return;
           if (viewingLoad) {
             setEditingLoad(viewingLoad);
             setViewingLoad(null);
