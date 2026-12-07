@@ -13,6 +13,7 @@ import {
   getLoadRevenue,
   resolveDispatcherCommission,
   getLumperAmount,
+  getLoadDispatcherCommissionAmount,
 } from '../services/businessLogic';
 import {
   computeSettlementPay,
@@ -471,7 +472,7 @@ const Settlements: React.FC = () => {
         detention: detentionPay,
         layover: layoverPay,
         tonu: tonuPay,
-        dispatchFee: load.dispatcherCommissionAmount || 0,
+        dispatchFee: getLoadDispatcherCommissionAmount(load),
       });
       totalMiles += getLoadMiles(load);
     });
@@ -869,7 +870,7 @@ const Settlements: React.FC = () => {
             detention: detentionPay,
             layover: layoverPay,
             tonu: tonuPay,
-            dispatchFee: load.dispatcherCommissionAmount || 0,
+            dispatchFee: getLoadDispatcherCommissionAmount(load),
           });
           miles += getLoadMiles(load);
         });

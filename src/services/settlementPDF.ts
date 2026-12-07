@@ -21,7 +21,7 @@ import { jsPDF } from 'jspdf';
 import { Settlement, Employee, Load, CompanyProfile } from '../types';
 import { formatDateOnly, yearFromDateOnly } from '../utils/dateOnly';
 import { drawPdfLogo, loadLogoForPdf } from '../utils/pdfLogo';
-import { getLoadRevenue } from './businessLogic';
+import { getLoadDispatcherCommissionAmount, getLoadRevenue } from './businessLogic';
 
 /** =========================
  *  Helpers - Company Profile to PDF Info
@@ -529,12 +529,12 @@ export const generateDriverSettlementPDF = async (
         miles: load?.miles || 0,
         // Legacy settlements without snapshots: use stored driver pay fields only — never recalculate
         basePay: isDispatcher
-          ? (load?.dispatcherCommissionAmount || 0)
+          ? getLoadDispatcherCommissionAmount(load)
           : (load?.driverBasePay || load?.driverTotalGross || 0),
         detention: load?.driverDetentionPay || 0,
         tonu: load?.tonuFee || 0,
         layover: load?.driverLayoverPay || 0,
-        dispatchFee: load?.dispatcherCommissionAmount || 0,
+        dispatchFee: load ? getLoadDispatcherCommissionAmount(load) : 0,
       };
     });
   }

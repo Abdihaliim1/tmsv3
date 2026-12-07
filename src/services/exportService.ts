@@ -1,3 +1,4 @@
+import { getLoadDispatcherCommissionAmount } from './businessLogic';
 /**
  * Export/Backup Service
  * 
@@ -86,8 +87,8 @@ export function exportLoadsToCSV(loads: Load[]): string {
     round2(load.grandTotal ?? load.rate ?? 0),
     round2(load.ratePerMile ?? 0),
     round2(load.driverBasePay ?? 0),
-    round2(load.dispatcherCommissionAmount ?? 0),
-    round2((load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - (load.dispatcherCommissionAmount ?? 0)),
+    round2(getLoadDispatcherCommissionAmount(load)),
+    round2((load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - getLoadDispatcherCommissionAmount(load)),
     load.invoiceNumber || '',
     load.settlementNumber || '',
     load.dispatcherSettlementNumber || '',

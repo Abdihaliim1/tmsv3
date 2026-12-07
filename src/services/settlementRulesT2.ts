@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
-import { calculateDriverPay, getLoadMiles, getLumperAmount, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -317,7 +317,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     payDetention: Number(load.driverDetentionPay) || loadPays[i].detention,
     payLayover: Number(load.driverLayoverPay) || loadPays[i].layover,
     payTonu: isTonuWithoutStoredPay(load) ? (Number(load.tonuFee) || 0) : loadPays[i].tonu,
-    dispatchFee: isDispatcher ? loadPays[i].basePay : load.dispatcherCommissionAmount,
+    dispatchFee: isDispatcher ? loadPays[i].basePay : getLoadDispatcherCommissionAmount(load),
   }));
 
   return {

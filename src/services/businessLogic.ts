@@ -1365,3 +1365,9 @@ export function calculatePeriodProfit(
 }
 
 
+
+/** Dispatcher commission for display: no dispatcher pay on TONU, else stored amount. */
+export function getLoadDispatcherCommissionAmount(load: Load): number {
+  if (load.status === 'tonu') return 0;
+  return Number(load.dispatcherCommissionAmount) || 0;
+}
