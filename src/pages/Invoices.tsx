@@ -19,7 +19,7 @@ import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
-import { canMarkLoadsFunded, isPaidByFactor, markLoadFundedFlow } from '../services/factoringFundingFlow';
+import { buildInvoiceFactoringFields, canMarkLoadsFunded, isPaidByFactor, markAllFundedFlow, markLoadFundedFlow } from '../services/factoringFundingFlow';
 import { buildFactoringTransactionPatch } from '../services/factoringFunding';
 import {
   Invoice,
@@ -732,14 +732,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
           loadIds: [],
           notes: note || undefined,
           remitTo: remitTo.trim() || undefined,
-          isFactored,
-          factoringCompanyId: isFactored ? selectedFactoringCompany?.id : undefined,
-          factoringCompanyName: isFactored ? selectedFactoringCompany?.name : undefined,
-          factoredDate: isFactored ? invoiceDate : undefined,
-          factoringFeePercent: isFactored ? feePercent : undefined,
-          factoringFee: isFactored ? fee : undefined,
-          netFundedAmount: isFactored ? Math.round((amount - fee + Number.EPSILON) * 100) / 100 : undefined,
-          fundingStatus: isFactored ? 'submitted' : undefined,
+          ...buildInvoiceFactoringFields({ isFactored, company: selectedFactoringCompany, feePercent: factoringFeePercent > 0 ? factoringFeePercent : feePercent, amount, invoiceDate }),
         } as any);
         onSave();
       } catch (error) {
@@ -2239,15 +2232,14 @@ const FactoredLoadsTab: React.FC = () => {
   };
 
   const handleMarkAllFunded = async (opts?: { loadIds?: string[] }) => {
-    if (authUser && !canMarkLoadsFunded(authUser.role)) { alert('You do not have permission to mark loads funded.'); return; }
     if (isMarkingAll) return;
     // Prefer explicit IDs (row Mark All) else every pending load in the filtered view
     const scope = opts?.loadIds?.length
       ? filteredFactoredData.filter(d => opts.loadIds!.includes(d.load.id))
       : filteredFactoredData;
-    const pending = scope.filter(
-      d => !isLoadFunded(d.load) && !isLoadHeld(d.load)
-    );
+    const flow = markAllFundedFlow({ role: authUser?.role, items: scope, canMark: canMarkLoadsFunded, onMessage: alert });
+    if (!flow.ok) { alert(flow.message); return; }
+    const pending = scope.filter(d => flow.pendingIds.includes(d.load.id));
     if (pending.length === 0) {
       alert('All selected loads are already funded.');
       return;

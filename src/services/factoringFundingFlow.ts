@@ -36,3 +36,36 @@ export async function markLoadFundedFlow(input: {
   }
   return { ok: true, message: 'Load marked funded.' };
 }
+
+export function markAllFundedFlow(input: {
+  role?: string;
+  items: Array<{ load: { id: string; factoringStatus?: string } }>;
+  canMark: (role?: string) => boolean;
+  onMessage: (message: string) => void;
+}): { ok: boolean; pendingIds: string[]; message: string } {
+  if (!input.canMark(input.role)) return { ok: false, pendingIds: [], message: 'You do not have permission to mark loads funded.' };
+  const pendingIds = input.items.filter(d => d.load.factoringStatus !== 'funded' && d.load.factoringStatus !== 'held').map(d => d.load.id);
+  if (!pendingIds.length) return { ok: false, pendingIds, message: 'All selected loads are already funded.' };
+  return { ok: true, pendingIds, message: '' };
+}
+
+export function buildInvoiceFactoringFields(input: {
+  isFactored: boolean;
+  company?: { id: string; name: string } | null;
+  feePercent: number;
+  amount: number;
+  invoiceDate: string;
+}): Record<string, unknown> {
+  if (!input.isFactored) return { isFactored: false };
+  const fee = Math.round((input.amount * (input.feePercent / 100) + Number.EPSILON) * 100) / 100;
+  return {
+    isFactored: true,
+    factoringCompanyId: input.company?.id,
+    factoringCompanyName: input.company?.name,
+    factoredDate: input.invoiceDate,
+    factoringFeePercent: input.feePercent,
+    factoringFee: fee,
+    netFundedAmount: Math.round((input.amount - fee + Number.EPSILON) * 100) / 100,
+    fundingStatus: 'submitted',
+  };
+}
