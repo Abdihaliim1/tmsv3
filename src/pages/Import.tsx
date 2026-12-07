@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { defaultExpenseDate } from '../utils/dateOnly';
-import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns, validateNonNegativeImportNumber } from '../services/importCsv';
+import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
@@ -331,10 +331,8 @@ const Import: React.FC = () => {
           return `Load ${loadNumber}: delivery date is before pickup date`;
         }
 
-        for (const [key, label] of [['rate','rate'],['miles','miles'],['fscAmount','FSC'],['detentionAmount','detention'],['lumperAmount','lumper']] as const) {
-          const check = validateNonNegativeImportNumber(row[key], label);
-          if (!check.ok) return `Load ${loadNumber}: ${check.error}`;
-        }
+        const numberError = validateImportRowNumbers('loads', row);
+        if (numberError) return `Load ${loadNumber}: ${numberError}`;
         const milesCheck = parseImportedMiles(row.miles);
         if (!milesCheck.ok) return `Load ${loadNumber}: ${milesCheck.error}`;
         const driver = resolveDriver(row);
@@ -398,10 +396,8 @@ const Import: React.FC = () => {
           type: row.type,
           category: row.type,
           amount: (() => {
-            for (const [key, label] of [['amount','amount'],['gallons','gallons']] as const) {
-              const check = validateNonNegativeImportNumber(row[key], label);
-              if (!check.ok) throw new Error(check.error);
-            }
+            const numberError = validateImportRowNumbers('expenses', row);
+            if (numberError) throw new Error(numberError);
             return Number(row.amount);
           })(),
           date: normalizeImportDate(row.date) || defaultExpenseDate(),
@@ -843,6 +839,16 @@ const Import: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {validateData && (() => {
+              const rows = transformData(parsedData.slice(0, 10));
+              const errors = rows.map((row, i) => ({ row: i + 2, error: validateImportRowNumbers(dataType, row) })).filter(e => e.error);
+              if (!errors.length) return null;
+              return (
+                <div className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {errors.map(e => <div key={e.row}>Row {e.row}: {e.error}</div>)}
+                </div>
+              );
+            })()}
             <div className="flex justify-end space-x-3 mt-6">
               <button
                 onClick={() => setShowPreview(false)}

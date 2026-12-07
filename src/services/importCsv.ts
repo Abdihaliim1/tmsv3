@@ -126,3 +126,14 @@ export function validateNonNegativeImportNumber(value: unknown, label: string): 
   if (n < 0) return { ok: false, error: `${label} cannot be negative` };
   return { ok: true };
 }
+
+export function validateImportRowNumbers(dataType: string, row: Record<string, unknown>): string | null {
+  const keys = dataType === 'expenses'
+    ? [['amount', 'amount'], ['gallons', 'gallons']]
+    : [['rate', 'rate'], ['miles', 'miles'], ['fscAmount', 'FSC'], ['detentionAmount', 'detention'], ['lumperAmount', 'lumper']];
+  for (const [key, label] of keys) {
+    const check = validateNonNegativeImportNumber(row[key], label);
+    if (!check.ok) return check.error || `${label} is invalid`;
+  }
+  return null;
+}
