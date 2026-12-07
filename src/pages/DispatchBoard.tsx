@@ -442,7 +442,7 @@ const DispatchBoard: React.FC = () => {
     try {
       const result = await createDispatchBoardInvoice({
         load,
-        generateInvoiceNumber: () => generateUniqueInvoiceNumber(activeTenantId || 'default'),
+        generateInvoiceNumber: () => generateUniqueInvoiceNumber(activeTenantId || 'default', invoices),
         addInvoice: (invoice) => addInvoice(invoice),
       });
       if (!result.created) { toast.warning('Invoice Not Created', result.message); return; }

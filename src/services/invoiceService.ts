@@ -81,32 +81,24 @@ export function generateUniqueInvoiceNumber(
 ): string {
   const year = getCurrentYear();
   const counter = getCounter(tenantId);
-  
-  // If year changed, reset sequence
   if (counter.year !== year) {
     counter.year = year;
     counter.seq = 1000;
   }
-  
-  // Increment sequence atomically
-  counter.seq += 1;
+  const prefix = `INV-${year}-`;
+  const numbers = new Set<number>();
+  (existingInvoices || []).forEach(inv => {
+    const number = String(inv.invoiceNumber || '');
+    if (!number.startsWith(prefix)) return;
+    const seq = Number(number.slice(prefix.length));
+    if (Number.isFinite(seq) && seq > 0) numbers.add(seq);
+  });
+  const highestExisting = numbers.size ? Math.max(...numbers) : 0;
+  let seq = Math.max(counter.seq, highestExisting) + 1;
+  while (numbers.has(seq)) seq += 1;
+  counter.seq = seq;
   saveCounter(tenantId, counter);
-  
-  // Generate invoice number
-  const invoiceNumber = `INV-${year}-${counter.seq}`;
-  
-  // Safety check: Verify uniqueness against existing invoices (defensive programming)
-  // This should never happen if counter is working correctly, but we check anyway
-  const isDuplicate = existingInvoices.some(inv => inv.invoiceNumber === invoiceNumber);
-  if (isDuplicate) {
-    console.error(`[INVOICE SERVICE] Duplicate invoice number detected: ${invoiceNumber}. This should not happen.`);
-    // Increment again and try once more
-    counter.seq += 1;
-    saveCounter(tenantId, counter);
-    return `INV-${year}-${counter.seq}`;
-  }
-  
-  return invoiceNumber;
+  return `${prefix}${seq}`;
 }
 
 /**
