@@ -1,5 +1,6 @@
 import { Invoice, Load } from '../types';
 import { hasPermission } from './rbac';
+import { isLoadFunded, isLoadHeld } from './factoringFunding';
 
 export function canMarkLoadsFunded(role?: string): boolean {
   return !!role && hasPermission(role as never, 'invoices', 'update');
@@ -44,7 +45,7 @@ export function markAllFundedFlow(input: {
   onMessage: (message: string) => void;
 }): { ok: boolean; pendingIds: string[]; message: string } {
   if (!input.canMark(input.role)) return { ok: false, pendingIds: [], message: 'You do not have permission to mark loads funded.' };
-  const pendingIds = input.items.filter(d => d.load.factoringStatus !== 'funded' && d.load.factoringStatus !== 'held').map(d => d.load.id);
+  const pendingIds = input.items.filter(d => !isLoadFunded(d.load as never) && !isLoadHeld(d.load as never)).map(d => d.load.id);
   if (!pendingIds.length) return { ok: false, pendingIds, message: 'All selected loads are already funded.' };
   return { ok: true, pendingIds, message: '' };
 }
