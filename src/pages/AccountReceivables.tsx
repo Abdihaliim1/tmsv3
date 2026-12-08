@@ -8,7 +8,7 @@ import { useCompany } from '../context/CompanyContext';
 import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { validatePayment, calculateOutstandingBalance, calculateARAgingBuckets } from '../services/paymentService';
-import { parseLocalOrDateTime, formatLocalDate } from '../utils/dateOnly';
+import { parseLocalOrDateTime, formatLocalDate, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { isInvoiceOverdueByDate, isPaidInMonth } from '../services/arDates';
 import {
   buildMarkLoadFundedPatch,
@@ -291,7 +291,8 @@ const AccountReceivables: React.FC = () => {
       const factoredDate = item.load.factoredDate || item.load.deliveryDate;
       if (!factoredDate) return;
       
-      const date = new Date(factoredDate);
+      const date = tryParseDateOnlyLocal(factoredDate);
+      if (!date) return;
       const monthKey = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
       
       if (months[monthKey]) {
