@@ -1787,8 +1787,8 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
               <Building2 className="w-6 h-6 text-slate-400 mt-1" />
               <div>
                 <h1 className="text-2xl font-bold text-white">{companyProfile?.companyName || 'Your Company'}</h1>
-                {companyProfile?.address && (
-                  <p className="text-slate-400">{companyProfile.address}</p>
+                {companyProfile?.address1 && (
+                  <p className="text-slate-400">{[companyProfile.address1, companyProfile.address2].filter(Boolean).join(', ')}</p>
                 )}
                 {(companyProfile?.city || companyProfile?.state || companyProfile?.zip) && (
                   <p className="text-slate-400">
