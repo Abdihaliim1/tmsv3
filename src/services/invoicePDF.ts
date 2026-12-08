@@ -479,13 +479,8 @@ export async function generateInvoicePDF(
   doc.text(formatCurrency(totalAmount || invoice.amount), pageWidth - margin, y, { align: 'right' });
   y += 6;
 
-  if (invoice.factoringFee && invoice.factoringFee > 0) {
-    doc.setTextColor(...COLORS.gray);
-    doc.text('Factoring Fee:', totalsX, y);
-    doc.setTextColor(220, 38, 38);
-    doc.text(`-${formatCurrency(invoice.factoringFee)}`, pageWidth - margin, y, { align: 'right' });
-    y += 6;
-  }
+  // The factoring fee is the company's private cost with its factor. It is not
+  // printed on the customer's invoice: the customer owes the full amount.
 
   if (receivedSoFar > 0) {
     doc.setTextColor(...COLORS.gray);
