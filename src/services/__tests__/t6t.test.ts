@@ -77,3 +77,14 @@ describe('T6t state miles follow a mile edit', () => {
     expect(stateMilesForUpdate(old, { miles:380, stateMiles: mine })).toEqual(mine);
   });
 });
+import { skippedRowsCsvFromErrors, shouldAutoHideImportResult } from '../importCsv';
+describe('T6t import results', () => {
+  it('skipped rows CSV keeps every error and the panel stays open on errors', () => {
+    const errs = Array.from({ length: 15 }, (_, i) => `Row ${i + 2}: Rate must be a number`);
+    const csv = skippedRowsCsvFromErrors(errs);
+    expect(csv.split('\n').length).toBe(16);
+    expect(csv).toContain('2,"Rate must be a number"');
+    expect(shouldAutoHideImportResult(15)).toBe(false);
+    expect(shouldAutoHideImportResult(0)).toBe(true);
+  });
+});

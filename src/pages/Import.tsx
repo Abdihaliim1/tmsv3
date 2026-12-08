@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { defaultExpenseDate } from '../utils/dateOnly';
-import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsv, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
+import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
@@ -516,16 +516,19 @@ const Import: React.FC = () => {
       setImportProgress(prev => ({
         ...prev,
         status: errors > 0 ? 'Finished with errors' : 'Complete!',
-        success, warnings, errors, errorList: errorList.slice(-10)
+        success, warnings, errors, errorList: [...errorList]
       }));
     }
 
-    setTimeout(() => {
-      setImportProgress(prev => ({ ...prev, visible: false }));
-      setSelectedFiles([]);
-      setParsedData([]);
-      setFieldMapping({});
-    }, 5000);
+    // Keep the result (and its skipped-rows CSV) on screen when rows were skipped.
+    if (shouldAutoHideImportResult(errors)) {
+      setTimeout(() => {
+        setImportProgress(prev => ({ ...prev, visible: false }));
+        setSelectedFiles([]);
+        setParsedData([]);
+        setFieldMapping({});
+      }, 5000);
+    }
   };
 
   const downloadTemplate = () => {
@@ -913,14 +916,14 @@ const Import: React.FC = () => {
             </div>
             {importProgress.errorList.length > 0 && (
               <div className="mt-4 max-h-40 overflow-y-auto">
-                <h4 className="font-semibold text-red-600 mb-2">Errors:</h4>
+                <h4 className="font-semibold text-red-600 mb-2">Errors{importProgress.errorList.length > IMPORT_ERRORS_SHOWN ? ` (last ${IMPORT_ERRORS_SHOWN} of ${importProgress.errorList.length}; the CSV has all)` : ''}:</h4>
                 <ul className="text-sm text-red-600 space-y-1">
-                  {importProgress.errorList.map((error, index) => (
+                  {importProgress.errorList.slice(-IMPORT_ERRORS_SHOWN).map((error, index) => (
                     <li key={index}>{error}</li>
                   ))}
                 </ul>
                 <button type="button" onClick={() => {
-                  const csv = skippedRowsCsv(importProgress.errorList.map((error) => { const m = error.match(/^Row (\d+):\s*(.*)$/); return { row: m ? Number(m[1]) : 0, reason: m ? m[2] : error }; }));
+                  const csv = skippedRowsCsvFromErrors(importProgress.errorList);
                   const a = document.createElement('a');
                   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
                   a.download = 'skipped-rows.csv'; a.click();

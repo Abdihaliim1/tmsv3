@@ -137,3 +137,19 @@ export function validateImportRowNumbers(dataType: string, row: Record<string, u
   }
   return null;
 }
+
+/** Errors listed on screen after an import; the CSV always has all of them. */
+export const IMPORT_ERRORS_SHOWN = 10;
+
+/** Skipped-rows CSV from every import error line ("Row 12: reason"). */
+export function skippedRowsCsvFromErrors(errorList: string[]): string {
+  return skippedRowsCsv(errorList.map((error) => {
+    const m = error.match(/^Row (\d+):\s*(.*)$/);
+    return { row: m ? Number(m[1]) : 0, reason: m ? m[2] : error };
+  }));
+}
+
+/** A clean import may close itself; one with skipped rows stays until closed. */
+export function shouldAutoHideImportResult(errors: number): boolean {
+  return !(errors > 0);
+}
