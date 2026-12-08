@@ -78,6 +78,8 @@ import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles'
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
+import { assertMonthOpen, closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey } from '../services/monthClose';
+import { useOptionalCompany } from './CompanyContext';
 import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
@@ -328,6 +330,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
 };
 
 const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({ children, tenantId }) => {
+  const companyProfile = useOptionalCompany()?.companyProfile;
   // Get current user from Firebase Auth for tracking changes
   const { user: authUser } = useAuth();
 
@@ -338,6 +341,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const guardClosedMonth = (key: string | null) => {
+    if (!isMonthClosed(companyProfile, key)) return;
+    alert(closedMonthMessage(key!));
+    throw new Error(closedMonthMessage(key!));
+  };
   const invoicesRef = React.useRef<Invoice[]>([]);
   invoicesRef.current = invoices;
   const [settlements, setSettlements] = useState<Settlement[]>([]);
@@ -654,6 +662,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addLoad = async (input: NewLoadInput) => {
+    guardClosedMonth(monthKeyOf(input.deliveryDate || input.pickupDate));
     const rateCheck = validateLoadRate(input.rate, String(input.status));
     if (!rateCheck.ok) throw new Error(rateCheck.error);
     for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
@@ -812,6 +821,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateLoad = async (id: string, updates: Partial<Load>, reason?: string): Promise<void> => {
+    const guardLoad = loads.find(l => l.id === id);
+    guardClosedMonth(loadMonthKey(guardLoad || {}));
+    if (updates.deliveryDate || updates.pickupDate) guardClosedMonth(monthKeyOf(updates.deliveryDate || updates.pickupDate));
     const oldLoad = loads.find(l => l.id === id);
     if (!oldLoad) return Promise.reject(new Error('Load not found'));
     try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
@@ -1236,6 +1248,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     newStatus: LoadStatus,
     statusChangeInfo: StatusChangeInfo
   ): Promise<void> => {
+    guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {}));
     const load = loads.find(l => l.id === id);
     if (!load) {
       return Promise.reject(new Error('Load not found'));
@@ -1404,6 +1417,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteLoad = async (id: string, _force: boolean = false) => {
+    guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {}));
     const load = loads.find(l => l.id === id);
     if (!load) return;
 
@@ -1810,6 +1824,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
+    guardClosedMonth(monthKeyOf(input.date));
     input = inferInvoiceFactoring(input, loads);
     const amountCheck = validateInvoiceAmount(input.amount);
     if (!amountCheck.ok) throw new Error(amountCheck.error);
@@ -2120,6 +2135,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateInvoice = async (id: string, updates: Partial<Invoice>): Promise<boolean> => {
+    guardClosedMonth(monthKeyOf(invoicesRef.current.find(i => i.id === id)?.date));
+    if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
     const currentInvoice = invoicesRef.current.find(i => i.id === id);
     if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return false; }
     const invoice = invoicesRef.current.find(inv => inv.id === id);
@@ -2239,6 +2256,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteInvoice = (id: string, force: boolean = false) => {
+    guardClosedMonth(monthKeyOf(invoices.find(i => i.id === id)?.date));
     const targetInvoice = invoices.find(i => i.id === id);
     if (targetInvoice && !canMutateInvoice(targetInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
@@ -2330,6 +2348,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     input: Omit<Settlement, 'id'>,
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ): Promise<string> => {
+    guardClosedMonth(settlementMonthKey(input));
     const settlementId = generateShortId();
     let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
@@ -2441,6 +2460,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
+    guardClosedMonth(settlementMonthKey(settlements.find(x => x.id === id) || {}));
+    if (updates.periodEnd) guardClosedMonth(settlementMonthKey({ periodEnd: updates.periodEnd }));
     const settlement = settlements.find(s => s.id === id);
     if (settlement) {
       try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2490,6 +2511,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteSettlement = (id: string, force: boolean = false) => {
+    guardClosedMonth(settlementMonthKey(settlements.find(x => x.id === id) || {}));
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
     try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2576,6 +2598,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addExpense = async (input: NewExpenseInput): Promise<void> => {
+    guardClosedMonth(monthKeyOf(input.date));
     const amountCheck = validateNonNegative(input.amount, 'Expense amount');
     if (!amountCheck.ok) throw new Error(amountCheck.error);
     const newExpense: Expense = {
@@ -2622,6 +2645,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (!expense) {
       throw new Error('Expense not found');
     }
+    guardClosedMonth(monthKeyOf(expense.date));
+    if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
 
     const clearFields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'> = [];
     const merged: Expense = { ...expense, updatedAt: new Date().toISOString() };
@@ -2664,6 +2689,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteExpense = async (id: string) => {
+    guardClosedMonth(monthKeyOf(expenses.find(e => e.id === id)?.date));
     const previous = expenses;
     setExpenses(prev => prev.filter(expense => expense.id !== id));
     try {
