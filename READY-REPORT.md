@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 56 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 62 fixes, one commit each. The owner driver branch (rules/owner-driver) is merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -101,12 +101,19 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-54 | 6fd7a7f | Factored invoice payments lower the balance and PDF; invoice list Total stays the invoice sum (L10 tester) | invoiceListTotal 2/2 with the tester's numbers, invoicePdfFactoredPartial 1/1 |
 | T6t-55 | 7007920 | Uploading a document in Edit Load keeps the dialog and unsaved edits (L10 tester) | AddLoadModalUpload 1/1 |
 | T6t-56 | 1775196 | IRP and IFTA state rows add up to the total shown (L10 tester) | StateMilesRounding 1/1 |
+| T6t-57 | 4abfad3 | Browser Back works between pages and reports; Back to Reports bar stays on screen | ReportsBack 1/2 |
+| merge | (merge) | rules/owner-driver merged (owner driver: no W-2 tax, optional dispatch fee) | its own tests |
+| T6t-58 | 7ad80d8 | Owner driver option only for company drivers | ownerDriver.t6t 1/1 |
+| T6t-59 | 2018bfa | Customer invoice no longer shows the factoring fee | invoicePdfNoFee 1/1 |
+| T6t-60 | 0331b45 | Warn before saving a load with a PO / broker reference already used for the same broker | AddLoadModalDuplicateRef 1/2 |
+| T6t-61 | b8fe3fd | Leaving a page with an unsaved load asks first (menu, Back, reload) | UnsavedGuard 2/2 |
+| T6t-62 | d819fa2 | Page filters remembered per browser tab | RememberFilters 1/1 |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
 T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
 
-After T6t-56 (local run, not a fresh clone): vitest 538 pass, 2 old fail; tsc 16; build passes.
+After T6t-62 (local run, not a fresh clone): vitest 554 pass, 2 old fail; tsc 16; build passes.
 
 ## Not tested, and why
 
