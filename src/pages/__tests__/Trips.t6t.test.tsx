@@ -2,10 +2,10 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-const { addDriver } = vi.hoisted(() => ({ addDriver: vi.fn() }));
+const { addDriver, addTrip } = vi.hoisted(() => ({ addDriver: vi.fn(), addTrip: vi.fn() }));
 const trip = { id:'tr1', tripNumber:'TR-1', status:'planned', type:'loaded', driverId:'d1', truckId:'t1', plannedLoadIds:['p1','p2'], startDate:'2026-12-04', totalMiles:500, revenue:0, stops:[] };
 vi.mock('../../context/TMSContext', () => ({ useTMS: () => ({
-  trips: [trip], addTrip:vi.fn(), deleteTrip:vi.fn(), updateTrip:vi.fn(), loads: [], dispatchPlannedLoadsToTrip:vi.fn(),
+  trips: [trip], addTrip, deleteTrip:vi.fn(), updateTrip:vi.fn(), loads: [], dispatchPlannedLoadsToTrip:vi.fn(),
   drivers: [{ id:'d1', firstName:'Wendy', lastName:'Two' }], trucks: [{ id:'t1', number:'101' }], trailers: [],
   addDriver, addTruck:vi.fn(), employees:[], customers:[], brokers:[],
   plannedLoads:[{ id:'p1', status:'planned', loadNumber:'PL-1', rate:1000, pickups:[], deliveries:[] }, { id:'p2', status:'planned', loadNumber:'PL-2', rate:900, pickups:[], deliveries:[] }],
@@ -32,5 +32,23 @@ describe('T6t trip quick-add driver', () => {
     fireEvent.change(modal.querySelector('input[type="date"]')!, { target:{ value:'2027-05-01' } });
     fireEvent.click(screen.getByText('Create Driver'));
     expect(addDriver).toHaveBeenCalledWith(expect.objectContaining({ licenseExpiry:'2027-05-01' }));
+  });
+});
+describe('T6t empty move needs states', () => {
+  it('refuses to save without two-letter From and To states', () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    addTrip.mockClear();
+    render(<Trips />);
+    fireEvent.click(screen.getByText('Add Empty Move'));
+    const dateInput = document.querySelectorAll('input[type="date"]');
+    fireEvent.change(dateInput[dateInput.length - 1], { target:{ value:'2026-12-04' } });
+    fireEvent.change(screen.getByPlaceholderText('Miles'), { target:{ value:'150' } });
+    fireEvent.change(screen.getByPlaceholderText('From state'), { target:{ value:'TX' } });
+    fireEvent.click(screen.getByText('Save Empty Move'));
+    expect(addTrip).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/state/i));
+    fireEvent.change(screen.getByPlaceholderText('To state'), { target:{ value:'OK' } });
+    fireEvent.click(screen.getByText('Save Empty Move'));
+    expect(addTrip).toHaveBeenCalledWith(expect.objectContaining({ fromState:'TX', toState:'OK', totalMiles:150 }));
   });
 });

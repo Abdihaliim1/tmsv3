@@ -2378,6 +2378,8 @@ const Trips: React.FC = () => {
                 if (!emptyMove.date) { alert('Date is required.'); return; }
                 const miles=Number(emptyMove.miles);
                 if (!Number.isFinite(miles) || miles <= 0) { alert('Miles must be greater than 0.'); return; }
+                // State miles (IRP/IFTA) need both states; without them the miles would drop out.
+                if (!/^[A-Z]{2}$/.test(emptyMove.fromState.trim()) || !/^[A-Z]{2}$/.test(emptyMove.toState.trim())) { alert('From state and To state are required (2-letter codes) so the miles count in IRP and IFTA.'); return; }
                 const driver=drivers.find(d=>d.id===emptyMove.driverId); const truck=trucks.find(t=>t.id===emptyMove.truckId);
                 addTrip({ type:'company', driverId:emptyMove.driverId||undefined, driverName:driver?`${driver.firstName} ${driver.lastName}`:undefined,
                   truckId:emptyMove.truckId||undefined, truckNumber:truck?.number||truck?.truckNumber,
