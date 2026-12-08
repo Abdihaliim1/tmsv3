@@ -688,6 +688,8 @@ const DriverModal: React.FC<DriverModalProps> = ({
         fuelSurcharge: driver?.payment?.fuelSurcharge || false,
         weeklyInsurance: driver?.payment?.weeklyInsurance || 0,
         tonuToDriver: driver ? driver.payment?.tonuToDriver !== false : companyProfile.tonuToDriverDefault !== false,
+        ownerDriver: driver?.payment?.ownerDriver || false,
+        deductDispatchFee: driver?.payment?.deductDispatchFee || false,
       };
     })(),
     payPercentage: hydrateDriverPaymentForm(driver || null).payPercentage,
@@ -784,7 +786,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
 
     formData.employeeType = employeeType;
     formData.appRole = appRole;
-    if (driverType === 'Company' && !formData.taxType) {
+    if (driverType === 'Company' && !formData.taxType && !formData.payment?.ownerDriver) {
       alert('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
     }
@@ -1394,6 +1396,30 @@ const DriverModal: React.FC<DriverModalProps> = ({
                   />
                   <label htmlFor="payment-tonuToDriver" className="ml-2 block text-sm text-slate-900">Driver gets TONU fee</label>
                 </div>
+                <div className="flex items-center pt-6">
+                  <input
+                    type="checkbox"
+                    id="payment-ownerDriver"
+                    name="payment.ownerDriver"
+                    checked={!!formData.payment?.ownerDriver}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                  />
+                  <label htmlFor="payment-ownerDriver" className="ml-2 block text-sm text-slate-900">Owner driver (company owner who drives)</label>
+                </div>
+                {formData.payment?.ownerDriver && (
+                  <div className="flex items-center pt-6">
+                    <input
+                      type="checkbox"
+                      id="payment-deductDispatchFee"
+                      name="payment.deductDispatchFee"
+                      checked={!!formData.payment?.deductDispatchFee}
+                      onChange={handleChange}
+                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                    />
+                    <label htmlFor="payment-deductDispatchFee" className="ml-2 block text-sm text-slate-900">Take off the dispatch fee from my pay</label>
+                  </div>
+                )}
               </div>
             </div>
             )}

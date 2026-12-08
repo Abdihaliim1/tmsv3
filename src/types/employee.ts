@@ -82,6 +82,10 @@ export interface Employee {
     weeklyInsurance?: number;
     /** TONU fee goes to the driver (default). false: the company keeps the TONU fee. */
     tonuToDriver?: boolean;
+    /** Company owner who drives: no W-2 tax; company asset. */
+    ownerDriver?: boolean;
+    /** Owner driver: deduct each load's dispatcher commission from pay. */
+    deductDispatchFee?: boolean;
   };
   taxType?: 'w2' | '1099';
   
