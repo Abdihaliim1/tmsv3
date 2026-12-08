@@ -1178,6 +1178,14 @@ export type AccruedDriverPayResult = {
  *   unsettled loads → estimate from driver profile
  * Never drops unsettled loads just because some settlements exist.
  */
+/** Unsettled load estimate with the settlement split: per-mile and flat add detention, layover and TONU at 100%. */
+function estimateDriverLoadPay(load: Load, driver: Driver): number {
+  const base = calculateDriverPay(load, driver);
+  const hasStored = Number(load.driverTotalGross) > 0 || Number(load.driverBasePay) > 0;
+  if (hasStored || isTonuWithoutStoredPay(load) || resolveDriverPayment(driver).type === 'percentage') return base;
+  return roundMoney(base + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + (Number(load.tonuFee) || 0));
+}
+
 export function calculateAccruedDriverPay(
   revenueLoads: Load[],
   settlements: Settlement[],
@@ -1219,11 +1227,11 @@ export function calculateAccruedDriverPay(
       settled += pay;
     } else if (isSettled) {
       isEstimated = true;
-      pay = calculateDriverPay(load, driver);
+      pay = estimateDriverLoadPay(load, driver);
       settled += pay;
     } else {
       isEstimated = true;
-      pay = calculateDriverPay(load, driver);
+      pay = estimateDriverLoadPay(load, driver);
       unsettled += pay;
     }
     byLoadId[load.id] = pay;

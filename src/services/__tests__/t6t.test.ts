@@ -23,3 +23,19 @@ describe('T6t invoice list stats for partly funded factored invoice', () => {
     expect(calculateInvoiceListStats([inv], new Date(2026, 11, 8), loads).partial).toBe(2000);
   });
 });
+import { calculateAccruedDriverPay } from '../businessLogic';
+describe('T6t P&L accrued driver pay', () => {
+  const pm: any = { id:'d1', firstName:'A', lastName:'B', type:'Company', payment:{ type:'per_mile', perMileRate:0.5 } };
+  const flat: any = { id:'d2', firstName:'C', lastName:'D', type:'Company', payment:{ type:'flat_rate', flatRate:300 } };
+  const pct: any = { id:'d3', firstName:'E', lastName:'F', type:'Company', payment:{ type:'percentage', percentage:30 } };
+  it('unsettled per-mile and flat loads include detention and layover at 100%', () => {
+    const l1: any = { id:'l1', driverId:'d1', status:'delivered', miles:400, rate:1000, detentionAmount:50 };
+    const l2: any = { id:'l2', driverId:'d2', status:'delivered', miles:100, rate:800, layoverAmount:75 };
+    expect(calculateAccruedDriverPay([l1], [], [pm]).total).toBe(250);
+    expect(calculateAccruedDriverPay([l2], [], [flat]).total).toBe(375);
+  });
+  it('percentage pay is unchanged (pass-through already inside)', () => {
+    const l3: any = { id:'l3', driverId:'d3', status:'delivered', miles:100, rate:1000, detentionAmount:50 };
+    expect(calculateAccruedDriverPay([l3], [], [pct]).total).toBe(350);
+  });
+});
