@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 50 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 56 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -95,10 +95,18 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-48 | 6435741 | IRP files In Transit loads by pickup date | IrpInTransit fails 1/1 |
 | T6t-49 | 45e0f87 | Separate IFTA rate table for each quarter | IFTAQuarterRates fails 1/2 (panel) and 1/2 (settings) |
 | T6t-50 | d333e11 | Load, Expense and Generate Settlement dialogs: field errors in the dialog, labels linked to inputs | DialogFieldErrors fails 2/2, GenerateSettlementError fails 1/1 |
+| T6t-51 | 4000faf | Renaming a load number no longer fails (L10 tester) | uniqueKeyRename fails with the tester's Firestore error |
+| T6t-52 | a6422f3 | Re-importing the same loads reports skipped duplicates, not Failed (L10 tester) | importDuplicates fails 2/3 |
+| T6t-53 | 08c4faf | Imported load keeps its FSC in Edit, and links its broker (L10 tester) | AddLoadModalImportedFsc 1/1, importLoadFields 2/2 |
+| T6t-54 | 6fd7a7f | Factored invoice payments lower the balance and PDF; invoice list Total stays the invoice sum (L10 tester) | invoiceListTotal 2/2 with the tester's numbers, invoicePdfFactoredPartial 1/1 |
+| T6t-55 | 7007920 | Uploading a document in Edit Load keeps the dialog and unsaved edits (L10 tester) | AddLoadModalUpload 1/1 |
+| T6t-56 | 1775196 | IRP and IFTA state rows add up to the total shown (L10 tester) | StateMilesRounding 1/1 |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
 T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
+
+After T6t-56 (local run, not a fresh clone): vitest 538 pass, 2 old fail; tsc 16; build passes.
 
 ## Not tested, and why
 
