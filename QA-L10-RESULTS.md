@@ -30,6 +30,10 @@ The earlier zero-income/zero-expense P&L snapshot was produced while the local a
 
 The old `2026-01-profit-loss-zero.png` and `2026-01-profit-loss.csv` are retained as environment-down history only. Current evidence is `2026-01-profit-loss-rechecked.png`, `2026-01-profit-loss-rechecked.csv`, and the app-generated source exports in `QA-EVIDENCE/L10/`.
 
+## January import idempotency check
+
+Re-imported `qa-import-files/2026-01-normal-loads.csv` through the app with **Skip duplicates** and **Validate data** checked. The Loads page remained at 100 total records, so no duplicates were created. The downloaded skipped-rows CSV lists all 50 source rows, but the import page reports `Failed` with 49 duplicate-number errors and 1 warning (only one row is explicitly labeled skipped). Record as partial: data integrity passed, but skip-duplicate result classification is inconsistent with the enabled option. Evidence: `2026-01-duplicate-import-skipped.csv` and `2026-01-after-reimport-count.png`.
+
 ## Sector summary
 
 | Sector | Status | Checks completed | Notes |
@@ -45,6 +49,7 @@ The old `2026-01-profit-loss-zero.png` and `2026-01-profit-loss.csv` are retaine
 | IFTA | FAIL, partial | 7 numeric checks | Q1 through Q4 2026 tables were present with effective dates Jan 1, Apr 1, Jul 1, and Oct 1. TX synthetic rates were 20, 21, 22, and 23 cents per gallon. Q1 IFTA CSV showed 24,169 company IFTA miles, matching 40,815 total miles less 16,646 owner-operator miles. The state-detail rows summed to 40,818, 3 miles above the 40,815 headline. Taxable gallons and tax due were zero because fuel transactions were not entered, so the tax calculation itself is not meaningfully tested. |
 | IRP state miles | FAIL, partial | 1 reconciliation check | January IRP report showed 50 of 50 loads with stored stateMiles and 40,815 headline miles. The visible state rows sum to 40,818, a 3-mile discrepancy. Empty moves, multi-stop allocation, and pickup-date versus delivery-date rules remain untested. |
 | Dashboard | INCOMPLETE | 1 snapshot | 100 total, 40 Available, 10 Dispatched, 50 Delivered at the observed checkpoint. Monthly revenue chart not checked against P&L. |
+| Import duplicate handling | INCOMPLETE | 1 re-import of 50 rows | No duplicate loads were created and all 50 rows were listed in the downloaded skipped-rows file, but the import record was labeled Failed with 49 duplicate errors and 1 warning while Skip duplicates was checked. |
 | Roles and security | NOT TESTED | 0 | No non-admin role checks. |
 | PDF and export checks | FAIL, partial | 6 artifacts reviewed | The partial invoice PDF was readable but did not show Payments Received or Balance Due. The January P&L CSV showed zero amounts. The one-page C1 settlement PDF was visually complete and matched the settlement detail. Three C1-01-03 synthetic PDFs uploaded and persisted. Other PDF types and spreadsheet-safety checks remain untested. |
 
@@ -88,6 +93,7 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 | 6 | 2026-12-08 | admin@test.local | Invoices, Invoice List | INV-2026-1007 | Mark the factored January invoice funded and compare the invoice rows with the list Total and Paid KPIs. | Invoice totals remain the sum of gross load totals: $1,811 + $1,885.25 = $3,696.25. Funding changes the status, not the invoice total. | Both invoice rows show gross amounts totaling $3,696.25, but the invoice-list Total KPI shows $3,649.12, lower by the $47.13 factor fee. The A/R Paid This Month figure also reflects $3,649.12, consistent with net funds received. | `2026-01-invoice-list-funded-c103.png`; `2026-01-ar-funded-invoice.png` |
 | 7 | 2026-12-08 | admin@test.local | Reports, Quarterly IFTA | Q1 2026 | Compare the Q1 state-allocation total with the sum of the displayed state rows. | State detail miles sum to the displayed 40,815-mile total. | State rows sum to 40,818 miles (TX 9,869 + MO 8,369 + NM 4,500 + OH 4,085 + OK 3,830 + IN 3,710 + IL 3,375 + KS 3,080), 3 above the displayed 40,815-mile total. | `2026-Q1-ifta-report.png`; `2026-Q1-ifta-report.csv` |
 | 8 | 2026-12-08 | admin@test.local | Loads, Edit Load | LD-2026-1 | Change Load Number to C1-01-01 and save through Edit. | The existing generic ID changes to the planned identifier; all other load data remains. | Save failed with `Firestore transactions require all reads to be executed before all writes`. The load list still showed LD-2026-1, confirming no rename persisted. The other 39 generic IDs have not been edited. | `2026-01-load-id-edit-transaction-error.png` |
+| 9 | 2026-12-08 | admin@test.local | Settings & More, Import | 2026-01-normal-loads.csv | Re-import the same 50-row CSV with Skip duplicates and Validate data checked. | 100 loads remain; all duplicate rows are skipped/listed without creating duplicates. | No new loads were created and the count remained 100. The skipped-rows CSV lists all 50 rows, but the import summary is Failed with 49 errors saying the load number already exists and only one warning explicitly says skipped. | `2026-01-duplicate-import-skipped.csv`; `2026-01-after-reimport-count.png` |
 
 ## Artifacts present
 
@@ -126,6 +132,8 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - `QA-EVIDENCE/L10/2026-01-app-drivers-export.csv`
 - `QA-EVIDENCE/L10/2026-01-app-full-backup-export.json`
 - `QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png`
+- `QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv`
+- `QA-EVIDENCE/L10/2026-01-after-reimport-count.png`
 - `emulator-data/` contains the latest in-progress January checkpoint export.
 
 ## Not tested or incomplete
@@ -138,5 +146,5 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - A/R aging with outstanding balances, overdue and part-paid overdue states, partial factoring funding, and paid-invoice deletion protection beyond the action-menu check. One funded factored invoice changed to PAID as expected.
 - P&L January revenue, estimated driver/dispatcher costs, factoring accrual, total expenses, and profit arithmetic were rechecked from source exports. Still untested: actual weekly/monthly expense entry, owner-operator reimbursement treatment, quarter/year roll-up, and other months; IFTA fuel-tax calculation; IRP pickup/delivery date basis and empty-move allocation; dashboard chart reconciliation; and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
-- Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, import re-import duplicate handling, formula-safe exports, and full 1,200-load page performance are also untested.
-- Monthly commits/pushes and final clean emulator shutdown/export. The current January checkpoint is locally exported; push remains blocked by missing GitHub credentials in the environment.
+- Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The January duplicate re-import check is complete with no duplicates created, but its 49-error/1-warning outcome is documented above.
+- Monthly commits/pushes and final clean emulator shutdown/export. The current January checkpoint is locally exported; push remains blocked because the saved GitHub password cannot authenticate Git over HTTPS, no GitHub API token is saved, and SSH public-key auth is unavailable. The January branch commit is local.

@@ -1,6 +1,7 @@
 period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Loads,All,Total load count,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-all-loads-100-count.png,All Loads view after clearing global search; count includes 60 plan-formatted rows and 40 generic LD rows
 2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error
+2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error
 2026-01,Loads,C1-01-02,Imported FSC amount,143,0,-143,FAIL,App snapshot before correction,Before correction Edit showed FSC unchecked and total omitted the CSV FSC
 2026-01,Loads,C1-01-02,Load total before correction,1811,1668,-143,FAIL,App snapshot before correction,Expected linehaul 1668 plus FSC 143
 2026-01,Driver Pay,C1-01-02,Driver pay,343.20,343.20,0,PASS,App saved-state Edit snapshot,572 miles multiplied by 0.60 per mile
@@ -19,6 +20,9 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,INV-2026-1001,Invoice list total after full payment,1811,1811,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-paid.png,Summary returned to invoice total after fully paid
 2026-01,Invoices,INV-2026-1001,PDF payments received after partials,100,0,-100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed no Payments Received line
 2026-01,Invoices,INV-2026-1001,PDF balance due after partials,1711,1811,100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed Amount Due and Total Due as 1811
+2026-01,Import,All,Load count after duplicate re-import,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-after-reimport-count.png,Re-import with Skip duplicates checked created no new load records
+2026-01,Import,All,Source rows listed in duplicate report,50,50,0,PASS,QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv,All 50 duplicate rows appear in the downloaded skipped-rows file
+2026-01,Import,All,Duplicate rows reported as errors,0,49,49,FAIL,QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv,Skip duplicates was checked; 49 rows are reported as errors and 1 as a warning, with overall import status Failed
 2026-01,P&L,January 2026,Primary fees from 48 delivered plus 2 paid loads,102685,102685,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of rate fields for qualifying loads
 2026-01,P&L,January 2026,Fuel surcharge income,10203.75,10203.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of FSC fields for qualifying loads
 2026-01,P&L,January 2026,Total income,112888.75,112888.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Expected is the sum of rate and FSC across 48 delivered and 2 paid loads
