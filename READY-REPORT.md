@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 29 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 33 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -74,6 +74,10 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-27 | 1a7a821 | Load import reads FSC and sets the total | FSC alias removed: round-trip test fails |
 | T6t-28 | 1667771 | Load, Expense, Generate Settlement dialogs: Escape, Tab trap, focus | Hook emptied: DialogKeys.t6t fails 2/2 |
 | T6t-29 | 4686159 | Untouched new load no longer asks "Discard unsaved changes?" | AddLoadModalClean.t6t fails 1/2 |
+| T6t-30 | 9c36d77 | Every saved load carries a grand total (new load without one, or a money edit without one) | TMSContext change removed: loadGrandTotal fails 2/2 |
+| T6t-31 | d7cbcff | TONU fee paid once, also with stored pay; a load that becomes TONU re-stores pay as the fee; invoiced TONU stays TONU | tonuOnce fails 4/5, tonuStatus fails |
+| T6t-32 | 929c736 | "Driver gets TONU fee" per driver, plus company default for new drivers | tonuOption fails 3/3 |
+| T6t-33 | e3e0a2d | TONU loads count in P&L and dashboard revenue (not in miles reports) | tonuPnl and ProfitLossTonu fail 4/4 |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/.
 
@@ -85,13 +89,32 @@ Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/.
 - Screen readers: not available here.
 - Printing on paper: checked by PDF output and print preview only.
 
+## Owner answers after the first report
+
+- Older loads without a total: the system is new, so none exist. New loads checked: Add Load, import, trips and copy all store a total, and T6t-30 adds a save-time safety net.
+- Broker-paid lumper raises the factoring fee base: confirmed correct, no change.
+- TONU revenue: T6t-32 adds the per-driver option (company default for new drivers) and T6t-33 counts TONU in the P&L.
+- TONU paid twice with stored pay: fixed in T6t-31.
+
+How the TONU option works:
+- Drivers > Edit > Payment Configuration has a box, "Driver gets TONU fee". It is on unless you turn it off. Existing drivers stay on, which is the old rule.
+- With the box off, the company keeps the TONU fee. On a TONU load the driver gets only detention and layover.
+- Settings > Document Settings has "New drivers get the TONU fee". It sets the starting value of that box on a new driver. Changing it does not change existing drivers.
+- Evidence: QA-EVIDENCE/T6t/tonu-driver-setting.png and tonu-company-default.png. The box was saved off, reloaded, and turned back on in the live app.
+
 ## Open risks (owner decisions, not fixed)
 
+New from this pass:
+- A TONU load keeps its booked rate. Its total, and so its invoice, is linehaul plus TONU fee. Example: rate $2,000 with a $250 TONU fee bills $2,250. Today, set the rate to $0 (or to the TONU fee with no separate fee) when a load becomes TONU. Recommended: bill a TONU load only the TONU fee plus detention and layover. This needs your decision because it changes invoices.
+- An accountant cannot mark a load TONU when it has stored driver pay. The database rules refuse the pay fields for that role. Admins and dispatchers can.
+
+Earlier list (1 to 4 are answered above):
+
 Money:
-1. Invoices use `grandTotal || rate`. Old loads with no grandTotal are invoiced at linehaul only.
-2. Broker-paid lumper is inside invoice grandTotal, so it raises the factoring fee base.
-3. TONU loads are not in the P&L revenue statuses.
-4. A TONU load that also has stored driver pay may pay the TONU fee twice.
+1. Answered: no old loads. New loads always store a total (T6t-30).
+2. Answered: broker-paid lumper raising the factoring fee base is correct.
+3. Fixed: TONU loads count in the P&L (T6t-33).
+4. Fixed: TONU fee paid once (T6t-31).
 5. Settlement line snapshots for flat or percentage TONU saved before T6t-9 may show doubled line pay.
 6. O/O truck insurance expense is not reduced by the O/O weekly insurance deduction.
 7. Settlement list Deductions column does not include W-2 tax.
