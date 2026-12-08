@@ -1675,6 +1675,13 @@ const Settlements: React.FC = () => {
                           if (fromBreakdown > 0) return fromBreakdown;
                           return settlement.totalDeductions || (typeof settlement.deductions === 'number' ? settlement.deductions : 0);
                         })())}
+                        {/* So Gross - Deductions - Tax + Lumper = Net on every row */}
+                        {Number(settlement.taxes?.total) > 0 && (
+                          <div className="text-xs text-slate-500">Tax withheld -{formatCurrency(Number(settlement.taxes?.total))}</div>
+                        )}
+                        {Number(settlement.lumperReimbursement) > 0 && (
+                          <div className="text-xs text-slate-500">Lumper added +{formatCurrency(Number(settlement.lumperReimbursement))}</div>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-green-600">
                         {formatCurrency(settlementDisplayNet(settlement))}
