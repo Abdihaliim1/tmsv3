@@ -199,7 +199,11 @@ const AccountReceivables: React.FC = () => {
   // Handle print/download invoice PDF
   const handlePrintInvoice = async (invoice: Invoice) => {
     try {
-      await generateInvoicePDF(invoice, loads, companyProfile);
+      // Same remit-to as the Invoices page: a factored invoice is paid to the factor.
+      const factoringCompany = invoice.isFactored && invoice.factoringCompanyId
+        ? factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)
+        : undefined;
+      await generateInvoicePDF(invoice, loads, companyProfile, factoringCompany);
       setOpenMenuId(null);
     } catch (error) {
       console.error('Error generating invoice PDF:', error);
