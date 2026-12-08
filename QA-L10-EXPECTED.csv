@@ -1,5 +1,6 @@
 period,sector,entity,metric,expected,actual,difference,status,evidence,notes
-2026-01,Loads,All,Total load count,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-all-loads-100-count.png,All Loads view after clearing global search
+2026-01,Loads,All,Total load count,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-all-loads-100-count.png,All Loads view after clearing global search; count includes 60 plan-formatted rows and 40 generic LD rows
+2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error
 2026-01,Loads,C1-01-02,Imported FSC amount,143,0,-143,FAIL,App snapshot before correction,Before correction Edit showed FSC unchecked and total omitted the CSV FSC
 2026-01,Loads,C1-01-02,Load total before correction,1811,1668,-143,FAIL,App snapshot before correction,Expected linehaul 1668 plus FSC 143
 2026-01,Driver Pay,C1-01-02,Driver pay,343.20,343.20,0,PASS,App saved-state Edit snapshot,572 miles multiplied by 0.60 per mile
@@ -18,8 +19,16 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,INV-2026-1001,Invoice list total after full payment,1811,1811,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-paid.png,Summary returned to invoice total after fully paid
 2026-01,Invoices,INV-2026-1001,PDF payments received after partials,100,0,-100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed no Payments Received line
 2026-01,Invoices,INV-2026-1001,PDF balance due after partials,1711,1811,100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed Amount Due and Total Due as 1811
-2026-01,P&L,January 2026,Known delivered-load revenue minimum,1811,0,-1811,FAIL,QA-EVIDENCE/L10/2026-01-profit-loss.csv,Expected minimum from C1-01-02 alone; full month expected total not yet computed
-2026-01,P&L,January 2026,Reported expenses,0,0,0,INCOMPLETE,QA-EVIDENCE/L10/2026-01-profit-loss.csv,No expenses entered yet so this is not a meaningful pass
+2026-01,P&L,January 2026,Primary fees from 48 delivered plus 2 paid loads,102685,102685,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of rate fields for qualifying loads
+2026-01,P&L,January 2026,Fuel surcharge income,10203.75,10203.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of FSC fields for qualifying loads
+2026-01,P&L,January 2026,Total income,112888.75,112888.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Expected is the sum of rate and FSC across 48 delivered and 2 paid loads
+2026-01,P&L,January 2026,Estimated driver expense,58911.79,58911.79,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent plan formula from driver payment profiles and delivered/paid load miles, rates, detention and layover; percentage-driver FSC inclusion followed each saved profile flag
+2026-01,P&L,January 2026,Estimated dispatcher commission,6799.19,6799.19,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent application of D1 10 percent and D2 $50 per qualifying load
+2026-01,P&L,January 2026,Factoring fee actual,92.41,92.41,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,2.5 percent per invoice on INV-2026-1001 and INV-2026-1007 rounded to cents
+2026-01,P&L,January 2026,Factoring fee accrued on unfactored revenue,2729.84,2729.84,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Recomputed per-load 2.5 percent accrual over the 48 delivered loads totaling 109192.50; this is the report's stated accrual method, not actual funded factoring fees
+2026-01,P&L,January 2026,Factoring fees actual plus accrued,2822.25,2822.25,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,92.41 actual plus 2729.84 accrued
+2026-01,P&L,January 2026,Total estimated expenses,68533.23,68533.23,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,58911.79 driver estimate plus 6799.19 dispatcher estimate plus 2822.25 factoring actual and accrued
+2026-01,P&L,January 2026,Profit,44355.52,44355.52,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,112888.75 income less 68533.23 estimated expenses; operating expense entry remains incomplete
 
 2026-01,Loads,C1-01-03,Imported FSC amount,158.25,0,-158.25,FAIL,App Edit snapshot before correction,CSV FSC $158.25 was not selected after import
 2026-01,Loads,C1-01-03,Load total before correction,1885.25,1727,-158.25,FAIL,App Edit snapshot before correction,Expected linehaul 1727 plus FSC 158.25
@@ -39,3 +48,11 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-Q4,IFTA Setup,TX,Rate cents per gallon,23,23,0,PASS,QA-EVIDENCE/L10/2026-Q4-ifta-rates.png,Synthetic QA rate only; tax calculation not tested
 2026-Q1,IFTA,Company fleet,Company taxable miles,24169,24169,0,PASS,QA-EVIDENCE/L10/2026-Q1-ifta-report.csv,40815 state headline less 16646 owner-operator miles
 2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,40815,40818,3,FAIL,QA-EVIDENCE/L10/2026-01-irp-state-miles.png,Displayed state rows sum 3 miles above the 40,815 headline
+2026-01,Settlements,ST-2026-1001,Miles,1205,1205,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,C1-01-02 and C1-01-03 miles combined
+2026-01,Settlements,ST-2026-1001,Gross pay,723,723,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,343.20 plus 379.80 at 0.60 per mile
+2026-01,Settlements,ST-2026-1001,Federal tax,54.23,54.23,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,7.5 percent of 723 rounded to cents
+2026-01,Settlements,ST-2026-1001,State tax,14.46,14.46,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,2 percent of 723
+2026-01,Settlements,ST-2026-1001,Social Security,44.83,44.83,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,6.2 percent of 723 rounded to cents
+2026-01,Settlements,ST-2026-1001,Medicare,10.48,10.48,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,1.45 percent of 723 rounded to cents
+2026-01,Settlements,ST-2026-1001,Total tax withheld,124,124,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,Sum of four withholding lines
+2026-01,Settlements,ST-2026-1001,Net pay,599,599,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,723 gross less 124 withholding
