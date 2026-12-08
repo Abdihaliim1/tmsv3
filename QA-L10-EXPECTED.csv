@@ -60,3 +60,18 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Settlements,ST-2026-1001,Medicare,10.48,10.48,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,1.45 percent of 723 rounded to cents
 2026-01,Settlements,ST-2026-1001,Total tax withheld,124,124,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,Sum of four withholding lines
 2026-01,Settlements,ST-2026-1001,Net pay,599,599,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,723 gross less 124 withholding
+
+2026-01,Invoices,INV-2026-1001,Invoice amount,1811.00,1811.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,INV-2026-1007,Invoice amount,1885.25,1885.25,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,INV-2026-1008,Invoice amount,2033.75,2033.75,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,INV-2026-1009,Invoice amount,2150.00,2150.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID; funded
+2026-01,Invoices,INV-2026-1010,Invoice amount,2250.00,2250.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID; funded
+2026-01,Invoices,INV-2026-1011,Invoice amount,2550.00,2550.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID; funded
+2026-01,Invoices,INV-2026-1012,Invoice amount,2350.00,2350.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID; funded
+2026-01,Invoices,INV-2026-1013,Invoice amount,1959.50,1959.50,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,INV-2026-1014,Invoice amount,2405.00,2405.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,INV-2026-1015,Invoice amount,2150.00,2150.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
+2026-01,Invoices,All,Invoice count,10,10,0,PASS,Invoice List UI snapshot 2026-12-08,All listed invoices showed PAID
+2026-01,Invoices,All,Invoice gross total,21544.50,21544.50,0.00,PASS,Invoice List UI snapshot 2026-12-08,Sum of 10 invoice rows independently calculated
+2026-01,A/R,All,Open invoice balance,0.00,0.00,0.00,INFERRED,Invoice List UI snapshot 2026-12-08,All 10 invoices showed PAID; not separately checked in A/R
+2026-01,A/R,All,Aging bucket balance,0.00,,,NOT VERIFIED,,A/R aging UI was not reopened after these invoices; local emulator was unavailable during checkpoint

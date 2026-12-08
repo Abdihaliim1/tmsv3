@@ -25,9 +25,16 @@ interface AddLoadModalProps {
 }
 
 const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, editingLoad }) => {
-  const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker } = useTMS();
+  const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker, loads: liveLoads, refreshLoad } = useTMS();
   const { companyProfile } = useCompany();
   const userRole = useOptionalRole();
+  // Documents shown in Edit come from the live load, so an upload appears at once.
+  const liveDocuments = (editingLoad && (liveLoads || []).find(l => l.id === editingLoad.id)?.documents) || editingLoad?.documents || [];
+  const refreshAfterUpload = () => {
+    // Re-read this load instead of reloading the page, so unsaved edits stay.
+    if (editingLoad && refreshLoad) void refreshLoad(editingLoad.id).catch(() => {});
+    else window.location.reload();
+  };
   const { errors: fieldErrors, validate: validateFields, clear: clearFieldErrors } = useFormErrors();
   useEffect(() => { if (!isOpen) clearFieldErrors(); }, [isOpen, clearFieldErrors]);
 
@@ -169,8 +176,15 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     }, 100);
   };
 
-  // Reset form on open or populate for editing
+  // Reset form on open or populate for editing. Only when the dialog opens or
+  // another load is chosen: a refresh of the same load (after a document
+  // upload) must not wipe edits the user has not saved yet.
+  const initKeyRef = React.useRef('');
   useEffect(() => {
+    if (!isOpen) { initKeyRef.current = ''; return; }
+    const initKey = editingLoad ? `edit:${editingLoad.id}` : 'new';
+    if (initKeyRef.current === initKey && (drivers.length > 0 || !editingLoad?.driverId)) return;
+    initKeyRef.current = initKey;
     if (isOpen) {
       if (editingLoad) {
         // Populate form with existing load data for editing
@@ -236,7 +250,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           lumperAmount: editingLoad.lumperAmount || editingLoad.lumperFee || 0,
           lumperPaidBy: editingLoad.lumperPaidBy || 'company',
           // Fuel Surcharge
-          hasFSC: editingLoad.hasFSC || false,
+          // A saved FSC amount means FSC is on (imported loads have no hasFSC flag).
+          hasFSC: !!editingLoad.hasFSC || Number(editingLoad.fscAmount) > 0,
           fscType: editingLoad.fscType,
           fscRate: editingLoad.fscRate || 0,
           fscAmount: editingLoad.fscAmount || 0,
@@ -1616,11 +1631,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="POD"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        // Refresh load data
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />
@@ -1635,10 +1648,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="BOL"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />
@@ -1653,10 +1665,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="RATE_CON"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />

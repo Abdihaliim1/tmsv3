@@ -1,0 +1,19 @@
+{
+  "name": "tenants/test-company/loads/fc90e972/POD/v1_1796766190604_L10-Synthetic-POD.pdf",
+  "bucket": "demo-tms-test.appspot.com",
+  "metageneration": 1,
+  "generation": 1796766190609,
+  "contentType": "application/pdf",
+  "storageClass": "STANDARD",
+  "contentDisposition": "inline",
+  "downloadTokens": [
+    "d0ff5e60-ed17-48d1-a76a-eb496b39ed45"
+  ],
+  "etag": "laEUBMe78pDiDXmRX4z+oLaI26E",
+  "customMetadata": {},
+  "timeCreated": "2026-12-08T21:43:10.609Z",
+  "updated": "2026-12-08T21:43:10.609Z",
+  "size": 36721,
+  "md5Hash": "eSVZbRKxBxv7+lgqLrAQiA==",
+  "crc32c": "1795767356"
+}

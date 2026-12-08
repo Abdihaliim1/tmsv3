@@ -1,18 +1,18 @@
 # QA L10 Results
 
-**Status: INCOMPLETE checkpoint, not final.** This report records the January 2026 work and confirmed checks completed so far. It does not certify the full-year test.
+**January status: IN PROGRESS (checkpoint, not final).** This report records the January 2026 work and confirmed checks completed so far. It does not certify the full-year test.
 
 - Branch: `qa/l10`
 - Base commit: `14ad6e0`
 - Test environment: local L10 Firebase emulators and Vite app only, project `demo-tms-test`
 - App mode confirmed by the red `TEST MODE - Firebase Emulators` banner
 - No application code, Firestore rules, or scripts were changed.
-- January checkpoint export completed to `emulator-data/` after the recovered emulator was restarted from the existing export. The latest export includes C1-01-03 corrections, document uploads, invoice INV-2026-1007, and its funded status.
+- The latest saved `emulator-data/` export is timestamped Dec. 8 at 17:02 and contains the current January invoices through INV-2026-1015. A fresh `firebase emulators:export` attempt could not connect because no emulators were running; a rehydrate attempt was blocked because Java is unavailable. The existing export was preserved and is included in this checkpoint.
 - The local L10 app and emulator processes later stopped. Two invoice attempts returned `Connection failed` while the servers were down. After restarting `npm run emulators:l10` from `emulator-data/` and `npm run dev:l10` without running the cleanup seed, the invoice was created successfully. The connection errors are not counted as an app bug.
 
 ## January checkpoint
 
-The Loads page showed **100 total records** after clearing the retained global search. The dashboard showed 40 Available, 10 Dispatched, and 50 Delivered at the observed checkpoint. The 100 records consist of 60 correctly formatted driver/month/sequence IDs (six per driver: 02-05, 09, and 10) plus 40 generic `LD-2026-n` IDs (four per driver, all AVAILABLE). Their BOL fields contain the intended 01, 06, 07, and 08 identifiers and their load fields show the corresponding normal, detention, layover, and lumper cases. The load-number field is editable in the dialog, but saving a change on `LD-2026-1` failed with `Firestore transactions require all reads to be executed before all writes`; the load remained unchanged, and no data was deleted. This blocks correcting the remaining 39 generic IDs through Edit unless the app fix is supplied. January status progression, invoicing/payment, settlements, expenses, and month-end workflow checks are also incomplete.
+The Loads page showed **100 total records** after clearing the retained global search. The latest dashboard snapshot showed 36 Available, 9 Dispatched, 45 Delivered, and 10 Completed. All 40 generic `LD-2026-n` IDs were subsequently renamed through Edit; after restarting the app and emulator, searching for `LD-2026-` returned zero and the Loads page still showed 100 total. January status progression is ongoing. As of this checkpoint, the invoice list contains 10 paid invoices totaling $21,544.50; weekly expenses and settlements remain incomplete.
 
 The initial zero-row Loads view was caused by the retained global search `C1-01-02`; clearing the search and selecting All loads displayed 100 rows. This is not counted as a confirmed Loads-page defect.
 
@@ -32,13 +32,13 @@ The old `2026-01-profit-loss-zero.png` and `2026-01-profit-loss.csv` are retaine
 
 ## January import idempotency check
 
-Re-imported `qa-import-files/2026-01-normal-loads.csv` through the app with **Skip duplicates** and **Validate data** checked. The Loads page remained at 100 total records, so no duplicates were created. The downloaded skipped-rows CSV lists all 50 source rows, but the import page reports `Failed` with 49 duplicate-number errors and 1 warning (only one row is explicitly labeled skipped). Record as partial: data integrity passed, but skip-duplicate result classification is inconsistent with the enabled option. Evidence: `2026-01-duplicate-import-skipped.csv` and `2026-01-after-reimport-count.png`.
+Post-fix re-import of `qa-import-files/2026-01-normal-loads.csv` through the app with **Skip duplicates** and **Validate data** checked: Complete, 50 total, 0 successful creates, 50 warnings/skipped, and 0 errors. The Loads page remained at 100; no duplicates were created. Evidence: `2026-01-duplicate-import-after-fix.png`. This supersedes the earlier pre-fix classification inconsistency.
 
 ## Sector summary
 
 | Sector | Status | Checks completed | Notes |
 |---|---|---:|---|
-| Load totals | INCOMPLETE | 4 numeric checks on 2 loads, plus January ID audit | C1-01-02 and C1-01-03 imports initially omitted FSC from the visible total. Both were corrected through Edit; saved totals are $1,811 and $1,885.25. There are 100 records, but only 60 have the required driver/month/sequence ID; 40 `LD-2026-n` rows remain because Edit failed with a Firestore transaction-ordering error on the first rename. No data was deleted. |
+| Load totals | INCOMPLETE | 4 numeric checks on 2 loads, plus January ID audit | C1-01-02 and C1-01-03 imports initially omitted FSC from the visible total. Both were corrected through Edit; saved totals are $1,811 and $1,885.25. All 100 records now have the required driver/month/sequence ID; the 40 renamed rows remained after restart. Further per-load FSC verification is pending. |
 | Driver pay | PASS for samples | 2 | C1-01-02: 572 miles x $0.60 = $343.20; C1-01-03: 633 x $0.60 = $379.80. App showed both expected values. Other drivers/months not checked. |
 | W-2 tax | INCOMPLETE | 5 | For one C1 settlement, federal $54.23, state $14.46, Social Security $44.83, Medicare $10.48, and total withholding $124.00 matched 17.15% aggregate tax on $723 gross. Other W-2 drivers and months remain unchecked. |
 | Dispatcher commission | FAIL before correction, PASS after correction for samples | 4 | C1-01-02 preview was $166.80 before FSC was restored, versus $181.10 expected. C1-01-03 preview was $172.70 before FSC was restored, versus $188.53 expected. Both corrected previews matched expected. |
@@ -48,7 +48,7 @@ Re-imported `qa-import-files/2026-01-normal-loads.csv` through the app with **Sk
 | P&L | INCOMPLETE | 10 January source-field and arithmetic checks | After restarting the stopped local app/emulators from the existing export, January revenue $112,888.75, estimated driver pay $58,911.79, dispatcher commission $6,799.19, actual plus accrued factoring $2,822.25, total expenses $68,533.23, and profit $44,355.52 matched independent calculations. No operating expenses were entered; monthly expense behavior, owner-operator reimbursements, quarterly totals, and full-year roll-up remain untested. The earlier zero report was an environment-down false alarm, not a confirmed bug. |
 | IFTA | FAIL, partial | 7 numeric checks | Q1 through Q4 2026 tables were present with effective dates Jan 1, Apr 1, Jul 1, and Oct 1. TX synthetic rates were 20, 21, 22, and 23 cents per gallon. Q1 IFTA CSV showed 24,169 company IFTA miles, matching 40,815 total miles less 16,646 owner-operator miles. The state-detail rows summed to 40,818, 3 miles above the 40,815 headline. Taxable gallons and tax due were zero because fuel transactions were not entered, so the tax calculation itself is not meaningfully tested. |
 | IRP state miles | FAIL, partial | 1 reconciliation check | January IRP report showed 50 of 50 loads with stored stateMiles and 40,815 headline miles. The visible state rows sum to 40,818, a 3-mile discrepancy. Empty moves, multi-stop allocation, and pickup-date versus delivery-date rules remain untested. |
-| Dashboard | INCOMPLETE | 1 snapshot | 100 total, 40 Available, 10 Dispatched, 50 Delivered at the observed checkpoint. Monthly revenue chart not checked against P&L. |
+| Dashboard | INCOMPLETE | 1 snapshot | Latest observed: 100 total, 36 Available, 9 Dispatched, 45 Delivered, 10 Completed. Monthly revenue chart not checked against P&L. |
 | Import duplicate handling | INCOMPLETE | 1 re-import of 50 rows | No duplicate loads were created and all 50 rows were listed in the downloaded skipped-rows file, but the import record was labeled Failed with 49 duplicate errors and 1 warning while Skip duplicates was checked. |
 | Roles and security | NOT TESTED | 0 | No non-admin role checks. |
 | PDF and export checks | FAIL, partial | 6 artifacts reviewed | The partial invoice PDF was readable but did not show Payments Received or Balance Due. The January P&L CSV showed zero amounts. The one-page C1 settlement PDF was visually complete and matched the settlement detail. Three C1-01-03 synthetic PDFs uploaded and persisted. Other PDF types and spreadsheet-safety checks remain untested. |
@@ -139,12 +139,49 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 ## Not tested or incomplete
 
 - February through December 2026 and the full 1,200-load year.
-- January completion for all loads, including required delivery/invoice/payment states. There are 40 generic `LD-2026-n` load numbers whose BOL fields contain the intended 01/06/07/08 identifiers; Edit failed on the first attempted correction with a Firestore transaction-ordering error, so the remaining 39 were not retried.
+- January completion for all loads, including required delivery/invoice/payment states. The 40 generic `LD-2026-n` IDs have since been renamed through Edit and the zero-generic-ID result survived restart. January still has 40 Available, 10 Dispatched, 47 Delivered, and 3 Completed loads; invoice, expense, and settlement workflows remain incomplete. See the post-merge manual retest update below.
 - Special-load math across all drivers, including detention, layover, both lumper payment types, multi-stop, TONU, cancellations, driver changes, and empty moves.
 - W-2 tax behavior for other drivers and months, 1099 no-tax behavior, owner-operator deductions, and owner-driver post-merge behavior.
 - Remaining settlement work: all drivers/weeks, dispatcher settlements, duplicate-week add-to-existing behavior (no additional delivered loads appeared for the selected C1 week), processed-settlement immutability, owner-operator deductions, and settlement-number sequencing.
 - A/R aging with outstanding balances, overdue and part-paid overdue states, partial factoring funding, and paid-invoice deletion protection beyond the action-menu check. One funded factored invoice changed to PAID as expected.
 - P&L January revenue, estimated driver/dispatcher costs, factoring accrual, total expenses, and profit arithmetic were rechecked from source exports. Still untested: actual weekly/monthly expense entry, owner-operator reimbursement treatment, quarter/year roll-up, and other months; IFTA fuel-tax calculation; IRP pickup/delivery date basis and empty-move allocation; dashboard chart reconciliation; and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
-- Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The January duplicate re-import check is complete with no duplicates created, but its 49-error/1-warning outcome is documented above.
-- Monthly commits/pushes and final clean emulator shutdown/export. The current January checkpoint is locally exported; push remains blocked because the saved GitHub password cannot authenticate Git over HTTPS, no GitHub API token is saved, and SSH public-key auth is unavailable. The January branch commit is local.
+- Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The post-fix January duplicate re-import created no loads and reported 50 skipped duplicates as warnings with 0 errors; see the post-merge manual retest update below.
+- Monthly commits/pushes and final clean emulator shutdown/export. The GitHub API publish method for `qa/l10` is authorized and was previously verified; publishing remains pending until January is complete. The emulators are currently running, so a final clean shutdown/export and dated backup are still required before the January checkpoint is published.
+
+
+## Post-merge test status
+
+- 2026-12-08: merged `origin/rules/t6t` through `3f034cd` into `qa/l10` (`8bfd0e8`). The merge changed application and test files only; it did not change `emulator-data/`.
+- Focused automated regression run: 8 test files passed, 12 tests passed, covering imported FSC, document upload flow, state-mile rounding, duplicate imports, import field retention, invoice totals, partial-payment PDF data, and load-number rename.
+- The local L10 emulators and Vite app were restarted from the existing export at `http://localhost:4442/`. The manual UI retest results are recorded in the following section; bugs 2, 3, 5, 6, 7, 8, and 9 passed UI verification, while bug 1 remains unverified because a safe nonduplicate import row is unavailable.
+
+
+## Post-merge manual retest update (2026-12-08)
+
+These results supersede the earlier “manual UI retests pending” status for the listed bugs. No application code, Firestore rules, or emulator data files were edited directly, and no records were deleted.
+
+| Bug | Retest result | UI evidence / notes |
+|---:|---|---|
+| 1 | **UNVERIFIED** | The January CSV preview mapped `FSC Amount` to `fscAmount` (sample `$143.00`) and `Customer Name` to `customerName` (`Broker B1`). The source CSV has no factoring column, and all 50 rows already existed; with Skip duplicates enabled, safely importing them cannot verify persisted field values after the fix. Adding a new record would exceed the planned 100 January loads, so no extra record was created. |
+| 2 | **FIXED** | On INV-2026-1008, recorded $40 then $60. Invoice List Total remained `$5,730.00`; after $40, Pending `$1,993.75` / Paid `$3,736.25`; after $100, Pending `$1,933.75` / Paid `$3,796.25`. The gross invoice total did not increase by receipts. Evidence: `2026-01-INV-2026-1008-partial-total-after-40-retest.png` and the saved after-$100 PDF below. |
+| 3 | **FIXED** | INV-2026-1008 PDF after the two partial payments showed `Payments Received: -$100.00` and `BALANCE DUE: $1,933.75`. Text was extracted from the downloaded one-page PDF. Evidence: `2026-01-INV-2026-1008-partial-after-100-retest.pdf`. |
+| 5 | **FIXED** | In Edit Load for C1-01-05, entered an unsaved BOL Number and uploaded synthetic POD, BOL, and rate confirmation files. The Edit Load dialog stayed open and the entered BOL Number remained visible through all uploads. The documents persisted (checklist advanced to 7/8). A save attempt surfaced an unrelated Broker-field change requiring a reason; that change was canceled, so no unrelated broker edit was saved. Evidence: `2026-01-C1-01-05-document-upload-retest.png`. |
+| 6 | **FIXED** | The two factored January invoice rows remain `$1,811.00` and `$1,885.25`, gross `$3,696.25`; the post-fix total KPI matched their gross amounts. After adding INV-2026-1008 for January workflow testing, the full list showed three invoices totaling `$5,730.00` (including the new `$2,033.75` invoice). Evidence: `2026-01-invoice-list-gross-total-after-fix.png`. |
+| 7 | **FIXED** | Q1 2026 IFTA headline was 40,815 miles. After the fix, state rows were TX 9,869; MO 8,369; NM 4,500; OH 4,085; OK 3,830; IN 3,709; IL 3,374; KS 3,079. These sum to 40,815. Evidence: `2026-01-Q1-ifta-retest-after-fix.png`. |
+| 8 | **FIXED** | All 40 generic IDs were renamed through Edit in the app. After the emulator/app restart, filtering for `LD-2026-` returned zero loads while the Loads page still showed 100 total. |
+| 9 | **FIXED** | Re-imported `2026-01-normal-loads.csv` in the app with Skip duplicates and Validate data checked. Result: Complete, 50 total, 0 successful creates, 50 warnings, 0 errors; duplicate load numbers were labeled skipped. The Loads page remained at 100. Evidence: `2026-01-duplicate-import-after-fix.png`. |
+
+### January workflow checkpoint (2026-12-08, latest observed)
+
+- The dashboard showed **100 total loads**: 36 Available, 9 Dispatched, 45 Delivered, and 10 Completed. These are point-in-time counts from the emulator UI.
+- The Invoice List showed **10 invoices totaling `$21,544.50`; all 10 were PAID, with `$0.00` Pending**. This includes the earlier four-invoice checkpoint, later invoices INV-2026-1010 and INV-2026-1011, and the following app-generated invoices:
+  - INV-2026-1012: C1-01-08, `$2,350.00`, factoring status funded, invoice PAID.
+  - INV-2026-1013: C1-01-04, `$1,959.50`, invoice PAID.
+  - INV-2026-1014: C1-01-10, `$2,405.00`, invoice PAID.
+  - INV-2026-1015: C1-01-09, `$2,150.00`, invoice PAID.
+- For C1-01-08, synthetic Rate Con, BOL, and POD files were uploaded through the app, the load was advanced through status controls to Delivered, and the invoice was generated and marked funded/PAID. INV-2026-1012 through INV-2026-1015 also display Dec. 8, 2026 invoice dates and Jan. 7, 2027 due dates for January 2026 loads; include these app-current-date artifacts in date reconciliation.
+- For C1-01-04 and C1-01-10, the app showed missing Rate Con/BOL/POD; synthetic documents were uploaded through the app and invoices were created and paid. For C1-01-09, BOL and POD were uploaded, the load was advanced from Dispatched through In Transit to Delivered, and its invoice was created and paid. No direct database writes or deletes were made.
+- INV-2026-1008 was created from C1-01-05 after the document-flow retest. Its invoice date is Dec. 8, 2026 (the app's current date) and due date Jan. 7, 2027; the load itself is a January 2026 delivery. This remains a test invoice to account for in later month/date reconciliation.
+- The local Firestore emulator stopped responding during an attempted second partial-payment submission. Existing `emulator-data/` was backed up to `emulator-data-backup-2026-12-08-pre-restart/`, then the emulator and Vite app were restarted from the existing export. The first `$40` payment and INV-2026-1008 were present after restart; the `$60` payment then succeeded. The remaining `$1,933.75` was recorded to leave this invoice paid. No direct database edits were made.
+- January is **not complete or ready to publish**. Weekly fuel/operating expenses and settlements for all drivers and dispatchers remain incomplete; bug 1 remains unverified for the reason above. February has not been started, and no branch publish has occurred.

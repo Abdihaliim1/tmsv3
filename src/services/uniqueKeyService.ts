@@ -52,7 +52,10 @@ export async function claimUniqueKey(params: {
   const prevRef = prevNormalized ? claimRef(tenantId, kind, prevNormalized) : null;
 
   await runTransaction(db, async (transaction) => {
+    // Firestore needs every read before any write in a transaction,
+    // so read the old key now (renaming used to read it after the write and fail).
     const snap = await transaction.get(newRef);
+    const prevSnap = prevRef ? await transaction.get(prevRef) : null;
     if (snap.exists()) {
       const owner = snap.data()?.entityId;
       if (owner && owner !== entityId) {
@@ -83,8 +86,7 @@ export async function claimUniqueKey(params: {
       { merge: true }
     );
 
-    if (prevRef) {
-      const prevSnap = await transaction.get(prevRef);
+    if (prevRef && prevSnap) {
       if (prevSnap.exists() && prevSnap.data()?.entityId === entityId) {
         transaction.delete(prevRef);
       }

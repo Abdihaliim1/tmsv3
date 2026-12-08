@@ -34,6 +34,8 @@ interface DocumentUploadProps {
   entityId: string;
   documentType: DocumentType;
   onUploadComplete?: (document: TmsDocument) => void;
+  /** Called after verify or delete. Without it the page reloads (old behavior). */
+  onDocumentsChanged?: () => void;
   existingDocuments?: TmsDocument[];
   showExpirationDate?: boolean; // For insurance/permits
   maxFileSize?: number; // In MB, default 10MB
@@ -45,6 +47,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
   entityId,
   documentType,
   onUploadComplete,
+  onDocumentsChanged,
   existingDocuments = [],
   showExpirationDate = false,
   maxFileSize = 10,
@@ -213,7 +216,9 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
       });
       
       // Refresh would be handled by parent component
-      if (onUploadComplete) {
+      if (onDocumentsChanged) {
+        onDocumentsChanged();
+      } else if (onUploadComplete) {
         // Trigger refresh
         window.location.reload();
       }
@@ -236,7 +241,9 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
       });
       
       // Refresh would be handled by parent component
-      if (onUploadComplete) {
+      if (onDocumentsChanged) {
+        onDocumentsChanged();
+      } else if (onUploadComplete) {
         // Trigger refresh
         window.location.reload();
       }

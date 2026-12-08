@@ -139,3 +139,21 @@ export function stateMilesForUpdate(
   scaled[scaled.length - 1].miles = roundMiles(scaled[scaled.length - 1].miles + diff);
   return scaled;
 }
+
+/**
+ * Whole-mile display values that add up to the rounded total (largest
+ * remainder). Rounding each state on its own could show rows that sum to a
+ * few miles more or less than the total line.
+ */
+export function roundMilesToTotal(values: number[]): number[] {
+  const target = Math.round(values.reduce((a, b) => a + b, 0));
+  const floors = values.map(v => Math.floor(v));
+  let left = target - floors.reduce((a, b) => a + b, 0);
+  const order = values.map((v, i) => ({ i, frac: v - Math.floor(v) })).sort((a, b) => b.frac - a.frac);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    floors[i] += 1;
+    left -= 1;
+  }
+  return floors;
+}

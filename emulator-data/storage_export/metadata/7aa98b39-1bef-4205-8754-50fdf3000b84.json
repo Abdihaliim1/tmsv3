@@ -1,0 +1,19 @@
+{
+  "name": "tenants/test-company/loads/8ed4d950/BOL/v1_1796766717493_L10-Synthetic-BOL.pdf",
+  "bucket": "demo-tms-test.appspot.com",
+  "metageneration": 1,
+  "generation": 1796766717501,
+  "contentType": "application/pdf",
+  "storageClass": "STANDARD",
+  "contentDisposition": "inline",
+  "downloadTokens": [
+    "4f22ef23-3775-416a-9d5d-2027b3767f61"
+  ],
+  "etag": "PSzuUzqSLIXeJa5hPIty0neV1QM",
+  "customMetadata": {},
+  "timeCreated": "2026-12-08T21:51:57.501Z",
+  "updated": "2026-12-08T21:51:57.501Z",
+  "size": 37139,
+  "md5Hash": "dX+RmWuCOSCjQh0e/KLtWw==",
+  "crc32c": "2028452375"
+}
