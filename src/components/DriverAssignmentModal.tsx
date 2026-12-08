@@ -164,7 +164,12 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
                       name="driver"
                       value={driver.id}
                       checked={selectedDriverId === driver.id}
-                      onChange={(e) => setSelectedDriverId(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedDriverId(e.target.value);
+                        // Pick the new driver's own truck so the load does not keep the old one.
+                        const own = driver.truckId || driver.currentTruckId;
+                        if (own) setSelectedTruckId(own);
+                      }}
                       className="sr-only"
                     />
                     <div className="flex-1">

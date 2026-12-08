@@ -620,6 +620,30 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return driver ? computeStoredDriverPayFields(next, driver) : {};
   };
 
+  /**
+   * A new driver on a load brings their own truck and pay, unless the change
+   * already set them (the Edit Load form does).
+   */
+  const driverChangePatch = (oldLoad: Load, updates: Partial<Load>): Partial<Load> => {
+    if (!updates.driverId || updates.driverId === oldLoad.driverId) return {};
+    const driver = drivers.find(d => d.id === updates.driverId);
+    if (!driver) return {};
+    const patch: Partial<Load> = {};
+    if (updates.truckId === undefined) {
+      const truckId = driver.truckId || driver.currentTruckId || '';
+      const truck = truckId ? trucks.find(t => t.id === truckId) : undefined;
+      if (truck) {
+        patch.truckId = truck.id;
+        patch.truckNumber = truck.truckNumber || truck.number;
+      }
+    }
+    const hadStoredPay = Number(oldLoad.driverTotalGross) > 0 || Number(oldLoad.driverBasePay) > 0;
+    if (hadStoredPay && updates.driverTotalGross === undefined && updates.driverBasePay === undefined) {
+      Object.assign(patch, computeStoredDriverPayFields({ ...oldLoad, ...updates } as Load, driver));
+    }
+    return patch;
+  };
+
   const addLoad = async (input: NewLoadInput) => {
     const rateCheck = validateLoadRate(input.rate, String(input.status));
     if (!rateCheck.ok) throw new Error(rateCheck.error);
@@ -977,6 +1001,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...oldLoad,
       ...sanitizedUpdates,
       ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
+      ...driverChangePatch(oldLoad, sanitizedUpdates),
       ...commissionPatch,
       ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
       statusHistory,
