@@ -1,4 +1,5 @@
 import { stripCsvGuard } from '../services/dataSafety';
+import { isDuplicateLoadNumber, duplicateSkipResult } from '../services/importDuplicates';
 import { defaultExpenseDate } from '../utils/dateOnly';
 import { LOAD_IMPORT_MONEY_FIELDS, importedLoadMoney, csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
@@ -322,7 +323,7 @@ const Import: React.FC = () => {
       if (type === 'loads') {
         const loadNumber = String(row.loadNumber || '').trim() || generateLoadNumber();
 
-        if (skipDup && loads.find(l => l.loadNumber === loadNumber)) {
+        if (skipDup && isDuplicateLoadNumber(loads, loadNumber)) {
           return `warning:Duplicate load number ${loadNumber} (skipped)`;
         }
 
@@ -460,7 +461,12 @@ const Import: React.FC = () => {
       }
       return 'success';
     } catch (err: any) {
-      return err.message || 'Unknown error';
+      const message = err?.message || 'Unknown error';
+      if (type === 'loads') {
+        const dup = duplicateSkipResult(message, String(row.loadNumber || '').trim(), skipDup);
+        if (dup) return dup;
+      }
+      return message;
     }
   };
 
