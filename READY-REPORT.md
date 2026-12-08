@@ -4,11 +4,11 @@ Base: origin/rules/t6s at f6c96e5. 33 fixes, one commit each. Nothing deployed, 
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
-## Fresh clone counts (clone of origin/rules/t6t at 4686159, then npm ci)
+## Fresh clone counts (clone of origin/rules/t6t at fd60c0b, then npm ci)
 
 | Check | Result | Baseline |
 |---|---|---|
-| npx vitest run | 459 pass, 2 fail (111 files) | 419 pass, 2 fail |
+| npx vitest run | 474 pass, 2 fail (117 files) | 419 pass, 2 fail |
 | npx tsc --noEmit | 16 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 13/13 pass | 13/13 |
