@@ -7,7 +7,8 @@
 - Test environment: local L10 Firebase emulators and Vite app only, project `demo-tms-test`
 - App mode confirmed by the red `TEST MODE - Firebase Emulators` banner
 - No application code, Firestore rules, or scripts were changed.
-- January checkpoint export completed to `emulator-data/` after the recovered emulator was restarted from the existing export. A later export after C1-01-03 corrections and document uploads is also present.
+- January checkpoint export completed to `emulator-data/` after the recovered emulator was restarted from the existing export. The latest export includes C1-01-03 corrections, document uploads, invoice INV-2026-1007, and its funded status.
+- The local L10 app and emulator processes later stopped. Two invoice attempts returned `Connection failed` while the servers were down. After restarting `npm run emulators:l10` from `emulator-data/` and `npm run dev:l10` without running the cleanup seed, the invoice was created successfully. The connection errors are not counted as an app bug.
 
 ## January checkpoint
 
@@ -26,14 +27,29 @@ The initial zero-row Loads view was caused by the retained global search `C1-01-
 | W-2 tax | NOT TESTED | 0 | No settlement or tax calculation was reviewed. |
 | Dispatcher commission | FAIL before correction, PASS after correction for samples | 4 | C1-01-02 preview was $166.80 before FSC was restored, versus $181.10 expected. C1-01-03 preview was $172.70 before FSC was restored, versus $188.53 expected. Both corrected previews matched expected. |
 | Settlements | NOT TESTED | 0 | No settlement was generated. |
-| Invoices and A/R | FAIL, partial | 9 | One $1,811 invoice was created and paid. $40 and $60 partial payments persisted, then the remaining $1,711 was recorded. Invoice-list summary overcounted Total during partial payment, and the partial-payment PDF omitted payment history and balance due. C1-01-03 remained ready to invoice after two create attempts returned `Connection failed`; invoice list still showed only the first invoice. |
-| Factoring | INCOMPLETE | 2 fee calculations | C1-01-02 showed the expected $45.28 and C1-01-03 the expected $47.13 at 2.5%. Funding status, batch funding, and invoice funding transitions are not tested. |
+| Invoices and A/R | FAIL, partial | 14 | INV-2026-1001 ($1,811) and INV-2026-1007 ($1,885.25) were created. C1-01-03 was marked funded and PAID. The January sample's $40/$60 partial-payment sequence persisted, but the invoice-list summary overcounted Total during partial payments and the partial-payment PDF omitted payment history and balance due. After funding, invoice rows totaled $3,696.25 gross while the invoice-list Total KPI showed $3,649.12, short by the $47.13 factoring fee. A/R aging was $0 across buckets after both invoices were paid; overdue and part-paid aging remain untested. |
+| Factoring | INCOMPLETE | 3 numeric checks | C1-01-02 showed the expected $45.28 and C1-01-03 the expected $47.13 at 2.5%. C1-01-03 changed to funded and invoice status PAID as expected. Batch funding and partial funding remain untested. |
 | P&L | FAIL | 1 January report | For 2026-01-01 through 2026-01-31, the report and exported CSV showed $0 revenue and $0 expenses despite 100 January loads and a known $1,811 January delivery. Full-month expected revenue was not calculated. |
-| IFTA | NOT TESTED | 0 | No quarterly report or rate-table check. |
-| IRP state miles | NOT TESTED | 0 | No report check. |
+| IFTA | FAIL, partial | 7 numeric checks | Q1 through Q4 2026 tables were present with effective dates Jan 1, Apr 1, Jul 1, and Oct 1. TX synthetic rates were 20, 21, 22, and 23 cents per gallon. Q1 IFTA CSV showed 24,169 company IFTA miles, matching 40,815 total miles less 16,646 owner-operator miles. The state-detail rows summed to 40,818, 3 miles above the 40,815 headline. Taxable gallons and tax due were zero because fuel transactions were not entered, so the tax calculation itself is not meaningfully tested. |
+| IRP state miles | FAIL, partial | 1 reconciliation check | January IRP report showed 50 of 50 loads with stored stateMiles and 40,815 headline miles. The visible state rows sum to 40,818, a 3-mile discrepancy. Empty moves, multi-stop allocation, and pickup-date versus delivery-date rules remain untested. |
 | Dashboard | INCOMPLETE | 1 snapshot | 100 total, 40 Available, 10 Dispatched, 50 Delivered at the observed checkpoint. Monthly revenue chart not checked against P&L. |
 | Roles and security | NOT TESTED | 0 | No non-admin role checks. |
 | PDF and export checks | FAIL, partial | 5 artifacts reviewed | The partial invoice PDF was readable but did not show Payments Received or Balance Due. January P&L CSV was exported and showed zero amounts. Three C1-01-03 synthetic PDFs uploaded and persisted. Other PDF types and spreadsheet-safety checks remain untested. |
+
+## IFTA setup snapshot
+
+| Quarter | Effective date | TX rate (cents per gallon) | Result |
+|---|---|---:|---|
+| Q1 2026 | 2026-01-01 | 20 | PASS for configured synthetic rate only |
+| Q2 2026 | 2026-04-01 | 21 | PASS for configured synthetic rate only |
+| Q3 2026 | 2026-07-01 | 22 | PASS for configured synthetic rate only |
+| Q4 2026 | 2026-10-01 | 23 | PASS for configured synthetic rate only |
+
+Other active synthetic rates were also visible for IL, IN, KS, MO, NM, OH, and OK. No rate was verified against official tax data.
+
+### Q1 IFTA report snapshot
+
+The Q1 report showed 50 of 50 loads with stored stateMiles and a 40,815-mile headline. The exported IFTA tax CSV totaled 24,169 company miles, which matches 40,815 minus 16,646 owner-operator miles. Its taxable gallons, tax-paid gallons, and tax due were all zero because the fuel expense dataset is not populated. The state breakdown in the upper report summed to 40,818, a 3-mile discrepancy from the headline total. No multi-stop or empty-move allocation was individually reconciled.
 
 ## Checked January driver math
 
@@ -57,7 +73,8 @@ No W-2 tax amount was checked. The user requires the owner-driver to remain Comp
 | 3 | 2026-12-08 | admin@test.local | Invoice PDF | INV-2026-1001 | Download the PDF after $40 and $60 payments. | PDF shows Payments Received $100 and Balance Due $1,711. | PDF showed Amount Due $1,811 and Total Due $1,811, with no payment received or remaining-balance line. | `2026-01-INV-2026-1001-partial.pdf` |
 | 4 | 2026-12-08 | admin@test.local | Reports, Profit & Loss | January 2026 | Generate 2026-01-01 through 2026-01-31 and export spreadsheet. | January revenue includes delivered loads dated in January, including C1-01-02 at $1,811. | Report and CSV both showed $0 income, $0 expenses, and $0 profit. The CSV showed Factoring Coverage % as 100 despite zero revenue. | `2026-01-profit-loss-zero.png`; `2026-01-profit-loss.csv` |
 | 5 | 2026-12-08 | admin@test.local | Dispatch Board, Edit Load documents | C1-01-02 and C1-01-03 | Open delivered load in Edit, enter changes, upload documents, wait for upload completion. | Edit form remains available with unsaved field edits intact, or the app clearly preserves/reconciles them before navigating away. | Upload completion returned the app to Dashboard and closed Edit Load. On C1-01-02, unsaved field edits were lost while uploaded documents persisted, so the corrections had to be re-entered. C1-01-03 reproduced the Dashboard return; its fields were then corrected and saved. | `2026-01-C1-01-03-corrected-financials.png`; C1-01-02 saved-state screenshot and C1-01-03 document record verified in app |
-| 6 | 2026-12-08 | admin@test.local | Invoices, Delivered to Invoice Queue | C1-01-03 | Use Create Invoice from Dispatch Board, then use the Invoices page queue with one selected load. | The selected delivered load creates one invoice with the displayed total $1,885.25 and is removed from the ready-to-invoice queue. | Both attempts returned `Connection failed`. C1-01-03 remained ready to invoice; Invoice List still contained only INV-2026-1001, total invoices $1,811. The second create dialog displayed draft number INV-2026-1005 but no invoice was saved. | `2026-01-invoice-list-after-create-failure.png`; app error snapshots |
+| 6 | 2026-12-08 | admin@test.local | Invoices, Invoice List | INV-2026-1007 | Mark the factored January invoice funded and compare the invoice rows with the list Total and Paid KPIs. | Invoice totals remain the sum of gross load totals: $1,811 + $1,885.25 = $3,696.25. Funding changes the status, not the invoice total. | Both invoice rows show gross amounts totaling $3,696.25, but the invoice-list Total KPI shows $3,649.12, lower by the $47.13 factor fee. The A/R Paid This Month figure also reflects $3,649.12, consistent with net funds received. | `2026-01-invoice-list-funded-c103.png`; `2026-01-ar-funded-invoice.png` |
+| 7 | 2026-12-08 | admin@test.local | Reports, Quarterly IFTA | Q1 2026 | Compare the Q1 state-allocation total with the sum of the displayed state rows. | State detail miles sum to the displayed 40,815-mile total. | State rows sum to 40,818 miles (TX 9,869 + MO 8,369 + NM 4,500 + OH 4,085 + OK 3,830 + IN 3,710 + IL 3,375 + KS 3,080), 3 above the displayed 40,815-mile total. | `2026-Q1-ifta-report.png`; `2026-Q1-ifta-report.csv` |
 
 ## Artifacts present
 
@@ -72,7 +89,14 @@ No W-2 tax amount was checked. The user requires the owner-driver to remain Comp
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-financials.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-totals.png`
-- `QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png`
+- `QA-EVIDENCE/L10/2026-01-invoice-list-funded-c103.png`
+- `QA-EVIDENCE/L10/2026-01-ar-funded-invoice.png`
+- `QA-EVIDENCE/L10/2026-Q1-ifta-rates.png`
+- `QA-EVIDENCE/L10/2026-Q4-ifta-rates.png`
+- `QA-EVIDENCE/L10/2026-Q1-ifta-report.png`
+- `QA-EVIDENCE/L10/2026-Q1-ifta-report.csv`
+- `QA-EVIDENCE/L10/2026-01-irp-state-miles.png`
+- `QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png` (local server was stopped; successful retry followed restart, not an app bug)
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-list.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-paid.png`
 - `QA-EVIDENCE/L10/2026-01-all-loads-100-count.png`
@@ -89,7 +113,7 @@ No W-2 tax amount was checked. The user requires the owner-driver to remain Comp
 - W-2 taxes, 1099 no-tax behavior, owner-operator deductions, and owner-driver post-merge behavior.
 - Generate Settlement flows, duplicate-week behavior, processed-settlement immutability, settlement PDF, and dispatcher settlements.
 - A/R aging, overdue and part-paid overdue states, factoring funding and partial funding, funded-as-paid behavior, and paid-invoice deletion protection beyond the action-menu check.
-- Monthly/quarterly P&L reconciliation, IFTA rates and calculations, IRP state miles, dashboard chart reconciliation, and exports beyond the January P&L CSV.
+- Monthly/quarterly P&L reconciliation, IFTA fuel-tax calculation, IRP pickup/delivery date basis and empty-move allocation, dashboard chart reconciliation, and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
 - Invoice, settlement, and other PDF print layout checks; phone-width entry; empty-form validation; import re-import duplicate handling; formula-safe exports; full 1,200-load page performance.
 - Monthly commits/pushes and final clean emulator shutdown/export. The current January checkpoint is locally exported; push remains blocked by missing GitHub credentials in the environment.

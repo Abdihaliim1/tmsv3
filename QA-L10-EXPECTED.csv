@@ -29,4 +29,13 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Loads,C1-01-03,Corrected saved load total,1885.25,1885.25,0,PASS,App saved-state Edit snapshot,Linehaul 1727 plus flat FSC 158.25
 2026-01,Dispatcher Commission,C1-01-03,D1 commission after correction,188.53,188.53,0,PASS,App saved-state Edit snapshot,10 percent of 1885.25
 2026-01,Factoring,C1-01-03,Factoring fee at 2.5 percent,47.13,47.13,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-financials.png,2.5 percent of 1885.25 rounds to 47.13
-2026-01,Invoices,All,Invoice count after C1-01-03 create attempt,2,1,-1,FAIL,QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png,Create Invoice returned Connection failed; the load remained ready to invoice and no second invoice appeared
+2026-01,Invoices,C1-01-03,Invoice total,1885.25,1885.25,0,PASS,QA-EVIDENCE/L10/2026-01-invoice-list-funded-c103.png,Invoice row equals saved load total; INV-2026-1007
+2026-01,Invoices,All,Invoice count after C1-01-03 creation,2,2,0,PASS,QA-EVIDENCE/L10/2026-01-invoice-list-funded-c103.png,Two invoices are listed after successful create following server restart
+2026-01,Invoices,All,Invoice list total after C1-01-03 funded,3696.25,3649.12,-47.13,FAIL,QA-EVIDENCE/L10/2026-01-invoice-list-funded-c103.png,Gross invoice rows total 3696.25; Total and Paid KPIs are lower by the $47.13 factoring fee
+2026-01,Account Receivables,All,Outstanding balance in aging buckets,0,0,0,PASS,QA-EVIDENCE/L10/2026-01-ar-funded-invoice.png,Both invoices are paid; overdue/part-paid aging buckets not tested
+2026-Q1,IFTA Setup,TX,Rate cents per gallon,20,20,0,PASS,QA-EVIDENCE/L10/2026-Q1-ifta-rates.png,Synthetic QA rate only; tax calculation not tested
+2026-Q2,IFTA Setup,TX,Rate cents per gallon,21,21,0,PASS,App snapshot Q2 table,Synthetic QA rate only; tax calculation not tested
+2026-Q3,IFTA Setup,TX,Rate cents per gallon,22,22,0,PASS,App snapshot Q3 table,Synthetic QA rate only; tax calculation not tested
+2026-Q4,IFTA Setup,TX,Rate cents per gallon,23,23,0,PASS,QA-EVIDENCE/L10/2026-Q4-ifta-rates.png,Synthetic QA rate only; tax calculation not tested
+2026-Q1,IFTA,Company fleet,Company taxable miles,24169,24169,0,PASS,QA-EVIDENCE/L10/2026-Q1-ifta-report.csv,40815 state headline less 16646 owner-operator miles
+2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,40815,40818,3,FAIL,QA-EVIDENCE/L10/2026-01-irp-state-miles.png,Displayed state rows sum 3 miles above the 40,815 headline
