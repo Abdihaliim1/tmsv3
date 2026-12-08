@@ -3638,6 +3638,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           notes: `Created from Planned Load ${plannedLoad.systemLoadNumber}. Trip: ${tripNumber}`,
         };
 
+        // Multi-stop: give every stop's state its share of the miles (IFTA/IRP).
+        const stopStates = [
+          ...(plannedLoad.pickups || []).map(p => p?.shipper?.state || ''),
+          ...(plannedLoad.deliveries || []).map(d => d?.consignee?.state || ''),
+        ];
+        const tripStateMiles = allocateStateMiles({ originState: draftLoad.originState, destState: draftLoad.destState, miles: draftLoad.miles, stopStates });
+        if (tripStateMiles.length > 0) draftLoad.stateMiles = tripStateMiles;
         const withCommission = withDispatcherCommission(draftLoad, dispatcher) as Load;
         // Percentage of company gross already includes detention — do not add it again.
         const payFields = computeStoredDriverPayFields(withCommission, driver as Driver | undefined);

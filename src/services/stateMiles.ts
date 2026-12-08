@@ -21,6 +21,8 @@ export function allocateStateMiles(input: {
   destState?: string;
   miles?: number;
   existing?: StateMileSegment[] | null;
+  /** Every stop's state in route order (pickups, then deliveries). */
+  stopStates?: string[];
 }): StateMileSegment[] {
   if (input.existing && input.existing.length > 0) {
     return input.existing
@@ -33,6 +35,9 @@ export function allocateStateMiles(input: {
 
   const miles = Number(input.miles) || 0;
   if (miles <= 0) return [];
+
+  const route = routeStates(input.stopStates);
+  if (route.length > 2) return splitAcrossStops(route, miles);
 
   const origin = String(input.originState || '').toUpperCase().trim();
   const dest = String(input.destState || '').toUpperCase().trim();
@@ -50,6 +55,33 @@ export function allocateStateMiles(input: {
     { state: origin, miles: half },
     { state: dest, miles: remainder },
   ];
+}
+
+/** Stop states in order, upper case, blanks dropped, repeats in a row merged. */
+function routeStates(stops?: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of stops || []) {
+    const st = String(raw || '').toUpperCase().trim();
+    if (st && out[out.length - 1] !== st) out.push(st);
+  }
+  return out;
+}
+
+/**
+ * Multi-stop load (owner rule): each leg between stops gets an equal share of
+ * the miles, split half to each end state, so middle states get miles too.
+ */
+function splitAcrossStops(route: string[], miles: number): StateMileSegment[] {
+  const legs = route.length - 1;
+  const byState = new Map<string, number>();
+  route.forEach((st, i) => {
+    const ends = (i === 0 ? 0 : 1) + (i === legs ? 0 : 1);
+    byState.set(st, (byState.get(st) || 0) + (miles / legs / 2) * ends);
+  });
+  const out = Array.from(byState, ([state, m]) => ({ state, miles: roundMiles(m) }));
+  const diff = roundMiles(miles - out.reduce((s, r) => s + r.miles, 0));
+  out[out.length - 1].miles = roundMiles(out[out.length - 1].miles + diff);
+  return out;
 }
 
 /** Aggregate segments across loads into state → miles. */
