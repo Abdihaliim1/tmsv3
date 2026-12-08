@@ -69,6 +69,8 @@ export interface CompanyProfile {
   invoicePrefix?: string;
   settlementPrefix?: string;
   factoringFeePercent?: number;
+  /** Default for new drivers: the driver gets the TONU fee (true unless set to false). */
+  tonuToDriverDefault?: boolean;
   iftaRates?: import('../services/iftaRates').IFTARateTable;
   defaultFooterText?: string;
   updatedAt: string;

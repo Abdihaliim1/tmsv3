@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
-import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -290,7 +290,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     payBase: isTonuWithoutStoredPay(load) ? 0 : (Number(load.driverBasePay) || loadPays[i].basePay),
     payDetention: Number(load.driverDetentionPay) || loadPays[i].detention,
     payLayover: Number(load.driverLayoverPay) || loadPays[i].layover,
-    payTonu: isTonuWithoutStoredPay(load) ? (Number(load.tonuFee) || 0) : loadPays[i].tonu,
+    payTonu: isTonuWithoutStoredPay(load) ? driverTonuFee(load, input.driver) : loadPays[i].tonu,
     dispatchFee: isDispatcher ? loadPays[i].basePay : getLoadDispatcherCommissionAmount(load),
   }));
 
@@ -423,14 +423,14 @@ export function hasStoredDriverPay(load: Load): boolean {
 export function driverLoadPay(load: Load, driver: Parameters<typeof calculateDriverPay>[1]): { basePay: number; detention: number; layover: number; tonu: number } {
   const tonuLoad = isTonuLoad(load);
   if (Number(load.driverTotalGross) > 0) {
-    return { basePay: (load.driverTotalGross || 0) + (tonuLoad ? 0 : (Number(load.tonuFee) || 0)), detention: 0, layover: 0, tonu: 0 };
+    return { basePay: (load.driverTotalGross || 0) + (tonuLoad ? 0 : driverTonuFee(load, driver)), detention: 0, layover: 0, tonu: 0 };
   }
   if (Number(load.driverBasePay) > 0) {
     return {
       basePay: load.driverBasePay || 0,
       detention: load.driverDetentionPay || 0,
       layover: load.driverLayoverPay || 0,
-      tonu: tonuLoad ? 0 : (Number(load.tonuFee) || 0),
+      tonu: tonuLoad ? 0 : driverTonuFee(load, driver),
     };
   }
   return driver ? driverLoadPayParts(load, driver) : { basePay: 0, detention: 0, layover: 0, tonu: 0 };
@@ -439,11 +439,11 @@ export function driverLoadPay(load: Load, driver: Parameters<typeof calculateDri
 /** Per-load driver pay parts with no stored pay; same rules as the save path. */
 export function driverLoadPayParts(load: Load, driver: Parameters<typeof calculateDriverPay>[1]): { basePay: number; detention: number; layover: number; tonu: number } {
   if (isTonuWithoutStoredPay(load)) {
-    return { basePay: Number(load.tonuFee) || 0, detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: 0 };
+    return { basePay: driverTonuFee(load, driver), detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: 0 };
   }
   const basePay = calculateDriverPay(load, driver);
   if (driver && resolveDriverPayment(driver).type === 'percentage') return { basePay, detention: 0, layover: 0, tonu: 0 };
-  return { basePay, detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: Number(load.tonuFee) || 0 };
+  return { basePay, detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: driverTonuFee(load, driver) };
 }
 
 /** Loads that block per-mile pay for having no miles (TONU pays its fee, not miles). */

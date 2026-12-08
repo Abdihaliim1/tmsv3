@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { Plus, UserCheck, Clock, Route, Shield, Search, Edit, Trash2, Eye, X, Download, UserX } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
+import { useCompany } from '../context/CompanyContext';
 import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInput, EmployeeType, AppRole } from '../types';
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
@@ -644,6 +645,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
   onSave,
 }) => {
   const { trucks } = useTMS();
+  const { companyProfile } = useCompany();
   const [formData, setFormData] = useState<Partial<NewDriverInput>>({
     employeeNumber: driver?.employeeNumber || driver?.driverNumber || '',
     updatedAt: driver?.updatedAt,
@@ -685,6 +687,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
         layover: driver?.payment?.layover || 0,
         fuelSurcharge: driver?.payment?.fuelSurcharge || false,
         weeklyInsurance: driver?.payment?.weeklyInsurance || 0,
+        tonuToDriver: driver ? driver.payment?.tonuToDriver !== false : companyProfile.tonuToDriverDefault !== false,
       };
     })(),
     payPercentage: hydrateDriverPaymentForm(driver || null).payPercentage,
@@ -1379,6 +1382,17 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
                   />
                   <label className="ml-2 block text-sm text-slate-900">Fuel Surcharge</label>
+                </div>
+                <div className="flex items-center pt-6">
+                  <input
+                    type="checkbox"
+                    id="payment-tonuToDriver"
+                    name="payment.tonuToDriver"
+                    checked={formData.payment?.tonuToDriver !== false}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                  />
+                  <label htmlFor="payment-tonuToDriver" className="ml-2 block text-sm text-slate-900">Driver gets TONU fee</label>
                 </div>
               </div>
             </div>

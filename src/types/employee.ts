@@ -80,6 +80,8 @@ export interface Employee {
     layover?: number;
     fuelSurcharge?: number | boolean;
     weeklyInsurance?: number;
+    /** TONU fee goes to the driver (default). false: the company keeps the TONU fee. */
+    tonuToDriver?: boolean;
   };
   taxType?: 'w2' | '1099';
   

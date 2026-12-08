@@ -17,6 +17,7 @@ import {
   getLoadDispatcherCommissionAmount,
   isTonuWithoutStoredPay,
   isTonuLoad,
+  driverGetsTonu,
 } from '../services/businessLogic';
 import {
   computeSettlementPay,
@@ -1972,7 +1973,7 @@ const Settlements: React.FC = () => {
                               const parts = driverLoadPayParts(load, driver);
                               payAmount = parts.basePay + parts.detention + parts.layover + parts.tonu;
                               if (isTonuWithoutStoredPay(load)) {
-                                payFormula = 'TONU fee + detention/layover';
+                                payFormula = driverGetsTonu(driver) ? 'TONU fee + detention/layover' : 'TONU kept by company; detention/layover only';
                               } else if (pay.type === 'per_mile') {
                                 payFormula = miles > 0
                                   ? `${miles} mi × $${pay.perMileRate.toFixed(2)}/mi`

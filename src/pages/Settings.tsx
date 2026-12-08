@@ -874,6 +874,20 @@ const Settings: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-1">
+                    <input
+                      type="checkbox"
+                      name="tonuToDriverDefault"
+                      checked={formData.tonuToDriverDefault !== false}
+                      onChange={(e) => { const on = e.target.checked; setFormData(prev => ({ ...prev, tonuToDriverDefault: on })); setSaved(false); }}
+                      className="h-4 w-4 text-blue-600 border-slate-300 rounded"
+                    />
+                    New drivers get the TONU fee
+                  </label>
+                  <p className="text-xs text-slate-500 mt-1">Starting value for the Driver gets TONU fee box on a new driver. Change it per driver on the driver's pay settings.</p>
+                </div>
+
+                <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Invoice Prefix
                   </label>

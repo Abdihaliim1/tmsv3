@@ -884,7 +884,7 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
     return load.driverBasePay + (load.driverDetentionPay || 0) + (load.driverLayoverPay || 0);
   }
 
-  if (isTonuWithoutStoredPay(load)) return calculateTonuOnlyPay(load);
+  if (isTonuWithoutStoredPay(load)) return calculateTonuOnlyPay(load, driver);
 
   // PRIORITY 3: Calculate from resolved payment profile
   const loadRate = getLoadRevenue(load);
@@ -905,7 +905,7 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
       return 0;
     }
     const base = getDriverPercentageBaseAmount(load, driver) * pay.percentageFraction;
-    const passThrough = (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + (Number(load.tonuFee) || 0);
+    const passThrough = (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + driverTonuFee(load, driver);
     return roundMoney(base + passThrough);
   }
 
@@ -945,8 +945,18 @@ export function isTonuWithoutStoredPay(load: Load): boolean {
     !(Number(load.driverBasePay) > 0);
 }
 
-export function calculateTonuOnlyPay(load: Load): number {
-  return roundMoney((Number(load.tonuFee) || 0) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0));
+/** Driver setting: does the TONU fee go to the driver? Yes unless turned off. */
+export function driverGetsTonu(driver?: Partial<Driver> | null): boolean {
+  return driver?.payment?.tonuToDriver !== false;
+}
+
+/** TONU fee owed to this driver (0 when the company keeps TONU). */
+export function driverTonuFee(load: Partial<Load>, driver?: Partial<Driver> | null): number {
+  return driverGetsTonu(driver) ? (Number(load.tonuFee) || 0) : 0;
+}
+
+export function calculateTonuOnlyPay(load: Load, driver?: Partial<Driver> | null): number {
+  return roundMoney(driverTonuFee(load, driver) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0));
 }
 
 /**
@@ -995,7 +1005,7 @@ export function computeStoredDriverPayFields(
 
   if (isTonuLoad(load)) {
     // TONU: the fee once plus detention/layover, never linehaul pay.
-    const tonuPay = calculateTonuOnlyPay({ ...load, detentionAmount: 0, layoverAmount: 0 } as Load);
+    const tonuPay = driverTonuFee(load, driver);
     const det = coerceMoney(load.detentionAmount);
     const lay = coerceMoney(load.layoverAmount);
     return { driverBasePay: tonuPay, driverDetentionPay: det, driverLayoverPay: lay, driverTotalGross: roundMoney(tonuPay + det + lay) };
@@ -1208,7 +1218,7 @@ function estimateDriverLoadPay(load: Load, driver: Driver): number {
   const base = calculateDriverPay(load, driver);
   const hasStored = Number(load.driverTotalGross) > 0 || Number(load.driverBasePay) > 0;
   if (hasStored || isTonuWithoutStoredPay(load) || resolveDriverPayment(driver).type === 'percentage') return base;
-  return roundMoney(base + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + (Number(load.tonuFee) || 0));
+  return roundMoney(base + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + driverTonuFee(load, driver));
 }
 
 export function calculateAccruedDriverPay(
