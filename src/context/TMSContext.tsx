@@ -2127,10 +2127,17 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     invoiceId: string,
     payment: Omit<Payment, 'id' | 'invoiceId' | 'createdAt'>
   ): Promise<Invoice> => {
-    const invoice = invoices.find(inv => inv.id === invoiceId);
+    // Read the ref, not render state: a second payment from the same closure
+    // must build on the first one.
+    const invoice = invoicesRef.current.find(inv => inv.id === invoiceId);
     if (!invoice) throw new Error('Invoice not found');
 
-    const { invoice: updated } = addPaymentToInvoice(invoice, payment);
+    const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
+    const updated: Invoice = {
+      ...withPayment,
+      ...(payment.method ? { paymentMethod: payment.method } : {}),
+      ...(payment.reference ? { paymentReference: payment.reference } : {}),
+    };
     const loadIds = Array.from(
       new Set([
         ...(invoice.loadId ? [invoice.loadId] : []),
@@ -2170,6 +2177,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
     });
 
+    invoicesRef.current = invoicesRef.current.map(inv => (inv.id === invoiceId ? updated : inv));
     setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? updated : inv)));
     if (linkedLoadDocs.length > 0) setLoads(nextLoads);
     return updated;

@@ -190,12 +190,7 @@ const AccountReceivables: React.FC = () => {
         reference: paymentReference || undefined,
       });
 
-      if (paymentMethod || paymentReference) {
-        updateInvoice(invoice.id, {
-          paymentMethod,
-          paymentReference: paymentReference || undefined,
-        });
-      }
+      // Method and reference are saved with the payment itself.
     } catch (error: any) {
       alert(error?.message || 'Failed to record payment');
     }
