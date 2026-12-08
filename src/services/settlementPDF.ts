@@ -505,7 +505,8 @@ export const generateDriverSettlementPDF = async (
   const payShareLabel = isDispatcher ? 'DISPATCH COMMISSION' : 'DRIVER GROSS SHARE';
   const loadCols = ['LOAD #', 'DATE', 'ROUTE', 'COMPANY GROSS', payShareLabel];
   // Wider LOAD # so CORE-TEST-* style numbers fit; route may wrap with dynamic row height
-  const loadW = [1.45, 0.95, 2.45, 1.15, 1.15];
+  // Full content width (7.5in); last column wide enough for 'DRIVER GROSS SHARE'.
+  const loadW = [1.35, 0.85, 2.30, 1.30, 1.70];
 
   const headH = drawTableHeader(doc, margin, y, loadW, loadCols);
   y += headH;
@@ -732,6 +733,7 @@ export const generateDriverSettlementPDF = async (
   /** ====== DEDUCTIONS MATRIX ====== */
   y = ensurePageSpace(doc, y, 1.0, margin);
 
+  y += 0.12; // keep the title clear of the earnings total above
   drawText(doc, 'DEDUCTIONS', margin, y, { size: FONT_SIZES.header, bold: true });
   y += 0.12;
 
@@ -827,6 +829,18 @@ export const generateDriverSettlementPDF = async (
 
   y = ensurePageSpace(doc, y, 0.9, margin);
   y += drawSummaryBox(doc, boxX, y, boxW, 'TOTAL DEDUCTIONS', formatCurrency(totalDeductions)) + 0.16;
+
+  // Taxes and lumper add-back change net too: show them so the page adds up.
+  const taxTotal = Number(settlement.taxes?.total) || 0;
+  const lumperBack = Number(settlement.lumperReimbursement) || 0;
+  const netAdjustments = [
+    ...(taxTotal > 0 ? [{ label: 'TAXES WITHHELD', value: formatCurrency(taxTotal) }] : []),
+    ...(lumperBack > 0 ? [{ label: 'LUMPER REIMBURSEMENT (ADDED)', value: formatCurrency(lumperBack) }] : []),
+  ];
+  if (netAdjustments.length > 0) {
+    y = ensurePageSpace(doc, y, 0.5, margin);
+    y += drawTotalsBand(doc, boxX, y, boxW, netAdjustments) + 0.16;
+  }
 
   y = ensurePageSpace(doc, y, 0.9, margin);
   y += drawSummaryBox(doc, boxX, y, boxW, 'NET SETTLEMENT AMOUNT', formatCurrency(netPay)) + 0.18;
