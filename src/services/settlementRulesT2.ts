@@ -460,3 +460,9 @@ export function isLoadEligibleForSettlement(load: Load, type: 'driver' | 'dispat
 export function canMarkSettlementPaid(status?: string): boolean {
   return status === 'processed';
 }
+
+/** Next generated settlement number after a taken one (ST-2026-1004 -> ST-2026-1005); null if not generated. */
+export function nextFreeSettlementNumber(taken: string): string | null {
+  const m = /^([A-Z]+-\d{4}-)(\d+)$/.exec(String(taken || '').trim());
+  return m ? `${m[1]}${Number(m[2]) + 1}` : null;
+}

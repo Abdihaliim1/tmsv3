@@ -54,7 +54,7 @@ import {
 } from '../services/firestoreService';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { buildInvoiceSyncFromFactoringTx } from '../services/factoringFunding';
-import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid } from '../services/settlementRulesT2';
+import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid, nextFreeSettlementNumber } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
 import { grandTotalForNewLoad, grandTotalPatchForUpdate } from '../services/loadTotals';
@@ -2290,8 +2290,25 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ): Promise<string> => {
     const settlementId = generateShortId();
-    const settlementNumber =
+    let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
+    // Settlement numbers are never reused: a deleted settlement keeps its number,
+    // so a taken generated number (PREFIX-YEAR-N) moves on to the next one.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await claimUniqueKey({
+          tenantId: tenantId || 'default',
+          kind: 'settlementNumber',
+          value: settlementNumber,
+          entityId: settlementId,
+        });
+        break;
+      } catch (err) {
+        const next = nextFreeSettlementNumber(settlementNumber);
+        if (!next || attempt >= 50 || !/already exists/i.test(String((err as Error)?.message))) throw err;
+        settlementNumber = next;
+      }
+    }
     const payeeEmployee = employees.find(e => e.id === (input.driverId || input.dispatcherId || input.payeeId));
     const newSettlement: Settlement = {
       ...input,
@@ -2300,13 +2317,6 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       settlementNumber,
       createdAt: input.createdAt || new Date().toISOString(),
     };
-
-    await claimUniqueKey({
-      tenantId: tenantId || 'default',
-      kind: 'settlementNumber',
-      value: settlementNumber,
-      entityId: settlementId,
-    });
 
     const requestedLinkIds = options?.linkLoadIds || input.loadIds || [];
     const linkAs = options?.linkAs || (input.type === 'dispatcher' ? 'dispatcher' : 'driver');
@@ -2521,14 +2531,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     setSettlements(prev => prev.filter(s => s.id !== id));
     setLoads(nextLoads);
-    if (settlement.settlementNumber) {
-      releaseUniqueKey({
-        tenantId: tid,
-        kind: 'settlementNumber',
-        value: settlement.settlementNumber,
-        entityId: id,
-      }).catch(() => {});
-    }
+    // The settlement number stays claimed so it is never given to a new settlement.
   };
 
   const addExpense = async (input: NewExpenseInput): Promise<void> => {
