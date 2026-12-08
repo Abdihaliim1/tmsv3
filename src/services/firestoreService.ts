@@ -540,6 +540,17 @@ export const deleteDispatcher = (tenantId: string, id: string) => deleteDocument
 export const deleteCustomer = (tenantId: string, id: string) => deleteDocument(tenantId, 'customers', id);
 export const deletePlannedLoad = (tenantId: string, id: string) => deleteDocument(tenantId, 'plannedLoads', id);
 
+/** Fetch one load, for example after a document upload changed it on the server. */
+export async function getLoadById(tenantId: string, id: string): Promise<Load | null> {
+  const snap = await getDoc(getDocRef(tenantId, 'loads', id));
+  if (!snap.exists()) return null;
+  const data = snap.data() as Record<string, unknown>;
+  const ts = data.updatedAt as { toDate?: () => Date } | undefined;
+  // The upload writes a server timestamp; the app keeps updatedAt as text.
+  const updatedAt = ts && typeof ts.toDate === 'function' ? ts.toDate().toISOString() : data.updatedAt;
+  return { ...data, updatedAt, id: snap.id } as Load;
+}
+
 /** Fetch a single planned load (avoids list/orderBy races during Rate Con attach → dispatch). */
 export async function getPlannedLoad(
   tenantId: string,

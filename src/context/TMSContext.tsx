@@ -48,7 +48,7 @@ import {
   deleteFactoringTransaction as firestoreDeleteFactoringTransaction,
   deleteBroker as firestoreDeleteBroker, deleteCustomer as firestoreDeleteCustomer,
   deletePlannedLoad as firestoreDeletePlannedLoad, deleteTrip as firestoreDeleteTrip,
-  getPlannedLoad, updateDocument as firestoreUpdateDocument, updateDocumentWithVersion, batchPatchLoads,
+  getPlannedLoad, getLoadById, updateDocument as firestoreUpdateDocument, updateDocumentWithVersion, batchPatchLoads,
   loadEmployeesForUser, loadSettlementsForUser,
   batchSave
 } from '../services/firestoreService';
@@ -126,6 +126,8 @@ interface TMSContextType {
   kpis: KPIMetrics;
   addLoad: (load: NewLoadInput) => Promise<void>;
   updateLoad: (id: string, load: Partial<Load>, reason?: string) => Promise<void>;
+  /** Re-read one load from the database (after a document upload) without a page reload. */
+  refreshLoad?: (id: string) => Promise<void>;
   updateLoadStatus: (id: string, newStatus: LoadStatus, statusChangeInfo: StatusChangeInfo) => Promise<void>;
   deleteLoad: (id: string, force?: boolean) => Promise<void>;
   addEmployee: (employee: NewEmployeeInput) => Promise<void>;
@@ -1224,6 +1226,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
    * @param newStatus - New status to set
    * @param statusChangeInfo - Required info: changedByName, changedByRole, optional note
    */
+  const refreshLoad = async (id: string): Promise<void> => {
+    const fresh = await getLoadById(tenantId || 'default', id);
+    if (fresh) setLoads(prev => prev.map(l => (l.id === id ? { ...l, ...fresh } : l)));
+  };
+
   const updateLoadStatus = async (
     id: string,
     newStatus: LoadStatus,
@@ -3897,6 +3904,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       kpis,
       addLoad,
       updateLoad,
+      refreshLoad,
       updateLoadStatus,
       deleteLoad,
       addEmployee,
