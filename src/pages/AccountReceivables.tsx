@@ -24,7 +24,9 @@ import {
   summarizeFactoredLoads,
 } from '../services/factoringFunding';
 import { generateInvoicePDF } from '../services/invoicePDF';
-import { rowsToCsv } from '../services/dataSafety';
+import { rowsToCsv, canShowInvoiceDelete } from '../services/dataSafety';
+import { useAuth } from '../context/AuthContext';
+import { isPaidByFactor } from '../services/factoringFundingFlow';
 import { useDebounce } from '../utils/debounce';
 import { resolveDefaultFactoringPercent } from '../services/businessLogic';
 import {
@@ -42,6 +44,7 @@ const AccountReceivables: React.FC = () => {
   
   // Get company profile for PDF generation
   const { companyProfile } = useCompany();
+  const { user: authUser } = useAuth();
   
   const [activeTab, setActiveTab] = useState<TabType>('invoices');
   
@@ -698,6 +701,7 @@ const AccountReceivables: React.FC = () => {
                                         <Download size={16} />
                                         Download PDF
                                       </button>
+                                      {canShowInvoiceDelete(authUser?.role, invoice, isPaidByFactor(invoice, loads)) && (
                                       <button
                                         onClick={() => {
                                           if (window.confirm('Are you sure you want to delete this invoice?')) {
@@ -710,6 +714,7 @@ const AccountReceivables: React.FC = () => {
                                         <Trash2 size={16} />
                                         Delete
                                       </button>
+                                      )}
                                     </div>
                                   </div>
                                 )}

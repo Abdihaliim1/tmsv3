@@ -1,4 +1,5 @@
 import { CustomerEntity, Driver, Load, Settlement } from '../types';
+import { hasPermission } from './rbac';
 
 /** CSV formula injection protection. Numeric values stay numeric. */
 export function csvCell(value: unknown): string {
@@ -161,4 +162,9 @@ export async function deleteThenUpdate(
   } catch (error) {
     onError(error);
   }
+}
+
+/** Delete shows only for roles that may delete invoices, and never on a paid invoice. */
+export function canShowInvoiceDelete(role: string | undefined, invoice: { status?: string }, paidByFactor = false): boolean {
+  return !!role && hasPermission(role as never, 'invoices', 'delete') && canMutateInvoice(invoice.status) && !paidByFactor;
 }

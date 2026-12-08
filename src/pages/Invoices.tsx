@@ -19,6 +19,7 @@ import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
+import { canShowInvoiceDelete } from '../services/dataSafety';
 import { buildInvoiceFactoringFields, canMarkLoadsFunded, isPaidByFactor, markAllFundedFlow, markLoadFundedFlow } from '../services/factoringFundingFlow';
 import { getInvoiceStatusDisplay } from '../services/invoiceStatusDisplay';
 import { buildFactoringTransactionPatch, buildInvoiceFundingMenuPatch } from '../services/factoringFunding';
@@ -1954,7 +1955,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                               <Download size={16} />
                               Download PDF
                             </button>
-                            {authUser && hasPermission(authUser.role, 'invoices', 'delete') && (
+                            {canShowInvoiceDelete(authUser?.role, invoice, isPaidByFactor(invoice, loads)) && (
                             <button
                               onClick={() => {
                                 if (window.confirm('Are you sure you want to delete this invoice?')) {
