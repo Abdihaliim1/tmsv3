@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import { 
   FileText, DollarSign, Clock, AlertTriangle, Download, CheckCircle, Trash2, 
@@ -50,7 +51,7 @@ const AccountReceivables: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('invoices');
   
   // Invoice tab state
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useRememberedState<string>('ar.status', '');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [currentPage, setCurrentPage] = useState(1);

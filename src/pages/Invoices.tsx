@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import {
   FileText, Plus, Search, ChevronLeft, ChevronRight,
@@ -1536,12 +1537,12 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
   const { companyProfile } = useCompany();
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-  const [statusFilter, setStatusFilter] = useState<string>('');
-  const [factoredFilter, setFactoredFilter] = useState<'all' | 'factored' | 'not_factored'>('all');
-  const [factoringCompanyFilter, setFactoringCompanyFilter] = useState('');
-  const [fundingStatusFilter, setFundingStatusFilter] = useState('');
-  const [customerFilter, setCustomerFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useRememberedState<string>('invoices.status', '');
+  const [factoredFilter, setFactoredFilter] = useRememberedState<'all' | 'factored' | 'not_factored'>('invoices.factored', 'all');
+  const [factoringCompanyFilter, setFactoringCompanyFilter] = useRememberedState('invoices.factor', '');
+  const [fundingStatusFilter, setFundingStatusFilter] = useRememberedState('invoices.funding', '');
+  const [customerFilter, setCustomerFilter] = useRememberedState('invoices.customer', '');
+  const [monthFilter, setMonthFilter] = useRememberedState('invoices.month', '');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [dueFrom, setDueFrom] = useState('');

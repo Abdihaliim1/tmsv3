@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Printer, RefreshCw, Eye, Trash2, DollarSign, Users, Clock, Calculator, Search, X, Truck, MapPin, Calendar, CheckCircle } from 'lucide-react';
@@ -219,9 +220,9 @@ const Settlements: React.FC = () => {
   const [tonuDeduction, setTonuDeduction] = useState<number>(0);
   const [layoverDeduction, setLayoverDeduction] = useState<number>(0);
   const [detentionDeduction, setDetentionDeduction] = useState<number>(0);
-  const [driverFilter, setDriverFilter] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('');
-  const [weekFilter, setWeekFilter] = useState<string>('');
+  const [driverFilter, setDriverFilter] = useRememberedState<string>('settlements.driver', '');
+  const [statusFilter, setStatusFilter] = useRememberedState<string>('settlements.status', '');
+  const [weekFilter, setWeekFilter] = useRememberedState<string>('settlements.week', '');
   /** Weekly = ISO week picker; custom = explicit date range (replaces unrestricted "Show all"). */
   const [periodMode, setPeriodMode] = useState<'week' | 'custom'>('week');
   const [customPeriodStart, setCustomPeriodStart] = useState<string>('');

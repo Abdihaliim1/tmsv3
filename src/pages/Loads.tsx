@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import {
   Calendar, Plus, Search, Eye, Edit, Copy, ChevronLeft, ChevronRight,
@@ -728,11 +729,11 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
 
   // State
-  const [deliveryFilter, setDeliveryFilter] = useState<'future' | 'today' | 'past' | 'all'>('today');
+  const [deliveryFilter, setDeliveryFilter] = useRememberedState<'future' | 'today' | 'past' | 'all'>('loads.delivery', 'today');
   const [alertLoadIds, setAlertLoadIds] = useState<string[] | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
