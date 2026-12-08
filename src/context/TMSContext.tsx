@@ -57,6 +57,7 @@ import { buildInvoiceSyncFromFactoringTx } from '../services/factoringFunding';
 import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid } from '../services/settlementRulesT2';
 import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
 import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
+import { grandTotalForNewLoad, grandTotalPatchForUpdate } from '../services/loadTotals';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
@@ -686,6 +687,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const newLoad: Load = withAllocatedStateMiles({
       ...sanitizedInput,
       ...withCommission,
+      grandTotal: grandTotalForNewLoad(sanitizedInput),
       id: newLoadId,
       status: requestedStatus,
       loadNumber,
@@ -965,6 +967,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updatedLoad = {
       ...oldLoad,
       ...sanitizedUpdates,
+      ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
       ...commissionPatch,
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
