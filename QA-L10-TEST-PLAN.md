@@ -39,25 +39,27 @@ npm ci
 npm install -g firebase-tools
 ```
 
+The L10 commands use their own ports (app 4442, Firestore 8185, Auth 9399, Storage 9299), so they can run while another copy of the app uses the standard ports.
+
 Every day, window 1 (keeps the data in the `emulator-data` folder):
 
 ```bash
-npm run emulators
+npm run emulators:l10
 ```
 
 First day only, window 2, after window 1 says "All emulators ready". This makes the logins and an empty company. It adds no loads:
 
 ```bash
-npm run seed:clean
+npm run seed:clean:l10
 ```
 
 Every day, window 2 (the app):
 
 ```bash
-npm run dev:test
+npm run dev:l10
 ```
 
-Open http://localhost:4441 in the browser.
+Open http://localhost:4442 in the browser.
 
 Logins (password `Test123!` for all, emulator only):
 

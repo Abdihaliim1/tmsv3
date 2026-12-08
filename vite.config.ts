@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
       server: {
-        port: 4441,
+        port: Number(env.VITE_DEV_PORT) || 4441,
         host: '0.0.0.0',
       },
       plugins: [react()],

@@ -11,15 +11,17 @@ Read `QA-L10-TEST-PLAN.md` at the repo root first. It is your full plan: the set
 6. No em dash characters in anything you write.
 
 ## Start
+Use your own worktree on branch `qa/l10` (made from `origin/rules/t6t`), with its own `emulator-data` folder. The L10 commands use their own ports (app 4442, Firestore 8185, Auth 9399, Storage 9299, emulator UI 4010), so they run next to another copy of the app on the standard ports (4441, 8085, 9099, 9199). Do not stop or touch the other copy.
+
 1. Run `npm ci`.
-2. Run `npm run emulators` (it imports from and exports to `emulator-data`).
-3. When the emulators are ready, run `npm run seed:clean` once. It makes the 6 logins and an empty Test Company.
-4. Run `npm run dev:test` and open http://localhost:4441.
+2. Run `npm run emulators:l10` (it imports from and exports to `emulator-data`).
+3. When the emulators are ready, run `npm run seed:clean:l10` once. It makes the 6 logins and an empty Test Company.
+4. Run `npm run dev:l10` and open http://localhost:4442.
 5. Enter data as `admin@test.local`, password `Test123!`.
 
 ## Keeping the data (very important)
 - The emulators save data only when they stop cleanly. Stop them with one Ctrl+C (SIGINT) and wait for "Export complete".
-- To save a checkpoint without stopping, run `firebase emulators:export ./emulator-data --project demo-tms-test --force`.
+- To save a checkpoint without stopping, run `firebase emulators:export ./emulator-data --config firebase.l10.json --project demo-tms-test --force`.
 - After each month of data, export, then commit `emulator-data/` and your results to your own branch `qa/l10` (made from `rules/t6t`), and push only `qa/l10`. Your machine may be wiped; the pushed branch is the only safe copy.
 
 ## What to enter (from the plan)

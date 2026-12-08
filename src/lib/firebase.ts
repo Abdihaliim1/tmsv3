@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import { emulatorPorts } from './emulatorPorts';
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage, connectStorageEmulator } from "firebase/storage";
@@ -54,8 +55,9 @@ export const storage = getStorage(app);
 
 export const USING_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
 if (USING_EMULATOR) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8085);
-  connectStorageEmulator(storage, '127.0.0.1', 9199);
+  const ports = emulatorPorts(import.meta.env as unknown as Record<string, string | undefined>);
+  connectAuthEmulator(auth, `http://127.0.0.1:${ports.auth}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', ports.firestore);
+  connectStorageEmulator(storage, '127.0.0.1', ports.storage);
 }
 

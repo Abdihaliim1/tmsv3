@@ -16,6 +16,9 @@
     "prepare": "husky",
     "emulators": "firebase emulators:start --project demo-tms-test --import=./emulator-data --export-on-exit=./emulator-data",
     "dev:test": "vite --mode test",
+    "emulators:l10": "firebase emulators:start --config firebase.l10.json --project demo-tms-test --import=./emulator-data --export-on-exit=./emulator-data",
+    "dev:l10": "vite --mode l10",
+    "seed:clean:l10": "SEED_MODE=clean FIRESTORE_EMULATOR_HOST=127.0.0.1:8185 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9399 node scripts/seed-test-data.mjs",
     "seed:test": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs",
     "seed:clean": "SEED_MODE=clean FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs",
     "test:rules": "firebase emulators:exec --only firestore,auth --project demo-tmsv3-rules \"npx vitest run --config vitest.rules.config.ts\""
