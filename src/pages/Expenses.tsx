@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { useFormErrors, FormErrorSummary } from '../components/FormErrors';
 import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -49,6 +50,8 @@ const Expenses: React.FC = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const expenseDialogRef = React.useRef<HTMLDivElement>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const { errors: expenseFieldErrors, validate: validateExpenseFields, clear: clearExpenseFieldErrors } = useFormErrors();
+  React.useEffect(() => { if (!isAddModalOpen && !isEditModalOpen) clearExpenseFieldErrors(); }, [isAddModalOpen, isEditModalOpen, clearExpenseFieldErrors]);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   useModalKeyboard(isAddModalOpen || isEditModalOpen, () => {
     setIsAddModalOpen(false);
@@ -669,8 +672,10 @@ const Expenses: React.FC = () => {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={async (e) => {
+            <form noValidate onSubmit={async (e) => {
               e.preventDefault();
+              // Field errors show in the dialog, not as the browser's pop-up.
+              if (!validateExpenseFields(e.currentTarget)) return;
               const amount = Number(formData.amount);
               if (!Number.isFinite(amount) || amount <= 0) {
                 alert('Expense amount must be greater than zero.');
@@ -727,13 +732,14 @@ const Expenses: React.FC = () => {
                 alertOnce(err, err instanceof Error ? err.message : 'Failed to save expense.');
               }
             }} className="p-6 space-y-6">
+              <FormErrorSummary errors={expenseFieldErrors} />
               {/* Basic Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-expense-type" className="block text-sm font-medium text-slate-700 mb-2">
                     Expense Type <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <select id="expense-expense-type"
                     required
                     value={formData.type || 'other'}
                     onChange={(e) => {
@@ -753,10 +759,10 @@ const Expenses: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-date" className="block text-sm font-medium text-slate-700 mb-2">
                     Date <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <input id="expense-date"
                     type="date"
                     required
                     value={formData.date}
@@ -768,10 +774,10 @@ const Expenses: React.FC = () => {
 
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-description" className="block text-sm font-medium text-slate-700 mb-2">
                   Description <span className="text-red-500">*</span>
                 </label>
-                <textarea
+                <textarea id="expense-description"
                   required
                   maxLength={MAX_DESCRIPTION_LENGTH}
                   value={formData.description || ''}
@@ -788,10 +794,10 @@ const Expenses: React.FC = () => {
               {/* Driver/Truck/Load Selection */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-driver" className="block text-sm font-medium text-slate-700 mb-2">
                     Driver
                   </label>
-                  <select
+                  <select id="expense-driver"
                     value={selectedDriverId}
                     onChange={(e) => {
                       setSelectedDriverId(e.target.value);
@@ -808,10 +814,10 @@ const Expenses: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-truck-id" className="block text-sm font-medium text-slate-700 mb-2">
                     Truck ID
                   </label>
-                  <input
+                  <input id="expense-truck-id"
                     type="text"
                     value={selectedTruckId}
                     onChange={(e) => setSelectedTruckId(e.target.value)}
@@ -820,10 +826,10 @@ const Expenses: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-linked-load" className="block text-sm font-medium text-slate-700 mb-2">
                     Linked Load
                   </label>
-                  <select
+                  <select id="expense-linked-load"
                     value={selectedLoadId}
                     onChange={(e) => setSelectedLoadId(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -844,10 +850,10 @@ const Expenses: React.FC = () => {
 
               {/* Amount */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-amount" className="block text-sm font-medium text-slate-700 mb-2">
                   Amount ($) <span className="text-red-500">*</span>
                 </label>
-                <input
+                <input id="expense-amount"
                   type="number"
                   required
                   min="0.01"
@@ -874,14 +880,14 @@ const Expenses: React.FC = () => {
               {formData.type === 'fuel' && (
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">State <span className="text-red-500">*</span></label>
-                    <input value={formData.state || ''} maxLength={2} required
+                    <label htmlFor="expense-state" className="block text-sm font-medium text-slate-700 mb-2">State <span className="text-red-500">*</span></label>
+                    <input id="expense-state" value={formData.state || ''} maxLength={2} required
                       onChange={e => setFormData({ ...formData, state: e.target.value.toUpperCase() })}
                       className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="TX" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Gallons <span className="text-red-500">*</span></label>
-                    <input type="number" min="0.01" step="0.001" required value={formData.gallons || ''}
+                    <label htmlFor="expense-gallons" className="block text-sm font-medium text-slate-700 mb-2">Gallons <span className="text-red-500">*</span></label>
+                    <input id="expense-gallons" type="number" min="0.01" step="0.001" required value={formData.gallons || ''}
                       onChange={e => setFormData({ ...formData, gallons: Number(e.target.value) || 0 })}
                       className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0.000" />
                   </div>
@@ -890,10 +896,10 @@ const Expenses: React.FC = () => {
 
               {/* Receipt Upload */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-receipt-optional" className="block text-sm font-medium text-slate-700 mb-2">
                   Receipt (Optional)
                 </label>
-                <input
+                <input id="expense-receipt-optional"
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
                   disabled={uploadingReceipt}
@@ -937,10 +943,10 @@ const Expenses: React.FC = () => {
 
               {/* Status */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-status" className="block text-sm font-medium text-slate-700 mb-2">
                   Status
                 </label>
-                <select
+                <select id="expense-status"
                     value={formData.status || 'pending'}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as Expense['status'] })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"

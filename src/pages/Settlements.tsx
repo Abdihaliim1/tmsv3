@@ -731,7 +731,13 @@ const Settlements: React.FC = () => {
   };
 
   // Generate settlement
+  // Generate Settlement problems show inside the dialog, not as a browser pop-up.
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const showGenerateError = (message: string) => setGenerateError(message);
+  useEffect(() => { setGenerateError(null); }, [isModalOpen, selectedDriverId, selectedDispatcherId, settlementType]);
+
   const handleGenerateSettlement = async () => {
+    setGenerateError(null);
     const currentPayeeId = settlementType === 'driver' ? selectedDriverId : selectedDispatcherId;
     // Only settle loads currently visible in the eligibility list (prevents cross-week ghosts)
     const visibleIds = new Set(availableLoads.map(l => l.id));
@@ -740,7 +746,7 @@ const Settlements: React.FC = () => {
       setSelectedLoads(loadsToSettle);
     }
     if (!currentPayeeId || loadsToSettle.length === 0) {
-      alert(`Please select a ${settlementType} and at least one load in the current filter`);
+      showGenerateError(`Please select a ${settlementType} and at least one load in the current filter`);
       return;
     }
 
@@ -751,7 +757,7 @@ const Settlements: React.FC = () => {
       isLoadSettledForType(l, settlementType, settlements)
     );
     if (alreadySettled.length > 0) {
-      alert(
+      showGenerateError(
         `${alreadySettled.length} selected load(s) are already on a ${settlementType} settlement. ` +
         `Refresh and select unpaid loads only.`
       );
@@ -765,12 +771,12 @@ const Settlements: React.FC = () => {
         const pay = resolveDriverPayment(driver);
         if (pay.type === 'per_mile') {
           if (pay.perMileRate <= 0) {
-            alert('This driver has no per-mile rate set. Open Employees and set e.g. $0.65/mi before generating a settlement.');
+            showGenerateError('This driver has no per-mile rate set. Open Employees and set e.g. $0.65/mi before generating a settlement.');
             return;
           }
           const zeroMileLoads = perMileZeroMileLoads(selectedLoadObjs);
           if (zeroMileLoads.length > 0) {
-            alert(
+            showGenerateError(
               `${zeroMileLoads.length} selected load(s) have 0 miles. Per-mile pay cannot be calculated.\n\n` +
               `Add miles on: ${zeroMileLoads.map(l => l.loadNumber).join(', ')}`
             );
@@ -879,12 +885,12 @@ const Settlements: React.FC = () => {
       includeDriverDeductions: settlementType === 'driver',
     });
     if (!validation.valid) {
-      alert(`Cannot save settlement:\n\n${validation.errors.join('\n')}`);
+      showGenerateError(`Cannot save settlement:\n\n${validation.errors.join('\n')}`);
       return;
     }
 
     if (payResult.grossPay <= 0) {
-      alert(
+      showGenerateError(
         settlementType === 'dispatcher'
           ? 'Cannot create a dispatcher settlement with $0 commission. Set the dispatcher commission rate on their employee profile (and/or on each load), then try again.'
           : 'Cannot create a settlement with $0 gross pay. Check driver pay rate and load miles/revenue.'
@@ -893,7 +899,7 @@ const Settlements: React.FC = () => {
     }
 
     if (!activePeriodBounds) {
-      alert(
+      showGenerateError(
         periodMode === 'custom'
           ? 'Set a valid custom date range (start ≤ end) before generating a settlement.'
           : 'Select a settlement week before generating.'
@@ -908,7 +914,7 @@ const Settlements: React.FC = () => {
       return d < activePeriodBounds.start || d > activePeriodBounds.end;
     });
     if (outsidePeriod.length > 0) {
-      alert(
+      showGenerateError(
         `Cannot create settlement — ${outsidePeriod.length} selected load(s) fall outside the settlement period ` +
           `(${formatLocalDate(activePeriodBounds.start)} – ${formatLocalDate(activePeriodBounds.end)}):\n\n` +
           outsidePeriod
@@ -942,7 +948,7 @@ const Settlements: React.FC = () => {
       loadDates: selectedLoadObjs.map(getLoadSettlementDate).filter((d): d is Date => !!d),
     });
     if (!resolvedPeriod) {
-      alert('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
+      showGenerateError('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
       return;
     }
     const periodStartDate = resolvedPeriod.start;
@@ -953,17 +959,17 @@ const Settlements: React.FC = () => {
       cashAdvance: advancesDeduction, other: otherDeduction,
       tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
     });
-    if (!manualCheck.ok) { alert(manualCheck.error); return; }
+    if (!manualCheck.ok) { showGenerateError(manualCheck.error); return; }
     const weekStart = periodStartDate;
     const weekEnd = periodEndDate;
 
     if (loadsSpanMultipleWeeks(selectedLoadObjs)) {
-      alert('Choose loads from one week.');
+      showGenerateError('Choose loads from one week.');
       return;
     }
     const selectedDriver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
     if (selectedDriver && selectedDriver.type === 'Company' && !selectedDriver.taxType) {
-      alert('Set the tax type (W-2 or 1099) in the driver profile.');
+      showGenerateError('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
     }
     const loadWeek = settlementWeekFromLoads(selectedLoadObjs);
@@ -1840,8 +1846,8 @@ const Settlements: React.FC = () => {
                   ) : (
                     <div className="grid grid-cols-2 gap-3 md:col-span-1">
                       <div>
-                        <label className="block text-sm font-medium text-blue-800 mb-1">From</label>
-                        <input
+                        <label htmlFor="settle-from" className="block text-sm font-medium text-blue-800 mb-1">From</label>
+                        <input id="settle-from"
                           type="date"
                           value={customPeriodStart}
                           onChange={(e) => {
@@ -1852,8 +1858,8 @@ const Settlements: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-blue-800 mb-1">To</label>
-                        <input
+                        <label htmlFor="settle-to" className="block text-sm font-medium text-blue-800 mb-1">To</label>
+                        <input id="settle-to"
                           type="date"
                           value={customPeriodEnd}
                           onChange={(e) => {
@@ -2028,8 +2034,8 @@ const Settlements: React.FC = () => {
                       <>
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Insurance</label>
-                            <input
+                            <label htmlFor="settle-insurance" className="block text-sm text-slate-600 mb-1">Insurance</label>
+                            <input id="settle-insurance"
                               type="number"
                               value={insuranceDeduction || ''}
                               disabled={!!ooDeductions && !ooDeductions.insurance}
@@ -2049,8 +2055,8 @@ const Settlements: React.FC = () => {
                             })()}
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Fuel</label>
-                            <input
+                            <label htmlFor="settle-fuel" className="block text-sm text-slate-600 mb-1">Fuel</label>
+                            <input id="settle-fuel"
                               type="number"
                               value={fuelDeduction || ''}
                               disabled={!!ooDeductions && !ooDeductions.fuel}
@@ -2061,8 +2067,8 @@ const Settlements: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Dispatch</label>
-                            <input
+                            <label htmlFor="settle-dispatch" className="block text-sm text-slate-600 mb-1">Dispatch</label>
+                            <input id="settle-dispatch"
                               type="number"
                               value={dispatchDeduction || ''}
                               onChange={(e) => setDispatchDeduction(sanitizeMoneyInput(e.target.value, dispatchDeduction))}
@@ -2072,8 +2078,8 @@ const Settlements: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Advances</label>
-                            <input
+                            <label htmlFor="settle-advances" className="block text-sm text-slate-600 mb-1">Advances</label>
+                            <input id="settle-advances"
                               type="number"
                               value={advancesDeduction || ''}
                               onChange={(e) => setAdvancesDeduction(sanitizeMoneyInput(e.target.value, advancesDeduction))}
@@ -2083,8 +2089,8 @@ const Settlements: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Others</label>
-                            <input
+                            <label htmlFor="settle-others" className="block text-sm text-slate-600 mb-1">Others</label>
+                            <input id="settle-others"
                               type="number"
                               value={otherDeduction || ''}
                               disabled={!!ooDeductions && !ooDeductions.other}
@@ -2100,8 +2106,8 @@ const Settlements: React.FC = () => {
                           <p className="text-xs text-slate-500 mb-3">100% pass-through — added to gross pay, not deductions.</p>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">TONU</label>
-                              <input
+                              <label htmlFor="settle-tonu" className="block text-sm text-slate-600 mb-1">TONU</label>
+                              <input id="settle-tonu"
                                 type="number"
                                 value={tonuDeduction || ''}
                                 onChange={(e) => setTonuDeduction(sanitizeMoneyInput(e.target.value, tonuDeduction))}
@@ -2111,8 +2117,8 @@ const Settlements: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">Layover</label>
-                              <input
+                              <label htmlFor="settle-layover" className="block text-sm text-slate-600 mb-1">Layover</label>
+                              <input id="settle-layover"
                                 type="number"
                                 value={layoverDeduction || ''}
                                 onChange={(e) => setLayoverDeduction(sanitizeMoneyInput(e.target.value, layoverDeduction))}
@@ -2122,8 +2128,8 @@ const Settlements: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">Detention</label>
-                              <input
+                              <label htmlFor="settle-detention" className="block text-sm text-slate-600 mb-1">Detention</label>
+                              <input id="settle-detention"
                                 type="number"
                                 value={detentionDeduction || ''}
                                 onChange={(e) => setDetentionDeduction(sanitizeMoneyInput(e.target.value, detentionDeduction))}
@@ -2140,8 +2146,8 @@ const Settlements: React.FC = () => {
                       <>
                         <div className="grid grid-cols-3 gap-4 mb-4">
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Dispatch</label>
-                            <input
+                            <label htmlFor="settle-dispatch-2" className="block text-sm text-slate-600 mb-1">Dispatch</label>
+                            <input id="settle-dispatch-2"
                               type="number"
                               value={dispatchDeduction || ''}
                               onChange={(e) => setDispatchDeduction(sanitizeMoneyInput(e.target.value, dispatchDeduction))}
@@ -2151,8 +2157,8 @@ const Settlements: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Advances</label>
-                            <input
+                            <label htmlFor="settle-advances-2" className="block text-sm text-slate-600 mb-1">Advances</label>
+                            <input id="settle-advances-2"
                               type="number"
                               value={advancesDeduction || ''}
                               onChange={(e) => setAdvancesDeduction(sanitizeMoneyInput(e.target.value, advancesDeduction))}
@@ -2162,8 +2168,8 @@ const Settlements: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Others</label>
-                            <input
+                            <label htmlFor="settle-others-2" className="block text-sm text-slate-600 mb-1">Others</label>
+                            <input id="settle-others-2"
                               type="number"
                               value={otherDeduction || ''}
                               onChange={(e) => setOtherDeduction(sanitizeMoneyInput(e.target.value, otherDeduction))}
@@ -2178,8 +2184,8 @@ const Settlements: React.FC = () => {
                           <p className="text-xs text-slate-500 mb-3">100% pass-through — added to gross pay, not deductions.</p>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">TONU</label>
-                              <input
+                              <label htmlFor="settle-tonu-2" className="block text-sm text-slate-600 mb-1">TONU</label>
+                              <input id="settle-tonu-2"
                                 type="number"
                                 value={tonuDeduction || ''}
                                 onChange={(e) => setTonuDeduction(sanitizeMoneyInput(e.target.value, tonuDeduction))}
@@ -2189,8 +2195,8 @@ const Settlements: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">Layover</label>
-                              <input
+                              <label htmlFor="settle-layover-2" className="block text-sm text-slate-600 mb-1">Layover</label>
+                              <input id="settle-layover-2"
                                 type="number"
                                 value={layoverDeduction || ''}
                                 onChange={(e) => setLayoverDeduction(sanitizeMoneyInput(e.target.value, layoverDeduction))}
@@ -2200,8 +2206,8 @@ const Settlements: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <label className="block text-sm text-slate-600 mb-1">Detention</label>
-                              <input
+                              <label htmlFor="settle-detention-2" className="block text-sm text-slate-600 mb-1">Detention</label>
+                              <input id="settle-detention-2"
                                 type="number"
                                 value={detentionDeduction || ''}
                                 onChange={(e) => setDetentionDeduction(sanitizeMoneyInput(e.target.value, detentionDeduction))}
@@ -2342,6 +2348,12 @@ const Settlements: React.FC = () => {
                 <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900">
                   <strong>{selectedLoads.length} loads selected.</strong> Confirm carefully before generating —
                   large multi-month settlements distort weekly reports.
+                </div>
+              )}
+
+              {generateError && (
+                <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-300 rounded-lg text-sm text-red-700 whitespace-pre-line">
+                  {generateError}
                 </div>
               )}
 
