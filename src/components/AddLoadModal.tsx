@@ -7,7 +7,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
-import { resolveDispatcherCommission, computeStoredDriverPayFields } from '../services/businessLogic';
+import { resolveDispatcherCommission, computeStoredDriverPayFields, isTonuLoad, calculateTonuBillTotal } from '../services/businessLogic';
 import { buildTrailerPickerOptions } from '../services/trailerOptions';
 import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
@@ -235,6 +235,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           fscType: editingLoad.fscType,
           fscRate: editingLoad.fscRate || 0,
           fscAmount: editingLoad.fscAmount || 0,
+          // TONU (keep the saved fee; it was reset to 0 on edit before)
+          hasTONU: !!editingLoad.hasTONU || Number(editingLoad.tonuFee) > 0,
+          tonuFee: editingLoad.tonuFee || 0,
           // Other
           otherAccessorials: editingLoad.otherAccessorials || 0,
           totalAccessorials: editingLoad.totalAccessorials || 0,
@@ -349,7 +352,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
   // Auto-calculate TONU amount
   useEffect(() => {
     if (!formData.hasTONU) {
-      setFormData(prev => ({ ...prev, tonuFee: 0 }));
+      // prev.hasTONU is true when an edited load with a fee was just loaded
+      setFormData(prev => (prev.hasTONU ? prev : { ...prev, tonuFee: 0 }));
     }
   }, [formData.hasTONU]);
 
@@ -362,9 +366,12 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     const tonuAmount = formData.tonuFee || 0;
     const otherAmount = formData.otherAccessorials || 0;
     const totalAccessorials = detentionAmount + layoverAmount + lumperAmount + fscAmount + tonuAmount + otherAmount;
-    const grandTotal = formData.rate + totalAccessorials;
+    // A TONU load bills only the TONU fee plus detention and layover.
+    const grandTotal = isTonuLoad({ status: formData.status, statusHistory: editingLoad?.statusHistory })
+      ? calculateTonuBillTotal(formData)
+      : formData.rate + totalAccessorials;
     setFormData(prev => ({ ...prev, totalAccessorials, grandTotal }));
-  }, [formData.rate, formData.detentionAmount, formData.layoverAmount, formData.lumperAmount, formData.fscAmount, formData.tonuFee, formData.otherAccessorials]);
+  }, [formData.rate, formData.detentionAmount, formData.layoverAmount, formData.lumperAmount, formData.fscAmount, formData.tonuFee, formData.otherAccessorials, formData.status, editingLoad?.statusHistory]);
 
   // Auto-calculate driver pay.
   // Percentage: % of company gross (rate+FSC+accessorials) — do NOT add detention again.

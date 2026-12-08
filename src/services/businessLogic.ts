@@ -255,7 +255,18 @@ export function getLoadFsc(load: Partial<Load> & { fuelSurcharge?: number }): nu
 
 /** Booked grand total rebuilt from parts (P&L formula). */
 export function calculateLoadGrandTotal(load: Partial<Load>): number {
+  if (isTonuLoad(load)) return calculateTonuBillTotal(load);
   return roundMoney(coerceMoney(load.rate) + getLoadFsc(load) + getLoadAccessorials(load));
+}
+
+/**
+ * Owner rule: a TONU load bills only the TONU fee plus detention and layover,
+ * not linehaul or FSC. With no TONU fee entered, the rate is the TONU charge.
+ */
+export function calculateTonuBillTotal(load: Partial<Load>): number {
+  const fee = coerceMoney(load.tonuFee);
+  const base = fee > 0 ? fee : coerceMoney(load.rate);
+  return roundMoney(base + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
 }
 
 /**

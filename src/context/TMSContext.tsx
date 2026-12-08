@@ -62,6 +62,7 @@ import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
   isTonuLoad,
+  calculateLoadGrandTotal,
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
@@ -620,6 +621,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return driver ? computeStoredDriverPayFields(next, driver) : {};
   };
 
+  /** Owner rule: when a load becomes TONU it bills only the TONU fee plus detention and layover. */
+  const tonuBillPatch = (oldLoad: Load, next: Load): Partial<Load> => {
+    if (isTonuLoad(oldLoad) || !isTonuLoad(next)) return {};
+    return { grandTotal: calculateLoadGrandTotal(next) };
+  };
+
   /**
    * A new driver on a load brings their own truck and pay, unless the change
    * already set them (the Edit Load form does).
@@ -1004,6 +1011,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...driverChangePatch(oldLoad, sanitizedUpdates),
       ...commissionPatch,
       ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
+      ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
       isLocked: shouldLock
@@ -1290,6 +1298,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
 
     Object.assign(updates, tonuStoredPayPatch(load, { ...load, ...updates } as Load));
+    Object.assign(updates, tonuBillPatch(load, { ...load, ...updates } as Load));
 
     // Log the status change
     logger.info('[TMSContext] Load status changed', {
