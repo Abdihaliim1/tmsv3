@@ -385,8 +385,44 @@ export type PeriodFinancials = {
   profitMargin: number;
   truckPayments: number;
   lumperCost: number;
+  /** Weekly O/O insurance taken back in settlements; lowers company insurance cost. */
+  ooInsuranceRecovered: number;
   revenueLoads: Load[];
 };
+
+/**
+ * O/O weekly insurance deducted in driver settlements dated in the period
+ * (the flat amount, not insurance expenses already linked to the settlement,
+ * which leave the P&L on their own). Capped at the company insurance cost in
+ * the period so insurance never goes below $0.
+ */
+export function calculateOOInsuranceRecovered(
+  settlements: Settlement[],
+  drivers: Driver[],
+  expenses: Expense[],
+  periodStart: Date,
+  periodEnd: Date,
+  companyInsuranceCost: number
+): number {
+  const isOO = (id?: string) => {
+    const d = drivers.find(x => x.id === id);
+    return d?.employeeType === 'owner_operator' || String(d?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+  };
+  const byId = new Map(expenses.map(e => [e.id, e]));
+  let total = 0;
+  for (const s of settlements) {
+    if (s.type !== 'driver' || s.status === 'void' || !isOO(s.driverId)) continue;
+    const d = tryParseDateOnlyLocal(String(s.periodEnd || s.periodStart || '').slice(0, 10));
+    if (!d || d < periodStart || d > periodEnd) continue;
+    const linked = (s.recoveredExpenses || []).reduce((sum, r) => {
+      const src = byId.get(r.expenseId);
+      const type = String(src?.type || src?.category || '').toLowerCase();
+      return type.includes('insurance') ? sum + (Number(r.amount) || 0) : sum;
+    }, 0);
+    total += Math.max(0, (Number(s.deductions?.insurance) || 0) - linked);
+  }
+  return roundMoney(Math.min(total, Math.max(0, companyInsuranceCost)));
+}
 
 /**
  * Shared period P&L used by Dashboard / Analytics / Company Overview.
@@ -428,15 +464,18 @@ export function calculatePeriodFinancials(input: {
   const revenue = roundMoney(sumBookedRevenue(revenueLoads) - brokerLumper);
   const driverPay = calculateAccruedDriverPay(revenueLoads, settlements, drivers).total;
 
+  const periodCompanyExpenses = expenses.filter(exp => {
+    if (!isCompanyRecognizedExpense(exp, drivers)) return false;
+    const expDate = tryParseDateOnlyLocal(String(exp.date || exp.createdAt || ''));
+    if (!expDate) return false;
+    return expDate >= periodStart && expDate <= periodEnd;
+  });
+  const insuranceCost = periodCompanyExpenses
+    .filter(exp => String(exp.type || exp.category || '').toLowerCase().includes('insurance'))
+    .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0);
+  const ooInsuranceRecovered = calculateOOInsuranceRecovered(settlements, drivers, expenses, periodStart, periodEnd, insuranceCost);
   const operatingExpenses = roundMoney(
-    expenses
-      .filter(exp => {
-        if (!isCompanyRecognizedExpense(exp, drivers)) return false;
-        const expDate = tryParseDateOnlyLocal(String(exp.date || exp.createdAt || ''));
-        if (!expDate) return false;
-        return expDate >= periodStart && expDate <= periodEnd;
-      })
-      .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0)
+    periodCompanyExpenses.reduce((sum, exp) => sum + coerceMoney(exp.amount), 0) - ooInsuranceRecovered
   );
 
   const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => sum + getLumperCostForLoad(load, expenses), 0));
@@ -476,6 +515,7 @@ export function calculatePeriodFinancials(input: {
     profitMargin,
     truckPayments,
     lumperCost,
+    ooInsuranceRecovered,
     revenueLoads,
   };
 }

@@ -1596,6 +1596,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
         factoringBelowCoverageTarget: factoring.belowCoverageTarget,
         factoringDefaultPercent: factoring.defaultFeePercent,
         operating: shared.operatingExpenses - shared.truckPayments - shared.lumperCost,
+        ooInsuranceRecovered: shared.ooInsuranceRecovered,
         truckPayments: shared.truckPayments,
         lumper: shared.lumperCost,
         total: totalExpensesShared,
@@ -1760,6 +1761,9 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
                 cat,
                 Number(amt),
               ]),
+              ...(reportData.expenses.ooInsuranceRecovered > 0
+                ? [['Expense', 'Less O/O insurance recovered in settlements', -Number(reportData.expenses.ooInsuranceRecovered)]]
+                : []),
               ['Expense', 'Total Expenses', Number(reportData.expenses.total)],
               ['Truck Payments', '', Number(reportData.expenses.truckPayments ?? 0)],
       [LUMPER_LABEL, '', Number(reportData.expenses.lumper ?? 0)],
@@ -1920,6 +1924,12 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
                     <td className={`py-2 px-4 text-right ${index % 2 === 0 ? 'bg-slate-800' : ''}`}>{formatCurrency(amount)}</td>
                   </tr>
                 ))}
+                {reportData!.expenses.ooInsuranceRecovered > 0 && (
+                  <tr className="border-b border-slate-700">
+                    <td className="py-2 px-4">Less O/O insurance recovered in settlements</td>
+                    <td className="py-2 px-4 text-right">-{formatCurrency(reportData!.expenses.ooInsuranceRecovered)}</td>
+                  </tr>
+                )}
                 <tr className="border-b border-slate-600 bg-slate-800">
                   <td className="py-2 px-4 font-bold">Total Expenses</td>
                   <td className="py-2 px-4 text-right font-bold">{formatCurrency(reportData!.expenses.total)}</td>
