@@ -71,7 +71,7 @@ import { canImportAsDelivered, importedDeliveredHistory } from '../services/impo
 import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
-import { allocateStateMiles } from '../services/stateMiles';
+import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles';
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
@@ -827,15 +827,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       sanitizedUpdates.stateMiles != null
     ) {
       const mergedForMiles = { ...oldLoad, ...sanitizedUpdates };
-      Object.assign(
-        sanitizedUpdates,
-        withAllocatedStateMiles({
-          originState: mergedForMiles.originState,
-          destState: mergedForMiles.destState,
-          miles: mergedForMiles.miles,
-          stateMiles: sanitizedUpdates.stateMiles ?? mergedForMiles.stateMiles,
-        })
-      );
+      // An unchanged old split must follow new miles/route (IRP/IFTA).
+      const segments = stateMilesForUpdate(oldLoad, sanitizedUpdates);
+      Object.assign(sanitizedUpdates, {
+        originState: mergedForMiles.originState,
+        destState: mergedForMiles.destState,
+        miles: mergedForMiles.miles,
+        ...(segments.length > 0 ? { stateMiles: segments } : {}),
+      });
     }
 
     // Document / assignment / legal lifecycle guards for status transitions

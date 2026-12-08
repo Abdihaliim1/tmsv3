@@ -60,3 +60,20 @@ describe('T6t cancelled empty move', () => {
     expect(buildEmptyMoveIftaRows([{ ...live, status:'cancelled' }], [], [])).toEqual([]);
   });
 });
+import { stateMilesForUpdate } from '../stateMiles';
+describe('T6t state miles follow a mile edit', () => {
+  const old: any = { miles:380, originState:'TX', destState:'OK', stateMiles:[{ state:'TX', miles:200 }, { state:'OK', miles:180 }] };
+  const sum = (s: any[]) => Math.round(s.reduce((a, r) => a + r.miles, 0) * 100) / 100;
+  it('miles changed, old split sent back: split scales to the new total', () => {
+    const out = stateMilesForUpdate(old, { miles:1380, stateMiles: old.stateMiles });
+    expect(sum(out)).toBe(1380);
+    expect(out.map((s: any) => s.state)).toEqual(['TX', 'OK']);
+  });
+  it('route changed: split is rebuilt from the new states', () => {
+    expect(stateMilesForUpdate(old, { destState:'KS', stateMiles: old.stateMiles })).toEqual([{ state:'TX', miles:190 }, { state:'KS', miles:190 }]);
+  });
+  it('user edited the split: kept as entered', () => {
+    const mine = [{ state:'TX', miles:300 }, { state:'OK', miles:80 }];
+    expect(stateMilesForUpdate(old, { miles:380, stateMiles: mine })).toEqual(mine);
+  });
+});

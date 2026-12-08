@@ -79,3 +79,31 @@ export function sumStateMiles(
   });
   return byState;
 }
+
+const sameSegments = (a?: StateMileSegment[] | null, b?: StateMileSegment[] | null) =>
+  JSON.stringify(allocateStateMiles({ existing: a || [] })) === JSON.stringify(allocateStateMiles({ existing: b || [] }));
+
+/**
+ * State miles for a load edit. A split the user changed is kept. If the old
+ * split comes back unchanged: a new route rebuilds it, new miles scale it.
+ */
+export function stateMilesForUpdate(
+  oldLoad: { originState?: string; destState?: string; miles?: number; stateMiles?: StateMileSegment[] | null },
+  updates: { originState?: string; destState?: string; miles?: number; stateMiles?: StateMileSegment[] | null }
+): StateMileSegment[] {
+  const merged = { ...oldLoad, ...updates };
+  const miles = Number(merged.miles) || 0;
+  const incoming = updates.stateMiles !== undefined ? updates.stateMiles : oldLoad.stateMiles;
+  const userEdited = updates.stateMiles !== undefined && !sameSegments(updates.stateMiles, oldLoad.stateMiles);
+  if (userEdited) return allocateStateMiles({ ...merged, miles, existing: incoming });
+  const norm = (s?: string) => String(s || '').toUpperCase().trim();
+  const routeChanged = norm(merged.originState) !== norm(oldLoad.originState) || norm(merged.destState) !== norm(oldLoad.destState);
+  const existing = allocateStateMiles({ existing: incoming || [] });
+  if (routeChanged || existing.length === 0) return allocateStateMiles({ ...merged, miles, existing: null });
+  const total = existing.reduce((s, r) => s + r.miles, 0);
+  if (miles <= 0 || Math.abs(total - miles) < 0.01) return existing;
+  const scaled = existing.map(r => ({ state: r.state, miles: roundMiles((r.miles / total) * miles) }));
+  const diff = roundMiles(miles - scaled.reduce((s, r) => s + r.miles, 0));
+  scaled[scaled.length - 1].miles = roundMiles(scaled[scaled.length - 1].miles + diff);
+  return scaled;
+}
