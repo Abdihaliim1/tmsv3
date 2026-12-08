@@ -19,7 +19,11 @@ export function calculateInvoiceListStats(invoices: Invoice[], today = new Date(
   const pending = withStatus.filter(x => x.status === 'pending').reduce((s,x)=>s+outstanding(x.invoice),0);
   const partial = withStatus.filter(x => x.status === 'partial').reduce((s,x)=>s+outstanding(x.invoice),0);
   const draft = withStatus.filter(x => x.status === 'draft').reduce((s,x)=>s+outstanding(x.invoice),0);
-  const paid = invoices.reduce((s,i)=>s+(i.paidAmount || (i.status === 'paid' ? i.amount : 0) || 0),0);
+  // A factored invoice counts its settled gross as paid (the factoring fee is a
+  // company cost, not money still owed), so Total stays the sum of invoice amounts.
+  const paid = invoices.reduce((s,i)=>s+((i.isFactored && loads)
+    ? Math.max(0, (i.amount || 0) - outstanding(i))
+    : (i.paidAmount || (i.status === 'paid' ? i.amount : 0) || 0)),0);
   const overdue = withStatus.filter(x => x.status === 'overdue').reduce((s,x)=>s+outstanding(x.invoice),0);
   return { pending: pending + partial, partial, draft, paid, overdue, total: pending + partial + draft + overdue + paid };
 }

@@ -108,7 +108,11 @@ export function calculateOutstandingBalance(invoice: Invoice, loads?: Load[]): n
     const siblings = loads.filter(l => ids.has(l.id));
     if (siblings.length > 0) {
       const fundedGross = siblings.filter(isLoadFunded).reduce((s, l) => s + getLoadFactoredAmount(l), 0);
-      return Math.max(0, Math.round((invoice.amount - fundedGross + Number.EPSILON) * 100) / 100);
+      // Payments recorded on the invoice (for example a customer paying part
+      // before funding) also lower the balance; funding and payments are not added
+      // together, so the net funding recorded as a payment is not counted twice.
+      const settled = Math.max(fundedGross, calculateTotalPaid(invoice));
+      return Math.max(0, Math.round((invoice.amount - settled + Number.EPSILON) * 100) / 100);
     }
   }
   const totalPaid = calculateTotalPaid(invoice);
