@@ -5,6 +5,7 @@ import {
   Printer, Download, Calendar, RefreshCw, Phone
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
+import { roundMilesToTotal } from '../services/stateMiles';
 import { getLoadBusinessDate, getLoadMilesDate } from '../services/businessLogic';
 import { useCompany } from '../context/CompanyContext';
 import IFTAReportPanel from '../components/IFTAReportPanel';
@@ -509,6 +510,8 @@ const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ per
   });
   const sorted = Object.entries(byState).sort((a, b) => b[1].miles - a[1].miles);
   const total = sorted.reduce((s, [, v]) => s + v.miles, 0);
+  // Whole miles per state that add up to the total shown.
+  const shownMiles = roundMilesToTotal(sorted.map(([, v]) => v.miles));
   return (
     <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
       <div className="px-6 py-3 border-b text-xs text-slate-500">
@@ -528,11 +531,11 @@ const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ per
           {sorted.length === 0 ? (
             <tr><td colSpan={3} className="px-6 py-8 text-center text-slate-500">No state miles this period</td></tr>
           ) : (
-            sorted.map(([state, data]) => (
+            sorted.map(([state, data], rowIndex) => (
               <tr key={state}>
                 <td className="px-6 py-3 text-sm font-medium text-slate-900">{state}</td>
                 <td className="px-6 py-3 text-sm text-right text-slate-600">{data.loads}</td>
-                <td className="px-6 py-3 text-sm text-right font-medium">{Math.round(data.miles).toLocaleString()}</td>
+                <td className="px-6 py-3 text-sm text-right font-medium">{shownMiles[rowIndex].toLocaleString()}</td>
               </tr>
             ))
           )}
