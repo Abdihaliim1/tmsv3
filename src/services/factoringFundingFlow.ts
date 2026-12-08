@@ -6,10 +6,19 @@ export function canMarkLoadsFunded(role?: string): boolean {
   return !!role && hasPermission(role as never, 'invoices', 'update');
 }
 
+/**
+ * Owner rule: a factored invoice is paid by the factor when all its loads are
+ * funded, or (no loads) the invoice itself is marked funded. Uses the same
+ * "funded" test as the balance and AR (isLoadFunded), so screens agree.
+ */
 export function isPaidByFactor(invoice: Invoice, loads: Load[]): boolean {
   if (!invoice.isFactored) return false;
-  const ids = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
-  return ids.length > 0 && ids.every(id => loads.find(l => l.id === id)?.factoringStatus === 'funded');
+  const ids = invoice.loadIds && invoice.loadIds.length > 0 ? invoice.loadIds : (invoice.loadId ? [invoice.loadId] : []);
+  if (ids.length === 0) return invoice.fundingStatus === 'funded';
+  return ids.every(id => {
+    const load = loads.find(l => l.id === id);
+    return !!load && isLoadFunded(load);
+  });
 }
 
 export async function markLoadFundedFlow(input: {
