@@ -36,7 +36,7 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
       cost: e.amount, paidBy: e.paidBy === 'owner_operator' ? 'owner_operator' as const : 'company' as const,
     }));
     return calculateIFTAReturn({ quarter, year, rates: companyProfile.iftaRates || defaultIFTARates(), stateMiles, fuelPurchases });
-  }, [loads, expenses, drivers, trucks, quarter, year, companyProfile.iftaRates]);
+  }, [loads, expenses, drivers, trucks, trips, quarter, year, companyProfile.iftaRates]);
 
   const exportCsv = () => {
     const incomplete = report.warnings.length > 0;
