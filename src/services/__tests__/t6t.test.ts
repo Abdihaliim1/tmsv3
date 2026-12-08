@@ -51,3 +51,12 @@ describe('T6t Loads date tabs use local dates', () => {
     expect(matchesDeliveryFilter(undefined, 'past', now)).toBe(true);
   });
 });
+import { emptyMoveStateMiles, buildEmptyMoveIftaRows } from '../emptyMoveMiles';
+describe('T6t cancelled empty move', () => {
+  const live: any = { id:'t1', isEmptyMove:true, fromState:'TX', toState:'OK', totalMiles:1000, status:'completed', pickupDate:'2026-12-01' };
+  it('counts a live empty move but not a cancelled one in IRP and IFTA', () => {
+    expect(emptyMoveStateMiles([live]).reduce((s, r) => s + r.miles, 0)).toBe(1000);
+    expect(emptyMoveStateMiles([{ ...live, status:'cancelled' }])).toEqual([]);
+    expect(buildEmptyMoveIftaRows([{ ...live, status:'cancelled' }], [], [])).toEqual([]);
+  });
+});
