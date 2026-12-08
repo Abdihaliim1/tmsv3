@@ -1727,41 +1727,42 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
           type="button"
           onClick={() => {
             if (!reportData) return;
-            const rows: string[][] = [
+            // Money stays numeric so a loss exports as -842.1, not guarded text.
+            const rows: Array<Array<string | number>> = [
               ['Section', 'Line', 'Amount'],
-              ['Income', 'Primary Fees', String(reportData.income.primaryFees)],
-              ['Income', 'Fuel Surcharge', String(reportData.income.fuelSurcharge)],
-              ['Income', 'Accessory Fees', String(reportData.income.accessoryFees)],
-              ['Income', 'Less broker-paid lumper (pass-through)', String(-(reportData.income.brokerLumper || 0))],
-              ['Income', 'Other Revenue', String(reportData.income.otherRevenue)],
-              ['Income', 'Total Income', String(reportData.income.totalIncome)],
+              ['Income', 'Primary Fees', Number(reportData.income.primaryFees)],
+              ['Income', 'Fuel Surcharge', Number(reportData.income.fuelSurcharge)],
+              ['Income', 'Accessory Fees', Number(reportData.income.accessoryFees)],
+              ['Income', 'Less broker-paid lumper (pass-through)', -(Number(reportData.income.brokerLumper || 0) || 0)],
+              ['Income', 'Other Revenue', Number(reportData.income.otherRevenue)],
+              ['Income', 'Total Income', Number(reportData.income.totalIncome)],
               [
                 'Expense',
                 reportData.expenses.isEstimated ? 'Drivers (Est.)' : 'Drivers',
-                String(reportData.expenses.drivers),
+                Number(reportData.expenses.drivers),
               ],
               [
                 'Expense',
                 reportData.expenses.dispatcherEstimated
                   ? 'Dispatcher Commission (Estimated)'
                   : 'Dispatcher Commission',
-                String(reportData.expenses.dispatcher),
+                Number(reportData.expenses.dispatcher),
               ],
-              ['Expense', 'Factoring Fees (Actual + Accrued)', String(reportData.expenses.factoring)],
-              ['Expense', 'Factoring Fees Actual', String(reportData.expenses.factoringActual || 0)],
-              ['Expense', 'Factoring Fees Accrued', String(reportData.expenses.factoringAccrued || 0)],
-              ['Expense', 'Factored Revenue', String(reportData.expenses.factoredRevenue || 0)],
-              ['Expense', 'Unfactored Revenue', String(reportData.expenses.unfactoredRevenue || 0)],
-              ['Expense', 'Factoring Coverage %', String(reportData.expenses.factoringCoveragePercent ?? 0)],
+              ['Expense', 'Factoring Fees (Actual + Accrued)', Number(reportData.expenses.factoring)],
+              ['Expense', 'Factoring Fees Actual', Number(reportData.expenses.factoringActual || 0)],
+              ['Expense', 'Factoring Fees Accrued', Number(reportData.expenses.factoringAccrued || 0)],
+              ['Expense', 'Factored Revenue', Number(reportData.expenses.factoredRevenue || 0)],
+              ['Expense', 'Unfactored Revenue', Number(reportData.expenses.unfactoredRevenue || 0)],
+              ['Expense', 'Factoring Coverage %', Number(reportData.expenses.factoringCoveragePercent ?? 0)],
               ...Object.entries(reportData.expenses.byCategory).map(([cat, amt]) => [
                 'Expense',
                 cat,
-                String(amt),
+                Number(amt),
               ]),
-              ['Expense', 'Total Expenses', String(reportData.expenses.total)],
-              ['Truck Payments', '', String(reportData.expenses.truckPayments ?? 0)],
-      [LUMPER_LABEL, '', String(reportData.expenses.lumper ?? 0)],
-      ['Profit', 'Profit / (Loss)', String(reportData.profitLoss)],
+              ['Expense', 'Total Expenses', Number(reportData.expenses.total)],
+              ['Truck Payments', '', Number(reportData.expenses.truckPayments ?? 0)],
+      [LUMPER_LABEL, '', Number(reportData.expenses.lumper ?? 0)],
+      ['Profit', 'Profit / (Loss)', Number(reportData.profitLoss)],
             ];
             const csv = rowsToCsv(rows);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
