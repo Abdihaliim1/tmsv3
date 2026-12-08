@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { Trip, TripStatus, TripType, NewTripInput } from '../types/plannedLoad';
 import { useTMS } from '../context/TMSContext';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
 import { getLoadRevenue } from '../services/businessLogic';
 import { tripRevenueForLoads } from '../services/tripRevenue';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
@@ -677,7 +679,7 @@ interface ViewTripModalProps {
   isOpen: boolean;
   onClose: () => void;
   trip: Trip | null;
-  onEdit: () => void;
+  onEdit?: () => void;
 }
 
 const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, onEdit }) => {
@@ -1069,6 +1071,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
           >
             Close
           </button>
+          {onEdit && (
           <button
             onClick={() => {
               onClose();
@@ -1079,6 +1082,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
             <Edit size={16} />
             Edit Trip
           </button>
+          )}
         </div>
       </div>
     </div>
@@ -2120,9 +2124,15 @@ const Trips: React.FC = () => {
       : 'bg-purple-100 text-purple-700';
   };
 
+  // Same roles as the database rules: admin/dispatcher add and edit, admin deletes.
+  const { user: authUser } = useAuth();
+  const canEditTrips = !!authUser && hasPermission(authUser.role as never, 'loads', 'create');
+  const canDeleteTrips = !!authUser && hasPermission(authUser.role as never, 'loads', 'delete');
+
   const handleDeleteTrip = useCallback((id: string) => {
     if (confirm('Are you sure you want to delete this trip?')) {
-      deleteTrip(id);
+      // deleteTrip shows its own message on failure; do not leave the error unhandled.
+      Promise.resolve(deleteTrip(id)).catch(() => {});
     }
   }, [deleteTrip]);
 
@@ -2199,6 +2209,7 @@ const Trips: React.FC = () => {
             {viewMode === 'list' ? <LayoutGrid size={18} /> : <List size={18} />}
             {viewMode === 'list' ? 'Detailed List' : 'Simple List'}
           </button>
+          {canEditTrips && (<>
           <button
             onClick={() => setShowAddTrip(true)}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
@@ -2216,6 +2227,7 @@ const Trips: React.FC = () => {
           <button onClick={() => setShowEmptyMove(true)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             Add Empty Move
           </button>
+          </>)}
           <button className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             <MapPin size={18} />
             Driver Locations
@@ -2519,6 +2531,7 @@ const Trips: React.FC = () => {
                           <Eye size={12} />
                           View
                         </button>
+                        {canEditTrips && (
                         <button
                           onClick={() => handleEditTrip(trip)}
                           className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 flex items-center gap-1"
@@ -2526,6 +2539,8 @@ const Trips: React.FC = () => {
                           <Edit size={12} />
                           Edit
                         </button>
+                        )}
+                        {canDeleteTrips && (
                         <button
                           onClick={() => handleDeleteTrip(trip.id)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 flex items-center gap-1"
@@ -2533,6 +2548,7 @@ const Trips: React.FC = () => {
                           <Trash2 size={12} />
                           Delete
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2707,12 +2723,12 @@ const Trips: React.FC = () => {
         isOpen={viewingTrip !== null}
         onClose={() => setViewingTrip(null)}
         trip={viewingTrip}
-        onEdit={() => {
+        onEdit={canEditTrips ? () => {
           if (viewingTrip) {
             setEditingTrip(viewingTrip);
             setViewingTrip(null);
           }
-        }}
+        } : undefined}
       />
 
       {/* Edit Trip Modal */}
