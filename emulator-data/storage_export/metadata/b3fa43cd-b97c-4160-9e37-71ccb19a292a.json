@@ -1,0 +1,19 @@
+{
+  "name": "tenants/test-company/plannedLoads/0cb8fe38/RATE_CON/v1_1796750279366_L10-Synthetic-Rate-Confirmation-Generic.pdf",
+  "bucket": "demo-tms-test.appspot.com",
+  "metageneration": 1,
+  "generation": 1796750279372,
+  "contentType": "application/pdf",
+  "storageClass": "STANDARD",
+  "contentDisposition": "inline",
+  "downloadTokens": [
+    "997ab190-7da5-4872-aacd-3905068c78e1"
+  ],
+  "etag": "Mn6LoXjg+yYH/467PTxj1baLfo4",
+  "customMetadata": {},
+  "timeCreated": "2026-12-08T17:17:59.372Z",
+  "updated": "2026-12-08T17:17:59.372Z",
+  "size": 36121,
+  "md5Hash": "iYpEoeGzJW6wQTO215MQoA==",
+  "crc32c": "3137838743"
+}
