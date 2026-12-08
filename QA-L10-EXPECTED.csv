@@ -20,3 +20,12 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,INV-2026-1001,PDF balance due after partials,1711,1811,100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed Amount Due and Total Due as 1811
 2026-01,P&L,January 2026,Known delivered-load revenue minimum,1811,0,-1811,FAIL,QA-EVIDENCE/L10/2026-01-profit-loss.csv,Expected minimum from C1-01-02 alone; full month expected total not yet computed
 2026-01,P&L,January 2026,Reported expenses,0,0,0,INCOMPLETE,QA-EVIDENCE/L10/2026-01-profit-loss.csv,No expenses entered yet so this is not a meaningful pass
+
+2026-01,Loads,C1-01-03,Imported FSC amount,158.25,0,-158.25,FAIL,App Edit snapshot before correction,CSV FSC $158.25 was not selected after import
+2026-01,Loads,C1-01-03,Load total before correction,1885.25,1727,-158.25,FAIL,App Edit snapshot before correction,Expected linehaul 1727 plus FSC 158.25
+2026-01,Driver Pay,C1-01-03,Driver pay,379.80,379.80,0,PASS,App saved-state Edit snapshot,633 miles multiplied by 0.60 per mile
+2026-01,Dispatcher Commission,C1-01-03,D1 commission before correction,188.53,172.70,-15.83,FAIL,App Edit snapshot before correction,10 percent of expected total 1885.25; imported FSC omission reduced preview
+2026-01,Loads,C1-01-03,Corrected saved FSC amount,158.25,158.25,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-totals.png,Set through Edit and verified after reopen
+2026-01,Loads,C1-01-03,Corrected saved load total,1885.25,1885.25,0,PASS,App saved-state Edit snapshot,Linehaul 1727 plus flat FSC 158.25
+2026-01,Dispatcher Commission,C1-01-03,D1 commission after correction,188.53,188.53,0,PASS,App saved-state Edit snapshot,10 percent of 1885.25
+2026-01,Factoring,C1-01-03,Factoring fee at 2.5 percent,47.13,47.13,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-financials.png,2.5 percent of 1885.25 rounds to 47.13

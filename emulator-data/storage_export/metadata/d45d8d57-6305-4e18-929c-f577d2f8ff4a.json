@@ -1,0 +1,19 @@
+{
+  "name": "tenants/test-company/loads/8e17f6d3/RATE_CON/v1_1796752231962_L10-Synthetic-Rate-Confirmation-C1-01-03.pdf",
+  "bucket": "demo-tms-test.appspot.com",
+  "metageneration": 1,
+  "generation": 1796752231982,
+  "contentType": "application/pdf",
+  "storageClass": "STANDARD",
+  "contentDisposition": "inline",
+  "downloadTokens": [
+    "4ad3958e-167e-4995-8454-94b1f462a0d3"
+  ],
+  "etag": "m++LjCnIAn5JRM7T5jgbKu7TVew",
+  "customMetadata": {},
+  "timeCreated": "2026-12-08T17:50:31.982Z",
+  "updated": "2026-12-08T17:50:31.982Z",
+  "size": 39042,
+  "md5Hash": "LdVAzm1VwIrrEJzml36RKQ==",
+  "crc32c": "876032558"
+}
