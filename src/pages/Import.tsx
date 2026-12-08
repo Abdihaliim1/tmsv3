@@ -1,6 +1,6 @@
 import { stripCsvGuard } from '../services/dataSafety';
 import { defaultExpenseDate } from '../utils/dateOnly';
-import { csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
+import { LOAD_IMPORT_MONEY_FIELDS, importedLoadMoney, csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
@@ -153,6 +153,7 @@ const Import: React.FC = () => {
         destCity: ['destcity', 'destinationcity', 'deliverycity', 'tocity'],
         destState: ['deststate', 'destinationstate', 'deliverystate', 'tostate'],
         rate: ['rate', 'price', 'amount', 'revenue'],
+        ...LOAD_IMPORT_MONEY_FIELDS,
         miles: ['miles', 'mileage', 'distance'],
         customerName: ['customer', 'customername', 'broker', 'brokername'],
         pickupDate: ['pickupdate', 'pickup', 'shipdate'],
@@ -349,7 +350,7 @@ const Import: React.FC = () => {
           originState: row.originState || '',
           destCity: row.destCity || '',
           destState: row.destState || '',
-          rate: parseFloat(row.rate || 0) || 0,
+          ...importedLoadMoney(row),
           miles: parseImportedMiles(row.miles).value,
           pickupDate: pickupDate || undefined,
           deliveryDate: deliveryDate || undefined,

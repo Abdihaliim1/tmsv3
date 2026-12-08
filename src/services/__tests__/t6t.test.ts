@@ -88,3 +88,19 @@ describe('T6t import results', () => {
     expect(shouldAutoHideImportResult(0)).toBe(true);
   });
 });
+import { exportLoadsToCSV } from '../exportService';
+import { csvRowsToObjects, mapImportColumns, importedLoadMoney, LOAD_IMPORT_MONEY_FIELDS } from '../importCsv';
+describe('T6t load export and re-import keeps FSC', () => {
+  it('FSC column maps back and the booked total includes it', () => {
+    const csv = exportLoadsToCSV([{ id:'l1', loadNumber:'L1', status:'delivered', customerName:'Acme', originCity:'A', originState:'TX', destCity:'B', destState:'OK', miles:400, rate:2000, fscAmount:150, grandTotal:2150 } as never]);
+    const [headerLine] = csv.split('\n');
+    const headers = headerLine.split(',').map(h => h.replace(/^"|"$/g, ''));
+    const mapping = mapImportColumns(headers, { rate: ['rate', 'price', 'amount', 'revenue'], miles: ['miles'], ...LOAD_IMPORT_MONEY_FIELDS });
+    const fscCol = Object.keys(mapping).find(k => mapping[k] === 'fscAmount');
+    expect(fscCol).toBeDefined();
+    const objs = csvRowsToObjects(csv) as Array<Record<string, string>>;
+    const row: Record<string, unknown> = {};
+    for (const [col, field] of Object.entries(mapping)) row[field] = objs[0][col];
+    expect(importedLoadMoney(row)).toEqual({ rate: 2000, fscAmount: 150, grandTotal: 2150 });
+  });
+});

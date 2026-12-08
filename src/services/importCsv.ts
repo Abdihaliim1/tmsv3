@@ -153,3 +153,16 @@ export function skippedRowsCsvFromErrors(errorList: string[]): string {
 export function shouldAutoHideImportResult(errors: number): boolean {
   return !(errors > 0);
 }
+
+/** Load import money columns besides rate (the loads export writes FSC). */
+export const LOAD_IMPORT_MONEY_FIELDS: Record<string, string[]> = {
+  fscAmount: ['fsc', 'fscamount', 'fuelsurcharge'],
+};
+
+/** Linehaul, FSC and the booked total for an imported load (row already validated non-negative). */
+export function importedLoadMoney(row: Record<string, unknown>): { rate: number; fscAmount?: number; grandTotal: number } {
+  const num = (v: unknown) => { const n = parseFloat(String(v ?? '').replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
+  const rate = num(row.rate);
+  const fsc = num(row.fscAmount);
+  return { rate, ...(fsc > 0 ? { fscAmount: fsc } : {}), grandTotal: Math.round((rate + fsc) * 100) / 100 };
+}
