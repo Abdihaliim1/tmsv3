@@ -437,6 +437,21 @@ export function getOOSettlementInsuranceExpenses(expenses: Expense[], driver: Dr
   });
 }
 
+/** Per-load driver pay parts with no stored pay; same rules as the save path. */
+export function driverLoadPayParts(load: Load, driver: Parameters<typeof calculateDriverPay>[1]): { basePay: number; detention: number; layover: number; tonu: number } {
+  if (isTonuWithoutStoredPay(load)) {
+    return { basePay: Number(load.tonuFee) || 0, detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: 0 };
+  }
+  const basePay = calculateDriverPay(load, driver);
+  if (driver && resolveDriverPayment(driver).type === 'percentage') return { basePay, detention: 0, layover: 0, tonu: 0 };
+  return { basePay, detention: Number(load.detentionAmount) || 0, layover: Number(load.layoverAmount) || 0, tonu: Number(load.tonuFee) || 0 };
+}
+
+/** Loads that block per-mile pay for having no miles (TONU pays its fee, not miles). */
+export function perMileZeroMileLoads(loads: Load[]): Load[] {
+  return loads.filter(l => !isTonuWithoutStoredPay(l) && getLoadMiles(l) <= 0);
+}
+
 export function isLoadEligibleForSettlement(load: Load, type: 'driver' | 'dispatcher'): boolean {
   const base = [LoadStatus.Delivered, LoadStatus.DeliveredWithBOL, LoadStatus.Invoiced, LoadStatus.Paid, LoadStatus.Completed];
   if (base.includes(load.status as LoadStatus)) return true;

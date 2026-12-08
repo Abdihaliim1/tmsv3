@@ -14,6 +14,7 @@ import {
   resolveDispatcherCommission,
   getLumperAmount,
   getLoadDispatcherCommissionAmount,
+  isTonuWithoutStoredPay,
 } from '../services/businessLogic';
 import {
   computeSettlementPay,
@@ -44,7 +45,7 @@ import {
 import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
-import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement } from '../services/settlementRulesT2';
+import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, perMileZeroMileLoads } from '../services/settlementRulesT2';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -782,7 +783,7 @@ const Settlements: React.FC = () => {
             alert('This driver has no per-mile rate set. Open Employees and set e.g. $0.65/mi before generating a settlement.');
             return;
           }
-          const zeroMileLoads = selectedLoadObjs.filter(l => getLoadMiles(l) <= 0);
+          const zeroMileLoads = perMileZeroMileLoads(selectedLoadObjs);
           if (zeroMileLoads.length > 0) {
             alert(
               `${zeroMileLoads.length} selected load(s) have 0 miles. Per-mile pay cannot be calculated.\n\n` +
@@ -853,14 +854,12 @@ const Settlements: React.FC = () => {
             layoverPay = load.driverLayoverPay || 0;
             tonuPay = load.tonuFee || 0;
           } else if (driver) {
-            const payProfile = resolveDriverPayment(driver);
-            basePay = calculateDriverPay(load, driver);
-            // Percentage of gross already includes accessorials — do not add again
-            if (payProfile.type !== 'percentage') {
-              detentionPay = load.detentionAmount || 0;
-              layoverPay = load.layoverAmount || 0;
-              tonuPay = load.tonuFee || 0;
-            }
+            // Same split as the save path (TONU pays its fee once).
+            const parts = driverLoadPayParts(load, driver);
+            basePay = parts.basePay;
+            detentionPay = parts.detention;
+            layoverPay = parts.layover;
+            tonuPay = parts.tonu;
           }
           loadPaysLocal.push({ basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay });
           settlementLoadsLocal.push({
@@ -1989,13 +1988,11 @@ const Settlements: React.FC = () => {
                             } else if (driver) {
                               const pay = resolveDriverPayment(driver);
                               const miles = getLoadMiles(load);
-                              const base = calculateDriverPay(load, driver);
-                              // Percentage of company gross already includes accessorials
-                              const detentionPay = pay.type === 'percentage' ? 0 : (load.detentionAmount || 0);
-                              const layoverPay = pay.type === 'percentage' ? 0 : (load.layoverAmount || 0);
-                              const tonuPay = pay.type === 'percentage' ? 0 : (load.tonuFee || 0);
-                              payAmount = base + detentionPay + layoverPay + tonuPay;
-                              if (pay.type === 'per_mile') {
+                              const parts = driverLoadPayParts(load, driver);
+                              payAmount = parts.basePay + parts.detention + parts.layover + parts.tonu;
+                              if (isTonuWithoutStoredPay(load)) {
+                                payFormula = 'TONU fee + detention/layover';
+                              } else if (pay.type === 'per_mile') {
                                 payFormula = miles > 0
                                   ? `${miles} mi × $${pay.perMileRate.toFixed(2)}/mi`
                                   : `0 mi × $${pay.perMileRate.toFixed(2)}/mi (set miles on load)`;
@@ -2004,7 +2001,7 @@ const Settlements: React.FC = () => {
                               } else {
                                 payFormula = `Flat $${pay.flatRate.toFixed(2)}`;
                               }
-                              if (detentionPay || layoverPay || tonuPay) {
+                              if (!isTonuWithoutStoredPay(load) && (parts.detention || parts.layover || parts.tonu)) {
                                 payFormula += ' + accessorials';
                               }
                             }
