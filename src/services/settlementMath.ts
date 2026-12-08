@@ -21,6 +21,8 @@ export type SettlementMoneyInputs = {
   otherEarnings?: number | string | null;
   taxType?: TaxType;
   driverType?: string;
+  ownerDriver?: boolean;
+  ownerDispatchFee?: number | string | null;
   weeklyInsurance?: number | string | null;
   insuranceEnabled?: boolean;
 };
@@ -40,6 +42,7 @@ export type SettlementDeductionsStored = {
   cashAdvance: number;
   other: number;
   escrow: number;
+  ownerDispatchFee?: number;
 };
 
 export type SettlementPayResult = {
@@ -162,6 +165,7 @@ export function computeSettlementPay(
     ? requireMoney('Fuel', inputs.fuel, errors)
     : 0;
   const dispatch = requireMoney('Dispatch', inputs.dispatch, errors);
+  const ownerDispatchFee = includeDriverDeductions ? requireMoney('Dispatch fee', inputs.ownerDispatchFee, errors) : 0;
   const advances = requireMoney('Advances', inputs.advances, errors);
   const other = requireMoney('Others', inputs.other, errors);
   const manualTonu = requireMoney('TONU', inputs.tonu, errors);
@@ -188,6 +192,7 @@ export function computeSettlementPay(
     cashAdvance: advances,
     other,
     escrow: 0,
+    ownerDispatchFee,
   };
 
   const totalDeductions = roundCents(
@@ -196,10 +201,11 @@ export function computeSettlementPay(
       deductions.dispatch +
       deductions.cashAdvance +
       deductions.other +
-      deductions.escrow
+      deductions.escrow +
+      ownerDispatchFee
   );
 
-  const taxes = calculateSettlementTaxes(grossPay, inputs.taxType, inputs.driverType);
+  const taxes = calculateSettlementTaxes(grossPay, inputs.taxType, inputs.driverType, !!inputs.ownerDriver);
   const netPay = roundCents(grossPay + lumperReimbursement - totalDeductions - taxes.total);
 
   return {
@@ -315,6 +321,7 @@ export function sumStoredDeductions(
     'escrow',
     'occupationalAccident',
     'other',
+    'ownerDispatchFee',
   ] as const;
   let sum = 0;
   for (const key of keys) {

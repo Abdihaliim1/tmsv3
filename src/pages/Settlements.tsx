@@ -968,7 +968,7 @@ const Settlements: React.FC = () => {
       return;
     }
     const selectedDriver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
-    if (selectedDriver && selectedDriver.type === 'Company' && !selectedDriver.taxType) {
+    if (selectedDriver && selectedDriver.type === 'Company' && !selectedDriver.taxType && !selectedDriver.payment?.ownerDriver) {
       showGenerateError('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
     }
@@ -2276,6 +2276,12 @@ const Settlements: React.FC = () => {
                         <span>Gross Pay:</span>
                         <span className="font-medium">{formatCurrency(settlementTotals.grossPay)}</span>
                       </div>
+                      {Number(settlementTotals.deductions?.ownerDispatchFee || 0) > 0 && (
+                        <div className="flex justify-between text-slate-600">
+                          <span>Dispatch fee:</span>
+                          <span className="font-medium">-{formatCurrency(settlementTotals.deductions.ownerDispatchFee || 0)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-slate-600">
                         <span>Total Deductions:</span>
                         <span className="font-medium">{formatCurrency(settlementTotals.totalDeductions)}</span>
