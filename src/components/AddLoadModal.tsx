@@ -236,7 +236,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           lumperAmount: editingLoad.lumperAmount || editingLoad.lumperFee || 0,
           lumperPaidBy: editingLoad.lumperPaidBy || 'company',
           // Fuel Surcharge
-          hasFSC: editingLoad.hasFSC || false,
+          // A saved FSC amount means FSC is on (imported loads have no hasFSC flag).
+          hasFSC: !!editingLoad.hasFSC || Number(editingLoad.fscAmount) > 0,
           fscType: editingLoad.fscType,
           fscRate: editingLoad.fscRate || 0,
           fscAmount: editingLoad.fscAmount || 0,

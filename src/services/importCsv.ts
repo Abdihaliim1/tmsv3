@@ -166,3 +166,20 @@ export function importedLoadMoney(row: Record<string, unknown>): { rate: number;
   const fsc = num(row.fscAmount);
   return { rate, ...(fsc > 0 ? { fscAmount: fsc } : {}), grandTotal: Math.round((rate + fsc) * 100) / 100 };
 }
+
+/** Imported money as saved on the load: an FSC amount also turns FSC on, so Edit keeps it. */
+export function importedLoadFields(row: Record<string, unknown>): { rate: number; fscAmount?: number; hasFSC?: boolean; grandTotal: number } {
+  const money = importedLoadMoney(row);
+  return money.fscAmount ? { ...money, hasFSC: true } : money;
+}
+
+/** An imported customer name that matches a saved broker links the load to that broker. */
+export function importedLoadBroker(
+  customerName: unknown,
+  brokers: Array<{ id: string; name?: string }>
+): { brokerId?: string; brokerName?: string } {
+  const name = String(customerName ?? '').trim();
+  if (!name) return {};
+  const match = brokers.find(b => String(b.name || '').trim().toLowerCase() === name.toLowerCase());
+  return match ? { brokerId: match.id, brokerName: match.name } : {};
+}
