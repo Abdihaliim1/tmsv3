@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Route, Plus, Calendar, MapPin, Truck, Clock, DollarSign, Search,
   ChevronLeft, ChevronRight, Eye, Edit, Trash2, List, LayoutGrid,
-  Info, Users, Box, Check, X, FileText
+  Info, Users, Box, Check, X, FileText, ClipboardList
 } from 'lucide-react';
 import { Trip, TripStatus, TripType, NewTripInput } from '../types/plannedLoad';
 import { useTMS } from '../context/TMSContext';
