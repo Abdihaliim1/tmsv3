@@ -5,6 +5,7 @@ import { calculateIFTAReturn } from '../services/iftaService';
 import { buildEmptyMoveIftaRows } from '../services/emptyMoveMiles';
 import { defaultIFTARates } from '../services/iftaRates';
 import { rowsToCsv } from '../services/dataSafety';
+import { getLoadMiles } from '../services/businessLogic';
 
 const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }> = ({ quarter: controlledQuarter, year: controlledYear }) => {
   const { loads, expenses, drivers, trucks, trips } = useTMS();
@@ -23,7 +24,7 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
         const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
         const segments = load.stateMiles && load.stateMiles.length > 0
           ? load.stateMiles
-          : [{ state: '', miles: 0 }];
+          : [{ state: '', miles: getLoadMiles(load) }];
         return segments.map(sm => ({
           date: load.deliveryDate || load.pickupDate || '', state: sm.state, miles: sm.miles,
           loadId: load.id, status: load.status, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,

@@ -21,3 +21,10 @@ describe('T6t IFTA panel follows trips', () => {
     expect(screen.getByText('OK')).toBeTruthy();
   });
 });
+describe('T6t IFTA missing state miles amount', () => {
+  it('a load with no state split shows its miles under Missing state miles', () => {
+    h.state = { ...h.state, trips: [], loads: [{ id:'l2', loadNumber:'L2', status:'delivered', deliveryDate:'2026-11-10', miles:900, truckId:'t1', driverId:'d1' } as any] };
+    render(<IFTAReportPanel quarter="Q4" year={2026} />);
+    expect(screen.getByText(/Missing state miles: 900 mi/)).toBeTruthy();
+  });
+});
