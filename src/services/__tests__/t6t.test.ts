@@ -39,3 +39,15 @@ describe('T6t P&L accrued driver pay', () => {
     expect(calculateAccruedDriverPay([l3], [], [pct]).total).toBe(350);
   });
 });
+import { matchesDeliveryFilter } from '../loadSearch';
+describe('T6t Loads date tabs use local dates', () => {
+  it('a load delivering today local is in Today, not Past (US zone, afternoon)', () => {
+    const now = new Date(2026, 11, 4, 15, 0);
+    expect(matchesDeliveryFilter('2026-12-04', 'today', now)).toBe(true);
+    expect(matchesDeliveryFilter('2026-12-04', 'past', now)).toBe(false);
+    expect(matchesDeliveryFilter('2026-12-05', 'future', now)).toBe(true);
+    expect(matchesDeliveryFilter('2026-12-03', 'past', now)).toBe(true);
+    expect(matchesDeliveryFilter(undefined, 'today', now)).toBe(false);
+    expect(matchesDeliveryFilter(undefined, 'past', now)).toBe(true);
+  });
+});

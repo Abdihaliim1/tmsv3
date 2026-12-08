@@ -10,6 +10,7 @@ import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
+import { matchesDeliveryFilter, deliveryDateSortKey } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
 
@@ -780,18 +781,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       if (alertSet && !alertSet.has(load.id)) return false;
 
       // Date filter
-      if (deliveryFilter !== 'all') {
-        const deliveryDate = load.deliveryDate ? new Date(load.deliveryDate) : null;
-        if (deliveryDate) {
-          deliveryDate.setHours(0, 0, 0, 0);
-
-          if (deliveryFilter === 'future' && deliveryDate <= today) return false;
-          if (deliveryFilter === 'today' && deliveryDate.getTime() !== today.getTime()) return false;
-          if (deliveryFilter === 'past' && deliveryDate >= today) return false;
-        } else if (deliveryFilter === 'today') {
-          return false;
-        }
-      }
+      if (!matchesDeliveryFilter(load.deliveryDate, deliveryFilter, today)) return false;
 
       // Search filter
       if (searchTerm) {
@@ -810,8 +800,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       return true;
     }).sort((a, b) => {
       // Sort by delivery date descending
-      const dateA = a.deliveryDate ? new Date(a.deliveryDate).getTime() : 0;
-      const dateB = b.deliveryDate ? new Date(b.deliveryDate).getTime() : 0;
+      const dateA = deliveryDateSortKey(a.deliveryDate);
+      const dateB = deliveryDateSortKey(b.deliveryDate);
       return dateB - dateA;
     });
   }, [loads, deliveryFilter, searchTerm, alertLoadIds]);
