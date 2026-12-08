@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { X, MapPin, Calculator, Clock, FileText } from 'lucide-react';
 import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types';
 import { calculateFscAmount, calculateDetentionAmount } from '../services/loadInputs';
@@ -471,6 +472,11 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     setFormData(prev => ({ ...prev, totalDriverPay }));
   }, [formData.driverTotalGross, formData.isTeamLoad, formData.driver2Earnings]);
 
+  // Keyboard: Escape asks to close like the backdrop (dirty check included).
+  const loadDialogRef = React.useRef<HTMLDivElement>(null);
+  const requestCloseRef = React.useRef<() => void>(() => onClose());
+  useModalKeyboard(isOpen, () => requestCloseRef.current(), loadDialogRef);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -574,6 +580,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     if (dirty && !window.confirm('Discard unsaved changes?')) return;
     onClose();
   };
+
+  requestCloseRef.current = requestClose;
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -691,6 +699,10 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
       onClick={handleBackdropClick}
     >
       <div
+        ref={loadDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingLoad ? 'Edit Load' : 'Add Load'}
         className="bg-white rounded-xl md:rounded-xl shadow-xl w-full max-w-2xl mx-4 md:mx-4 overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] md:max-h-[90vh] h-full md:h-auto"
         onClick={(e) => e.stopPropagation()}
       >

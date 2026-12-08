@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Printer, RefreshCw, Eye, Trash2, DollarSign, Users, Clock, Calculator, Search, X, Truck, MapPin, Calendar, CheckCircle } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
@@ -194,6 +195,8 @@ const Settlements: React.FC = () => {
   const canDeleteSettlement = canPerformAction(effectiveRole, 'settlements', 'delete');
   const [settlementType, setSettlementType] = useState<SettlementType>('driver');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const generateDialogRef = React.useRef<HTMLDivElement>(null);
+  useModalKeyboard(isModalOpen, () => setIsModalOpen(false), generateDialogRef);
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [selectedDispatcherId, setSelectedDispatcherId] = useState<string>('');
   const [selectedWeek, setSelectedWeek] = useState<string>('');
@@ -1772,7 +1775,7 @@ const Settlements: React.FC = () => {
       {/* Generate Settlement Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => setIsModalOpen(false)}>
-          <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div ref={generateDialogRef} role="dialog" aria-modal="true" aria-label="Generate settlement" className="bg-white rounded-xl shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-xl">
               <h2 className="text-lg font-semibold text-slate-900">Generate {settlementType === 'driver' ? 'Driver' : 'Dispatcher'} Settlement</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors">

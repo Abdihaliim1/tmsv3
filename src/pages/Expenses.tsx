@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { useTMS } from '../context/TMSContext';
@@ -45,8 +46,14 @@ const Expenses: React.FC = () => {
   const { activeTenantId } = useTenant();
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const expenseDialogRef = React.useRef<HTMLDivElement>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  useModalKeyboard(isAddModalOpen || isEditModalOpen, () => {
+    setIsAddModalOpen(false);
+    setIsEditModalOpen(false);
+    setEditingExpenseId(null);
+  }, expenseDialogRef);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -647,7 +654,7 @@ const Expenses: React.FC = () => {
           setIsEditModalOpen(false);
           setEditingExpenseId(null);
         }}>
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div ref={expenseDialogRef} role="dialog" aria-modal="true" aria-label={isEditModalOpen ? 'Edit Expense' : 'Add New Expense'} className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-xl">
               <h2 className="text-lg font-semibold text-slate-900">{isEditModalOpen ? 'Edit Expense' : 'Add New Expense'}</h2>
               <button 
