@@ -290,6 +290,17 @@ export function getLoadBusinessDate(load: Partial<Load>): Date | null {
   return tryParseDateOnlyLocal(String(raw));
 }
 
+/**
+ * Date that files a load's miles in IRP / state-mile reports (owner rule):
+ * an In Transit load has not delivered yet, so it files by pickup date;
+ * other loads file by delivery date, else pickup.
+ */
+export function getLoadMilesDate(load: Partial<Load>): Date | null {
+  const inTransit = String(load.status || '').toLowerCase() === 'in_transit';
+  const raw = inTransit ? (load.pickupDate || load.deliveryDate) : (load.deliveryDate || load.pickupDate);
+  return raw ? tryParseDateOnlyLocal(String(raw)) : null;
+}
+
 /** Inclusive local calendar-month bounds. */
 export function getMonthDateRange(ref: Date = new Date()): { start: Date; end: Date } {
   const start = new Date(ref.getFullYear(), ref.getMonth(), 1, 0, 0, 0, 0);

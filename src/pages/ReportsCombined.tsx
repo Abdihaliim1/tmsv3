@@ -5,7 +5,7 @@ import {
   Printer, Download, Calendar, RefreshCw, Phone
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
-import { getLoadBusinessDate } from '../services/businessLogic';
+import { getLoadBusinessDate, getLoadMilesDate } from '../services/businessLogic';
 import { useCompany } from '../context/CompanyContext';
 import IFTAReportPanel from '../components/IFTAReportPanel';
 import { rowsToCsv } from '../services/dataSafety';
@@ -486,7 +486,7 @@ const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ per
   const { loads, trips } = useTMS();
   const periodLoads = loads.filter(l => {
     if (!isRevenueLoadStatus(l.status)) return false;
-    const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+    const d = getLoadMilesDate(l);
     if (!d) return false;
     return d >= periodStart && d <= periodEnd;
   });
