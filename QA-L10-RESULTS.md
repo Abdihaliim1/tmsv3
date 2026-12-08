@@ -6,7 +6,7 @@
 - Base commit: `14ad6e0`
 - Test environment: local L10 Firebase emulators and Vite app only, project `demo-tms-test`
 - App mode confirmed by the red `TEST MODE - Firebase Emulators` banner
-- No application code, Firestore rules, or scripts were changed.
+- No application code, Firestore rules, or scripts were changed directly as part of these QA entries. Per the user’s instruction, the latest `origin/rules/t6t` changes were fetched and merged into `qa/l10`; the merged app code has not been UI-retested yet.
 - A fresh `firebase emulators:export ./emulator-data --config firebase.l10.json --project demo-tms-test --force` completed twice on Dec. 8 while the local emulators remained running, including after the post-rehydrate duplicate-import retest. Java 21 was supplied through `JAVA_HOME`/`PATH`; the app and data were not reset. The export contains the 10 January invoices through INV-2026-1015. Storage regenerated 39 object IDs, but the old and new sets of 39 blob content hashes and normalized metadata rows match exactly.
 - The local L10 app and emulator processes later stopped. Two invoice attempts returned `Connection failed` while the servers were down. After restarting `npm run emulators:l10` from `emulator-data/` and `npm run dev:l10` without running the cleanup seed, the invoice was created successfully. The connection errors are not counted as an app bug.
 
@@ -157,12 +157,12 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - P&L revenue, estimated driver/dispatcher costs, and factoring arithmetic were rechecked before the weekly synthetic expense entry. The 71 app-entered synthetic entries total $21,750, but the P&L has not been regenerated/reconciled afterward. Owner-operator reimbursement treatment, quarter/year roll-up, and other months remain untested; so do IFTA fuel-tax calculation, IRP pickup/delivery date basis and empty-move allocation, dashboard chart reconciliation, and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
 - Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The post-fix January duplicate re-import created no loads and reported 50 skipped duplicates as warnings with 0 errors; see the post-merge manual retest update below.
-- The latest checkpoint is being published to `qa/l10` with January marked IN PROGRESS. A fresh emulator export is blocked because the configured Firebase Hub is not listening; do not restart or stop the emulator process. The committed `emulator-data/` therefore remains an earlier snapshot and does not include the new expense/settlement activity.
+- This checkpoint was published to `qa/l10` as remote commit `e99422a0396909686cde53b239bb795ef77356b0` (tree `c6880323db3a1c0807f07935654e9c1d9749540b`), with January marked IN PROGRESS. A fresh emulator export is blocked because the configured Firebase Hub is not listening; do not restart or stop the emulator process. The committed `emulator-data/` therefore remains an earlier snapshot and does not include the new expense/settlement activity.
 
 
 ## Post-merge test status
 
-- 2026-12-08: fetched and merged the current `origin/rules/t6t` into `qa/l10` after the earlier post-rehydrate retests. The merge changed application and test files only; it did not change `emulator-data/`. The latest merge is not yet covered by new UI retests because the reloaded app returned “No Access” and saved-password autofill is blocked on this HTTP-only local origin.
+- 2026-12-08: fetched `origin/rules/t6t` at `b8fe3fd` and merged it locally as `2ecb590`, then published the equivalent merge as `3706966` on remote `qa/l10`. The merge changed application and test files only; it did not change `emulator-data/`. The latest merge is not yet covered by new UI retests because the reloaded app returned “No Access” and saved-password autofill is blocked on this HTTP-only local origin.
 - Focused automated regression run: 8 test files passed, 12 tests passed, covering imported FSC, document upload flow, state-mile rounding, duplicate imports, import field retention, invoice totals, partial-payment PDF data, and load-number rename.
 - The local L10 emulators and Vite app were restarted from the existing export at `http://localhost:4442/`. Bug 1 was initially unverified because the separate Loads-page Edit dialog is not the AddLoadModal Edit path. The correct Dispatch Board Edit path now confirms imported FSC is checked and included in the grand total. The current post-rehydrate retest evidence is recorded below.
 
