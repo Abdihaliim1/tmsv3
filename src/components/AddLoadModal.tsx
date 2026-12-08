@@ -403,7 +403,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         driverTotalGross: 0
       }));
     }
-  }, [formData.driverId, formData.rate, formData.miles, formData.detentionAmount, formData.layoverAmount, formData.grandTotal, drivers]);
+  }, [formData.driverId, formData.rate, formData.miles, formData.detentionAmount, formData.layoverAmount, formData.grandTotal, formData.status, formData.tonuFee, drivers]);
 
   // Auto-calculate dispatcher commission on gross revenue (rate+FSC+accessorials) by default
   useEffect(() => {

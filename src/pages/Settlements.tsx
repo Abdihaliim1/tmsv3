@@ -16,6 +16,7 @@ import {
   getLumperAmount,
   getLoadDispatcherCommissionAmount,
   isTonuWithoutStoredPay,
+  isTonuLoad,
 } from '../services/businessLogic';
 import {
   computeSettlementPay,
@@ -46,7 +47,7 @@ import {
 import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
-import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, perMileZeroMileLoads } from '../services/settlementRulesT2';
+import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, driverLoadPay, perMileZeroMileLoads } from '../services/settlementRulesT2';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -438,32 +439,11 @@ const Settlements: React.FC = () => {
 
     const driver = drivers.find(d => d.id === selectedDriverId);
     selectedLoadsData.forEach(load => {
-      let basePay = 0;
-      let detentionPay = 0;
-      let layoverPay = 0;
-      let tonuPay = 0;
-
-      const hasStoredPay =
-        (load.driverTotalGross !== undefined && load.driverTotalGross > 0) ||
-        (load.driverBasePay !== undefined && load.driverBasePay > 0);
-
-      if (hasStoredPay && load.driverTotalGross !== undefined && load.driverTotalGross > 0) {
-        basePay = load.driverTotalGross;
-      } else if (hasStoredPay) {
-        basePay = load.driverBasePay || 0;
-        detentionPay = load.driverDetentionPay || 0;
-        layoverPay = load.driverLayoverPay || 0;
-        tonuPay = load.tonuFee || 0;
-      } else if (driver) {
-        const payProfile = resolveDriverPayment(driver);
-        basePay = calculateDriverPay(load, driver);
-        // Percentage of gross already includes accessorials — do not add again
-        if (payProfile.type !== 'percentage') {
-          detentionPay = load.detentionAmount || 0;
-          layoverPay = load.layoverAmount || 0;
-          tonuPay = load.tonuFee || 0;
-        }
-      }
+      const parts = driverLoadPay(load, driver);
+      const basePay = parts.basePay;
+      const detentionPay = parts.detention;
+      const layoverPay = parts.layover;
+      const tonuPay = parts.tonu;
 
       loadPays.push({
         basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay,
@@ -1982,12 +1962,10 @@ const Settlements: React.FC = () => {
                             const hasStoredPay =
                               (load.driverTotalGross !== undefined && load.driverTotalGross > 0) ||
                               (load.driverBasePay !== undefined && load.driverBasePay > 0);
-                            if (hasStoredPay && load.driverTotalGross !== undefined && load.driverTotalGross > 0) {
-                              payAmount = load.driverTotalGross;
-                              payFormula = 'Stored total gross';
-                            } else if (hasStoredPay) {
-                              payAmount = (load.driverBasePay || 0) + (load.driverDetentionPay || 0) + (load.driverLayoverPay || 0) + (load.tonuFee || 0);
-                              payFormula = 'Stored load pay';
+                            if (hasStoredPay) {
+                              const stored = driverLoadPay(load, driver);
+                              payAmount = stored.basePay + stored.detention + stored.layover + stored.tonu;
+                              payFormula = isTonuLoad(load) ? 'Stored TONU pay' : (load.driverTotalGross ? 'Stored total gross' : 'Stored load pay');
                             } else if (driver) {
                               const pay = resolveDriverPayment(driver);
                               const miles = getLoadMiles(load);

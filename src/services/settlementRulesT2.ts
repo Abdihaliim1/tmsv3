@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
-import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
 
 export type TaxType = 'w2' | '1099';
@@ -207,36 +207,10 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
       const resolved = resolveDispatcherCommission(load, input.dispatcher as never, { ignoreStored: true });
       return { basePay: resolved.amount, detention: 0, layover: 0, tonu: 0, lumperReimbursement: 0 };
     }
-    let basePay = 0;
-    let detention = 0;
-    let layover = 0;
-    let tonu = 0;
-    const hasTotal = load.driverTotalGross !== undefined && load.driverTotalGross > 0;
-    const hasBase = load.driverBasePay !== undefined && load.driverBasePay > 0;
-    if (hasTotal) {
-      const tonuAlreadyInRate = load.status === 'tonu' && Number(load.rate || 0) === Number(load.tonuFee || 0);
-      basePay = (load.driverTotalGross || 0) + (tonuAlreadyInRate ? 0 : (load.tonuFee || 0));
-    } else if (hasBase) {
-      basePay = load.driverBasePay || 0;
-      detention = load.driverDetentionPay || 0;
-      layover = load.driverLayoverPay || 0;
-      tonu = load.tonuFee || 0;
-    } else if (input.driver) {
-      if (isTonuWithoutStoredPay(load)) {
-        basePay = load.tonuFee || 0;
-        detention = load.detentionAmount || 0;
-        layover = load.layoverAmount || 0;
-        tonu = 0;
-      } else {
-        basePay = calculateDriverPay(load, input.driver);
-        if (resolveDriverPayment(input.driver).type !== 'percentage') {
-          detention = load.detentionAmount || 0;
-          layover = load.layoverAmount || 0;
-          tonu = load.tonuFee || 0;
-        }
-      }
-    }
-    return { basePay, detention, layover, tonu, lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0 };
+    const parts = input.driver || hasStoredDriverPay(load)
+      ? driverLoadPay(load, input.driver)
+      : { basePay: 0, detention: 0, layover: 0, tonu: 0 };
+    return { ...parts, lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0 };
   });
 
   const entries = input.manualEntries;
@@ -435,6 +409,31 @@ export function getOOSettlementInsuranceExpenses(expenses: Expense[], driver: Dr
     const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(Number(raw.slice(0,4)), Number(raw.slice(5,7))-1, Number(raw.slice(8,10)), 12) : new Date(raw);
     return !Number.isNaN(d.getTime()) && d >= start && d <= end;
   });
+}
+
+export function hasStoredDriverPay(load: Load): boolean {
+  return Number(load.driverTotalGross) > 0 || Number(load.driverBasePay) > 0;
+}
+
+/**
+ * Per-load driver pay parts, stored pay first; the one rule used by the save
+ * path, the on-screen total and the preview. A TONU load pays its fee once:
+ * a stored amount on a TONU load already is the TONU pay.
+ */
+export function driverLoadPay(load: Load, driver: Parameters<typeof calculateDriverPay>[1]): { basePay: number; detention: number; layover: number; tonu: number } {
+  const tonuLoad = isTonuLoad(load);
+  if (Number(load.driverTotalGross) > 0) {
+    return { basePay: (load.driverTotalGross || 0) + (tonuLoad ? 0 : (Number(load.tonuFee) || 0)), detention: 0, layover: 0, tonu: 0 };
+  }
+  if (Number(load.driverBasePay) > 0) {
+    return {
+      basePay: load.driverBasePay || 0,
+      detention: load.driverDetentionPay || 0,
+      layover: load.driverLayoverPay || 0,
+      tonu: tonuLoad ? 0 : (Number(load.tonuFee) || 0),
+    };
+  }
+  return driver ? driverLoadPayParts(load, driver) : { basePay: 0, detention: 0, layover: 0, tonu: 0 };
 }
 
 /** Per-load driver pay parts with no stored pay; same rules as the save path. */

@@ -61,6 +61,7 @@ import { grandTotalForNewLoad, grandTotalPatchForUpdate } from '../services/load
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
+  isTonuLoad,
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
@@ -611,6 +612,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     );
   };
 
+  /** A load that just became TONU re-stores driver pay as the TONU fee, not linehaul pay. */
+  const tonuStoredPayPatch = (oldLoad: Load, next: Load): Partial<Load> => {
+    if (isTonuLoad(oldLoad) || !isTonuLoad(next) || !next.driverId) return {};
+    if (!(Number(oldLoad.driverTotalGross) > 0 || Number(oldLoad.driverBasePay) > 0)) return {};
+    const driver = drivers.find(d => d.id === next.driverId);
+    return driver ? computeStoredDriverPayFields(next, driver) : {};
+  };
+
   const addLoad = async (input: NewLoadInput) => {
     const rateCheck = validateLoadRate(input.rate, String(input.status));
     if (!rateCheck.ok) throw new Error(rateCheck.error);
@@ -969,6 +978,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...sanitizedUpdates,
       ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
       ...commissionPatch,
+      ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
       isLocked: shouldLock
@@ -1253,6 +1263,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updates.isLocked = true;
       updates.lockedAt = now;
     }
+
+    Object.assign(updates, tonuStoredPayPatch(load, { ...load, ...updates } as Load));
 
     // Log the status change
     logger.info('[TMSContext] Load status changed', {

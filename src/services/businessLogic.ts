@@ -91,7 +91,7 @@ export function resolveDispatcherCommission(
   dispatcher?: Employee | null,
   options?: { ignoreStored?: boolean }
 ): { type?: DispatcherCommissionType; rate: number; amount: number; formula: string; base?: CommissionBase } {
-  if (load.status === 'tonu') {
+  if (isTonuLoad(load)) {
     const type = load.dispatcherCommissionType || dispatcher?.dispatcherCommissionType || dispatcher?.defaultCommissionType;
     const rate = load.dispatcherCommissionRate || dispatcher?.dispatcherCommissionRate || dispatcher?.defaultCommissionRate || 0;
     return { type, rate, amount: 0, formula: 'No dispatcher pay on TONU' };
@@ -921,9 +921,26 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
   return 0;
 }
 
+/**
+ * A TONU load, also after it was invoiced or paid (TONU can only move on to
+ * Invoiced or Cancelled, so the status history keeps the TONU mark).
+ */
+export function isTonuLoad(load: Partial<Load>): boolean {
+  const status = String(load.status || '');
+  if (status === 'tonu') return true;
+  if (!['invoiced', 'paid', 'completed'].includes(status)) return false;
+  let tonu = false;
+  for (const entry of load.statusHistory || []) {
+    const s = String(entry?.status || '');
+    if (s === 'tonu') tonu = true;
+    else if (s === 'delivered' || s === 'delivered_with_bol' || s === 'in_transit' || s === 'dispatched') tonu = false;
+  }
+  return tonu;
+}
+
 /** TONU with no stored driver pay: driver gets the TONU fee only, plus pass-through accessorials. */
 export function isTonuWithoutStoredPay(load: Load): boolean {
-  return load.status === 'tonu' &&
+  return isTonuLoad(load) &&
     !(Number(load.driverTotalGross) > 0) &&
     !(Number(load.driverBasePay) > 0);
 }
@@ -974,6 +991,14 @@ export function computeStoredDriverPayFields(
       driverLayoverPay: 0,
       driverTotalGross: 0,
     };
+  }
+
+  if (isTonuLoad(load)) {
+    // TONU: the fee once plus detention/layover, never linehaul pay.
+    const tonuPay = calculateTonuOnlyPay({ ...load, detentionAmount: 0, layoverAmount: 0 } as Load);
+    const det = coerceMoney(load.detentionAmount);
+    const lay = coerceMoney(load.layoverAmount);
+    return { driverBasePay: tonuPay, driverDetentionPay: det, driverLayoverPay: lay, driverTotalGross: roundMoney(tonuPay + det + lay) };
   }
 
   const pay = resolveDriverPayment(driver);
@@ -1376,6 +1401,6 @@ export function calculatePeriodProfit(
 
 /** Dispatcher commission for display: no dispatcher pay on TONU, else stored amount. */
 export function getLoadDispatcherCommissionAmount(load: Load): number {
-  if (load.status === 'tonu') return 0;
+  if (isTonuLoad(load)) return 0;
   return Number(load.dispatcherCommissionAmount) || 0;
 }
