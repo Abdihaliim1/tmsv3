@@ -29,3 +29,4 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Loads,C1-01-03,Corrected saved load total,1885.25,1885.25,0,PASS,App saved-state Edit snapshot,Linehaul 1727 plus flat FSC 158.25
 2026-01,Dispatcher Commission,C1-01-03,D1 commission after correction,188.53,188.53,0,PASS,App saved-state Edit snapshot,10 percent of 1885.25
 2026-01,Factoring,C1-01-03,Factoring fee at 2.5 percent,47.13,47.13,0,PASS,QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-financials.png,2.5 percent of 1885.25 rounds to 47.13
+2026-01,Invoices,All,Invoice count after C1-01-03 create attempt,2,1,-1,FAIL,QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png,Create Invoice returned Connection failed; the load remained ready to invoice and no second invoice appeared

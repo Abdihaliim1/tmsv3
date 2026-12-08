@@ -26,7 +26,7 @@ The initial zero-row Loads view was caused by the retained global search `C1-01-
 | W-2 tax | NOT TESTED | 0 | No settlement or tax calculation was reviewed. |
 | Dispatcher commission | FAIL before correction, PASS after correction for samples | 4 | C1-01-02 preview was $166.80 before FSC was restored, versus $181.10 expected. C1-01-03 preview was $172.70 before FSC was restored, versus $188.53 expected. Both corrected previews matched expected. |
 | Settlements | NOT TESTED | 0 | No settlement was generated. |
-| Invoices and A/R | FAIL, partial | 8 | One $1,811 invoice was created. $40 and $60 partial payments persisted, then the remaining $1,711 was recorded. Invoice ended PAID. Invoice-list summary overcounted Total during partial payment. Partial-payment PDF omitted payment history and balance due. |
+| Invoices and A/R | FAIL, partial | 9 | One $1,811 invoice was created and paid. $40 and $60 partial payments persisted, then the remaining $1,711 was recorded. Invoice-list summary overcounted Total during partial payment, and the partial-payment PDF omitted payment history and balance due. C1-01-03 remained ready to invoice after two create attempts returned `Connection failed`; invoice list still showed only the first invoice. |
 | Factoring | INCOMPLETE | 2 fee calculations | C1-01-02 showed the expected $45.28 and C1-01-03 the expected $47.13 at 2.5%. Funding status, batch funding, and invoice funding transitions are not tested. |
 | P&L | FAIL | 1 January report | For 2026-01-01 through 2026-01-31, the report and exported CSV showed $0 revenue and $0 expenses despite 100 January loads and a known $1,811 January delivery. Full-month expected revenue was not calculated. |
 | IFTA | NOT TESTED | 0 | No quarterly report or rate-table check. |
@@ -57,6 +57,7 @@ No W-2 tax amount was checked. The user requires the owner-driver to remain Comp
 | 3 | 2026-12-08 | admin@test.local | Invoice PDF | INV-2026-1001 | Download the PDF after $40 and $60 payments. | PDF shows Payments Received $100 and Balance Due $1,711. | PDF showed Amount Due $1,811 and Total Due $1,811, with no payment received or remaining-balance line. | `2026-01-INV-2026-1001-partial.pdf` |
 | 4 | 2026-12-08 | admin@test.local | Reports, Profit & Loss | January 2026 | Generate 2026-01-01 through 2026-01-31 and export spreadsheet. | January revenue includes delivered loads dated in January, including C1-01-02 at $1,811. | Report and CSV both showed $0 income, $0 expenses, and $0 profit. The CSV showed Factoring Coverage % as 100 despite zero revenue. | `2026-01-profit-loss-zero.png`; `2026-01-profit-loss.csv` |
 | 5 | 2026-12-08 | admin@test.local | Dispatch Board, Edit Load documents | C1-01-02 and C1-01-03 | Open delivered load in Edit, enter changes, upload documents, wait for upload completion. | Edit form remains available with unsaved field edits intact, or the app clearly preserves/reconciles them before navigating away. | Upload completion returned the app to Dashboard and closed Edit Load. On C1-01-02, unsaved field edits were lost while uploaded documents persisted, so the corrections had to be re-entered. C1-01-03 reproduced the Dashboard return; its fields were then corrected and saved. | `2026-01-C1-01-03-corrected-financials.png`; C1-01-02 saved-state screenshot and C1-01-03 document record verified in app |
+| 6 | 2026-12-08 | admin@test.local | Invoices, Delivered to Invoice Queue | C1-01-03 | Use Create Invoice from Dispatch Board, then use the Invoices page queue with one selected load. | The selected delivered load creates one invoice with the displayed total $1,885.25 and is removed from the ready-to-invoice queue. | Both attempts returned `Connection failed`. C1-01-03 remained ready to invoice; Invoice List still contained only INV-2026-1001, total invoices $1,811. The second create dialog displayed draft number INV-2026-1005 but no invoice was saved. | `2026-01-invoice-list-after-create-failure.png`; app error snapshots |
 
 ## Artifacts present
 
@@ -71,6 +72,7 @@ No W-2 tax amount was checked. The user requires the owner-driver to remain Comp
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-financials.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-03-corrected-totals.png`
+- `QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-list.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-paid.png`
 - `QA-EVIDENCE/L10/2026-01-all-loads-100-count.png`
