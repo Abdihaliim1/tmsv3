@@ -22,6 +22,7 @@ import {
   summarizeFactoredLoads,
 } from '../services/factoringFunding';
 import { generateInvoicePDF } from '../services/invoicePDF';
+import { rowsToCsv } from '../services/dataSafety';
 import { useDebounce } from '../utils/debounce';
 import { resolveDefaultFactoringPercent } from '../services/businessLogic';
 import {
@@ -112,6 +113,27 @@ const AccountReceivables: React.FC = () => {
       return matchesStatus && matchesSearch;
     });
   }, [invoices, statusFilter, debouncedSearchTerm]);
+
+  // Export the invoices currently listed (filters applied) with their balances.
+  const handleExportInvoices = () => {
+    const rows: Array<Array<string | number>> = [
+      ['Invoice #', 'Customer', 'Invoice Date', 'Due Date', 'Status', 'Factored', 'Amount', 'Paid', 'Balance'],
+      ...filteredInvoices.map(inv => {
+        const balance = calculateOutstandingBalance(inv, loads);
+        return [
+          inv.invoiceNumber || '', inv.brokerName || inv.customerName || '', inv.date || '', inv.dueDate || '',
+          inv.status || '', inv.isFactored ? 'Yes' : 'No',
+          Number(inv.amount) || 0, Math.round(((Number(inv.amount) || 0) - balance) * 100) / 100, balance,
+        ];
+      }),
+    ];
+    const url = URL.createObjectURL(new Blob([rowsToCsv(rows)], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ar-invoices-${formatLocalDate(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const invoiceStats = useMemo(() => {
     const total = invoices.length;
@@ -597,7 +619,7 @@ const AccountReceivables: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-end">
-                  <button className="w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-2">
+                  <button type="button" onClick={handleExportInvoices} className="w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-2">
                     <Download size={18} />
                     Export
                   </button>
