@@ -195,6 +195,15 @@ export function isRevenueLoadStatus(status?: string): boolean {
   return !!status && REVENUE_LOAD_STATUSES.includes(status as LoadStatus);
 }
 
+/**
+ * Loads that count in P&L money: revenue statuses plus TONU (billed to the
+ * customer; the driver's share follows the driver's TONU setting). Not used
+ * for miles: a TONU truck did not run the load.
+ */
+export function isFinancialRevenueLoad(load: Partial<Load>): boolean {
+  return isRevenueLoadStatus(load.status) || load.status === LoadStatus.TONU;
+}
+
 /** Coerce load miles (handles string/number and common aliases). */
 export function getLoadMiles(load: Partial<Load> & { totalMiles?: number; distance?: number }): number {
   const raw = load.miles ?? load.totalMiles ?? load.distance ?? 0;
@@ -287,7 +296,7 @@ export function filterRevenueLoadsInPeriod(
   periodEnd: Date
 ): Load[] {
   return loads.filter(load => {
-    if (!isRevenueLoadStatus(load.status)) return false;
+    if (!isFinancialRevenueLoad(load)) return false;
     const businessDate = getLoadBusinessDate(load);
     if (!businessDate) return false;
     return businessDate >= periodStart && businessDate <= periodEnd;

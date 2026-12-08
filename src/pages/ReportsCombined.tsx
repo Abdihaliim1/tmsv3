@@ -17,6 +17,7 @@ import {
   getReportingRevenue,
   getLoadFsc,
   isRevenueLoadStatus,
+  isFinancialRevenueLoad,
   calculateFactoringAccrual,
   calculateTruckPaymentsForPeriod,
   calculateAccruedDriverPay,
@@ -1142,7 +1143,7 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
     });
 
     // Delivered through paid all count as revenue loads
-    const revenueLoads = filteredLoads.filter(l => isRevenueLoadStatus(l.status));
+    const revenueLoads = filteredLoads.filter(l => isFinancialRevenueLoad(l));
 
     // Calculate revenue by driver type
     let companyDriverRevenue = 0;
@@ -1505,7 +1506,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
     // Filter loads by period (delivered through paid)
     const filteredLoads = loads.filter(load => {
       const date = getLoadBusinessDate(load);
-      return !!date && isRevenueLoadStatus(load.status) && date >= periodStart && date <= periodEnd;
+      return !!date && isFinancialRevenueLoad(load) && date >= periodStart && date <= periodEnd;
     });
 
     // Calculate Income

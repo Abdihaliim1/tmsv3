@@ -32,7 +32,7 @@ import {
   getLoadRevenue,
   getReportingRevenue,
   getMonthDateRange,
-  isRevenueLoadStatus,
+  isFinancialRevenueLoad,
   getLoadBusinessDate,
 } from '../services/businessLogic';
 import { dashboardRateValue } from '../services/dashboardRate';
@@ -61,7 +61,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       const { start: monthStart, end: monthEnd } = getMonthDateRange(date);
 
       const monthLoads = loads.filter(load => {
-        if (!isRevenueLoadStatus(load.status)) return false;
+        if (!isFinancialRevenueLoad(load)) return false;
         const loadDate = getLoadBusinessDate(load);
         if (!loadDate) return false;
         return loadDate >= monthStart && loadDate <= monthEnd;
