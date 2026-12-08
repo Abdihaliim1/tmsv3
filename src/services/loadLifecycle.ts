@@ -38,19 +38,33 @@ const FINANCIAL_OR_TERMINAL: LoadStatus[] = [
   LoadStatus.TONU,
 ];
 
-/** Current status plus legally allowed next statuses (for status dropdowns). */
-export function getAllowedLoadStatusOptions(from: LoadStatus | string): LoadStatus[] {
+/** Owner rule: a delivered load can be cancelled only by an admin. */
+export function isAdminOnlyTransition(from: LoadStatus | string, to: LoadStatus | string): boolean {
+  return from === LoadStatus.Delivered && to === LoadStatus.Cancelled;
+}
+
+/**
+ * Current status plus legally allowed next statuses (for status dropdowns).
+ * Pass the user's role to hide admin-only moves from other roles.
+ */
+export function getAllowedLoadStatusOptions(from: LoadStatus | string, role?: string): LoadStatus[] {
   const fromStatus = from as LoadStatus;
-  const next = ALLOWED_TRANSITIONS[fromStatus] || [];
+  const next = (ALLOWED_TRANSITIONS[fromStatus] || []).filter(
+    to => role === undefined || role === 'admin' || !isAdminOnlyTransition(fromStatus, to)
+  );
   const options = [fromStatus, ...next];
   return Array.from(new Set(options));
 }
 
 export function canTransitionLoadStatus(
   from: LoadStatus | string,
-  to: LoadStatus | string
+  to: LoadStatus | string,
+  role?: string
 ): { ok: boolean; reason?: string } {
   if (from === to) return { ok: true };
+  if (role !== undefined && role !== 'admin' && isAdminOnlyTransition(from, to)) {
+    return { ok: false, reason: 'Only an admin can cancel a delivered load.' };
+  }
 
   const fromStatus = from as LoadStatus;
   const toStatus = to as LoadStatus;

@@ -281,3 +281,6 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
+
+/** Signed-in user's role, or undefined outside an AuthProvider (does not throw). */
+export const useOptionalRole = (): UserRole | undefined => useContext(AuthContext)?.user?.role;

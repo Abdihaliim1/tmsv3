@@ -5,6 +5,7 @@ import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types
 import { calculateFscAmount, calculateDetentionAmount } from '../services/loadInputs';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
+import { useOptionalRole } from '../context/AuthContext';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission, computeStoredDriverPayFields, isTonuLoad, calculateTonuBillTotal } from '../services/businessLogic';
@@ -25,6 +26,7 @@ interface AddLoadModalProps {
 const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, editingLoad }) => {
   const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker } = useTMS();
   const { companyProfile } = useCompany();
+  const userRole = useOptionalRole();
 
   // Get dispatchers from employees
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
@@ -1284,7 +1286,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   <label className="text-xs font-medium text-slate-600">Status</label>
                   <select name="status" value={formData.status} onChange={handleChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
                     {(editingLoad
-                      ? getAllowedLoadStatusOptions(editingLoad.status || formData.status || LoadStatus.Available)
+                      ? getAllowedLoadStatusOptions(editingLoad.status || formData.status || LoadStatus.Available, userRole ?? 'unknown')
                       : [
                           LoadStatus.Available,
                           LoadStatus.Dispatched,

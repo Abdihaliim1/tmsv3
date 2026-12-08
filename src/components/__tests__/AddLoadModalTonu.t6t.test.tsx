@@ -8,7 +8,7 @@ const ctx = vi.hoisted(() => ({
 }));
 vi.mock('../../context/TMSContext', () => ({ useTMS: () => ctx.tms }));
 vi.mock('../../context/CompanyContext', () => ({ useCompany: () => ctx.company }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1', role: 'admin' } }) }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1', role: 'admin' } }), useOptionalRole: () => 'admin' }));
 vi.mock('../../context/TenantContext', () => ({ useTenant: () => ({ activeTenantId: 't1' }) }));
 import AddLoadModal from '../AddLoadModal';
 

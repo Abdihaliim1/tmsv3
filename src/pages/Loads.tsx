@@ -305,6 +305,7 @@ interface EditLoadModalProps {
 
 const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, onSave, onLinkToTrip }) => {
   const { drivers, trucks, trailers, trips, employees } = useTMS();
+  const { user: editUser } = useAuth();
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
 
   const [formData, setFormData] = useState<Partial<Load>>({});
@@ -435,7 +436,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                 onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as LoadStatus }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                {getAllowedLoadStatusOptions(formData.status || LoadStatus.Available).map(status => (
+                {getAllowedLoadStatusOptions(formData.status || LoadStatus.Available, editUser?.role ?? 'unknown').map(status => (
                   <option key={status} value={status}>
                     {status.replace(/_/g, ' ').toUpperCase()}
                   </option>

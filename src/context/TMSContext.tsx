@@ -881,7 +881,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // Document / assignment / legal lifecycle guards for status transitions
     if (sanitizedUpdates.status && sanitizedUpdates.status !== oldLoad.status) {
-      const transition = canTransitionLoadStatus(oldLoad.status, sanitizedUpdates.status);
+      const transition = canTransitionLoadStatus(oldLoad.status, sanitizedUpdates.status, authUser?.role || 'unknown');
       if (!transition.ok) {
         return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
       }
@@ -1243,7 +1243,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return Promise.reject(new Error('Role (admin/dispatcher/driver/viewer) is required'));
     }
 
-    const transition = canTransitionLoadStatus(load.status, newStatus);
+    const transition = canTransitionLoadStatus(load.status, newStatus, authUser?.role || 'unknown');
     if (!transition.ok) {
       return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
     }
