@@ -78,7 +78,8 @@ import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles'
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
-import { assertMonthOpen, closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey } from '../services/monthClose';
+import { notifications } from '../services/notifications';
+import { closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey, loadUpdateIsLocked, loadStatusChangeIsLocked, expenseUpdateIsLocked } from '../services/monthClose';
 import { useOptionalCompany } from './CompanyContext';
 import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
@@ -341,10 +342,18 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  // One message per refusal: shown here, and marked so page catches do not show it again.
   const guardClosedMonth = (key: string | null) => {
     if (!isMonthClosed(companyProfile, key)) return;
-    alert(closedMonthMessage(key!));
-    throw new Error(closedMonthMessage(key!));
+    const message = closedMonthMessage(key!);
+    notifications.error(message);
+    const error = new Error(message) as Error & { userNotified?: boolean };
+    error.userNotified = true;
+    throw error;
+  };
+  /** For functions that return nothing: true (and the message shown) when the month is closed. */
+  const closedMonthBlocks = (key: string | null): boolean => {
+    try { guardClosedMonth(key); return false; } catch { return true; }
   };
   const invoicesRef = React.useRef<Invoice[]>([]);
   invoicesRef.current = invoices;
@@ -822,8 +831,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const updateLoad = async (id: string, updates: Partial<Load>, reason?: string): Promise<void> => {
     const guardLoad = loads.find(l => l.id === id);
-    guardClosedMonth(loadMonthKey(guardLoad || {}));
-    if (updates.deliveryDate || updates.pickupDate) guardClosedMonth(monthKeyOf(updates.deliveryDate || updates.pickupDate));
+    // Billing, payment, funding, settlement links and documents stay allowed in a closed month.
+    if (guardLoad && loadUpdateIsLocked(guardLoad, updates)) {
+      try {
+        guardClosedMonth(loadMonthKey(guardLoad));
+        if (updates.deliveryDate || updates.pickupDate) guardClosedMonth(monthKeyOf(updates.deliveryDate || updates.pickupDate));
+      } catch (error) { return Promise.reject(error); }
+    }
     const oldLoad = loads.find(l => l.id === id);
     if (!oldLoad) return Promise.reject(new Error('Load not found'));
     try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
@@ -1248,7 +1262,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     newStatus: LoadStatus,
     statusChangeInfo: StatusChangeInfo
   ): Promise<void> => {
-    guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {}));
+    if (loadStatusChangeIsLocked(newStatus)) {
+      try { guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {})); } catch (error) { return Promise.reject(error); }
+    }
     const load = loads.find(l => l.id === id);
     if (!load) {
       return Promise.reject(new Error('Load not found'));
@@ -2256,7 +2272,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteInvoice = (id: string, force: boolean = false) => {
-    guardClosedMonth(monthKeyOf(invoices.find(i => i.id === id)?.date));
+    if (closedMonthBlocks(monthKeyOf(invoices.find(i => i.id === id)?.date))) return;
     const targetInvoice = invoices.find(i => i.id === id);
     if (targetInvoice && !canMutateInvoice(targetInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
@@ -2460,8 +2476,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
-    guardClosedMonth(settlementMonthKey(settlements.find(x => x.id === id) || {}));
-    if (updates.periodEnd) guardClosedMonth(settlementMonthKey({ periodEnd: updates.periodEnd }));
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
+    if (updates.periodEnd && closedMonthBlocks(settlementMonthKey({ periodEnd: updates.periodEnd }))) return;
     const settlement = settlements.find(s => s.id === id);
     if (settlement) {
       try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2511,7 +2527,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteSettlement = (id: string, force: boolean = false) => {
-    guardClosedMonth(settlementMonthKey(settlements.find(x => x.id === id) || {}));
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
     try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2645,8 +2661,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (!expense) {
       throw new Error('Expense not found');
     }
-    guardClosedMonth(monthKeyOf(expense.date));
-    if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
+    // Linking to a settlement, notes and receipts stay allowed in a closed month.
+    if (expenseUpdateIsLocked(updates as Record<string, unknown>)) {
+      guardClosedMonth(monthKeyOf(expense.date));
+      if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
+    }
 
     const clearFields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'> = [];
     const merged: Expense = { ...expense, updatedAt: new Date().toISOString() };

@@ -45,3 +45,40 @@ export function closedMonthForDate(profile: CompanyProfile | null | undefined, v
   const key = monthKeyOf(value);
   return isMonthClosed(profile, key) ? key : null;
 }
+
+/**
+ * In a closed month only the numbers that make up the month are locked:
+ * money, dates, miles, driver, dispatcher and pay. Follow-up work that
+ * happens later stays allowed: invoicing, payments, factoring funding,
+ * settlement links, documents and notes.
+ */
+const LOAD_LOCKED_FIELDS = new Set([
+  'rate', 'fscAmount', 'hasFSC', 'fscType', 'fscRate', 'detentionAmount', 'detentionHours', 'detentionRate', 'hasDetention',
+  'layoverAmount', 'layoverDays', 'layoverRate', 'hasLayover', 'lumperAmount', 'lumperFee', 'lumperPaidBy', 'hasLumper',
+  'tonuFee', 'hasTONU', 'otherAccessorials', 'totalAccessorials', 'grandTotal',
+  'miles', 'stateMiles', 'pickupDate', 'deliveryDate', 'originState', 'destState',
+  'driverId', 'driver2Id', 'truckId', 'dispatcherId', 'dispatcherCommissionType', 'dispatcherCommissionRate', 'dispatcherCommissionAmount',
+  'driverBasePay', 'driverDetentionPay', 'driverLayoverPay', 'driverTotalGross', 'driver2PayType', 'driver2PayRate', 'driver2Earnings', 'totalDriverPay',
+]);
+/** Status moves that are normal after a month is closed (billing and payment). */
+const STATUS_ALLOWED_AFTER_CLOSE = new Set(['delivered_with_bol', 'invoiced', 'paid', 'completed']);
+
+export function loadUpdateIsLocked(oldLoad: Partial<Load>, updates: Partial<Load>): boolean {
+  return Object.keys(updates).some(key => {
+    const next = (updates as Record<string, unknown>)[key];
+    const prev = (oldLoad as Record<string, unknown>)[key];
+    if (key === 'status') return next !== prev && !STATUS_ALLOWED_AFTER_CLOSE.has(String(next));
+    if (!LOAD_LOCKED_FIELDS.has(key)) return false;
+    return JSON.stringify(next ?? null) !== JSON.stringify(prev ?? null);
+  });
+}
+
+export function loadStatusChangeIsLocked(nextStatus: string): boolean {
+  return !STATUS_ALLOWED_AFTER_CLOSE.has(String(nextStatus));
+}
+
+const EXPENSE_FREE_FIELDS = new Set(['settlementId', 'settlementNumber', 'notes', 'receipt', 'receiptUrl', 'updatedAt']);
+/** Linking an expense to a settlement, or notes and receipts, stays allowed in a closed month. */
+export function expenseUpdateIsLocked(updates: Record<string, unknown>): boolean {
+  return Object.keys(updates).some(key => !EXPENSE_FREE_FIELDS.has(key));
+}
