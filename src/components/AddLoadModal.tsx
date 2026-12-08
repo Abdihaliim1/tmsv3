@@ -7,6 +7,8 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useOptionalRole } from '../context/AuthContext';
 import { useFormErrors, FormErrorSummary } from './FormErrors';
+import { findDuplicateBrokerReference } from '../services/loadDuplicates';
+import { registerUnsavedCheck } from '../services/unsavedGuard';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission, computeStoredDriverPayFields, isTonuLoad, calculateTonuBillTotal } from '../services/businessLogic';
@@ -502,6 +504,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
   // Keyboard: Escape asks to close like the backdrop (dirty check included).
   const loadDialogRef = React.useRef<HTMLDivElement>(null);
   const requestCloseRef = React.useRef<() => void>(() => onClose());
+  // Leaving the page (menu, browser Back, reload) asks first when this dialog has unsaved edits.
+  const isDirtyRef = React.useRef<() => boolean>(() => false);
+  useEffect(() => (isOpen ? registerUnsavedCheck(() => isDirtyRef.current()) : undefined), [isOpen]);
   useModalKeyboard(isOpen, () => requestCloseRef.current(), loadDialogRef);
 
   if (!isOpen) return null;
@@ -510,6 +515,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     e.preventDefault();
     // Field errors show in the dialog, not as the browser's pop-up.
     if (!validateFields(e.currentTarget)) return;
+    // Same PO / broker reference on another load from the same broker: likely a double entry.
+    const dup = findDuplicateBrokerReference(liveLoads || [], { ...formData, id: editingLoad?.id });
+    if (dup && !window.confirm(`Load ${dup.loadNumber || ''} from ${dup.customerName || 'this broker'} already has PO / reference ${formData.poNumber || formData.brokerReference}. This may be the same load entered twice. Save anyway?`)) return;
 
     // For delivered loads, check if material fields are being changed (require reason)
     if (editingLoad && isDeliveredLoad) {
@@ -590,7 +598,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     }
   };
 
-  const requestClose = () => {
+  const isFormDirty = (): boolean => {
     // Compare only editable form fields to avoid false dirty prompts from lock/invoice metadata
     const keys = Object.keys(initialState) as Array<keyof typeof formData>;
     const snapshot = (src: Record<string, unknown>) => {
@@ -615,8 +623,12 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
       ? snapshot(editingLoad as unknown as Record<string, unknown>)
       : snapshot(newLoadBaseline as unknown as Record<string, unknown>);
     const current = snapshot(formData as unknown as Record<string, unknown>);
-    const dirty = JSON.stringify(current) !== JSON.stringify(baseline);
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    return JSON.stringify(current) !== JSON.stringify(baseline);
+  };
+  isDirtyRef.current = isFormDirty;
+
+  const requestClose = () => {
+    if (isFormDirty() && !window.confirm('Discard unsaved changes?')) return;
     onClose();
   };
 

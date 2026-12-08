@@ -87,6 +87,8 @@ export interface Settlement {
     fuel?: number;
     /** Stored separately from `other` so detail views can show Dispatch vs Others. */
     dispatch?: number;
+    /** Owner driver: per-load dispatcher commission taken from pay. */
+    ownerDispatchFee?: number;
     trailer?: number;
     repairs?: number;
     parking?: number;

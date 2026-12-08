@@ -11,6 +11,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './components/Toast';
 import { setupGlobalErrorHandlers } from './services/errorLogger';
 import { canAccessPage } from './services/rbac';
+import { useHistoryNav, historyValue } from './hooks/useHistoryNav';
+import { confirmLeaveUnsaved } from './services/unsavedGuard';
 
 // Lazy load pages for code splitting - reduces initial bundle size
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -64,7 +66,21 @@ export class PageErrorBoundary extends React.Component<{ children: React.ReactNo
 }
 
 function MainAppContent() {
-  const [currentPage, setCurrentPage] = useState<PageType>('Dashboard');
+  // The page is kept in browser history, so Back and Forward (and a reload) work.
+  const [currentPage, setCurrentPage] = useState<PageType>(() => historyValue('page', 'Dashboard') as PageType);
+  const [navCount, setNavCount] = useState(0);
+  useHistoryNav<string>('page', currentPage, setCurrentPage as (p: string) => void, 'Dashboard', { canLeave: confirmLeaveUnsaved });
+  // Clicking the menu item of the page you are on returns to its start (for
+  // example Reports goes back to the report list); Back still returns here.
+  const navigate = (page: PageType) => {
+    if (!confirmLeaveUnsaved()) return;
+    if (page === currentPage) {
+      window.history.pushState({ page }, '');
+      setNavCount(c => c + 1);
+    } else {
+      setCurrentPage(page);
+    }
+  };
   const { user, logout } = useAuth();
   const { activeTenantId, isLoading: tenantLoading, error: tenantError, isPlatformAdmin, selectTenant } = useTenant();
 
@@ -171,7 +187,7 @@ function MainAppContent() {
                 onExit={handleExitAdminMode} 
               />
             )}
-            <Layout currentPage={currentPage} onNavigate={setCurrentPage} hasAdminBanner={!!adminModeInfo}>
+            <Layout currentPage={currentPage} onNavigate={navigate as (page: PageType) => void} hasAdminBanner={!!adminModeInfo}>
               <div className="p-8 text-center">
                 <h2 className="text-2xl font-bold text-red-600 mb-4">Access Denied</h2>
                 <p className="text-slate-600">You don't have permission to access this page.</p>
@@ -222,7 +238,7 @@ function MainAppContent() {
       }
     })();
 
-    return <Suspense fallback={<PageLoader />}><PageErrorBoundary key={currentPage}>{pageContent}</PageErrorBoundary></Suspense>;
+    return <Suspense fallback={<PageLoader />}><PageErrorBoundary key={`${currentPage}:${navCount}`}>{pageContent}</PageErrorBoundary></Suspense>;
   };
 
   return (
@@ -236,7 +252,7 @@ function MainAppContent() {
               onExit={handleExitAdminMode} 
             />
           )}
-          <Layout currentPage={currentPage} onNavigate={setCurrentPage} hasAdminBanner={!!adminModeInfo}>
+          <Layout currentPage={currentPage} onNavigate={navigate as (page: PageType) => void} hasAdminBanner={!!adminModeInfo}>
             {renderPage()}
           </Layout>
         </ErrorBoundary>

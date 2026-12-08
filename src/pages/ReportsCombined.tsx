@@ -1,4 +1,5 @@
 import React, { useState, Suspense, lazy, useMemo } from 'react';
+import { useHistoryNav, historyValue } from '../hooks/useHistoryNav';
 import {
   BarChart3, DollarSign, Users, Truck, FileText, Calculator, Fuel, MapPin,
   TrendingUp, PieChart, ChevronRight, Building2, ClipboardList, Wrench, FileSpreadsheet,
@@ -2035,7 +2036,9 @@ interface ReportItem {
 }
 
 const ReportsCombined: React.FC = () => {
-  const [currentReport, setCurrentReport] = useState<ReportCategory>('menu');
+  // The open report is kept in browser history: Back returns to the report list.
+  const [currentReport, setCurrentReport] = useState<ReportCategory>(() => historyValue('report', 'menu') as ReportCategory);
+  useHistoryNav<string>('report', currentReport, setCurrentReport as (r: string) => void, 'menu', { merge: true });
 
   const reportItems: ReportItem[] = [
     // Financial Reports
@@ -2307,14 +2310,22 @@ const ReportsCombined: React.FC = () => {
   if (currentReport !== 'menu') {
     return (
       <div className="space-y-6">
-        {/* Back Button */}
-        <button
-          onClick={() => setCurrentReport('menu')}
-          className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-4"
-        >
-          <ChevronRight className="w-4 h-4 rotate-180" />
-          Back to Reports
-        </button>
+        {/* Back bar: stays at the top while the report scrolls */}
+        <div className="sticky top-0 z-30 -mx-4 px-4 py-2 bg-white/90 backdrop-blur border-b border-slate-200 flex items-center gap-3 print:hidden">
+          <button
+            type="button"
+            onClick={() => setCurrentReport('menu')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <ChevronRight className="w-4 h-4 rotate-180" />
+            Back to Reports
+          </button>
+          <nav aria-label="Breadcrumb" className="text-sm text-slate-500 truncate">
+            <span>Reports</span>
+            <span className="mx-1.5">/</span>
+            <span className="font-medium text-slate-900">{reportItems.find(r => r.id === currentReport)?.label || 'Report'}</span>
+          </nav>
+        </div>
         {renderReport()}
       </div>
     );

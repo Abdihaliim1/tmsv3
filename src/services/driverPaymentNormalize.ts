@@ -57,6 +57,8 @@ export function buildNormalizedPaymentSave(
     layover?: number;
     fuelSurcharge?: number | boolean;
     tonuToDriver?: boolean;
+    ownerDriver?: boolean;
+    deductDispatchFee?: boolean;
   },
   payPercentageInput?: number
 ): {
@@ -78,6 +80,8 @@ export function buildNormalizedPaymentSave(
         layover: payment.layover || 0,
         fuelSurcharge: payment.fuelSurcharge || false,
         tonuToDriver: payment.tonuToDriver !== false,
+        ownerDriver: !!payment.ownerDriver,
+        deductDispatchFee: !!payment.deductDispatchFee,
       },
       payType: 'per_mile',
       payRate: rate,
@@ -98,6 +102,8 @@ export function buildNormalizedPaymentSave(
         layover: payment.layover || 0,
         fuelSurcharge: payment.fuelSurcharge || false,
         tonuToDriver: payment.tonuToDriver !== false,
+        ownerDriver: !!payment.ownerDriver,
+        deductDispatchFee: !!payment.deductDispatchFee,
       },
       payType: 'flat_rate',
       payRate: rate,
@@ -123,6 +129,8 @@ export function buildNormalizedPaymentSave(
       layover: payment.layover || 0,
       fuelSurcharge: payment.fuelSurcharge || false,
       tonuToDriver: payment.tonuToDriver !== false,
+      ownerDriver: !!payment.ownerDriver,
+      deductDispatchFee: !!payment.deductDispatchFee,
     },
     payType: 'percentage',
     payRate: pctPoints,

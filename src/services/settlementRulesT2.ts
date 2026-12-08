@@ -21,12 +21,18 @@ export type SettlementTaxes = {
 
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** Owner driver applies only to a Company driver; the box is ignored on an owner operator. */
+export function isOwnerDriver(driver?: { type?: string; payment?: { ownerDriver?: boolean } } | null): boolean {
+  return !!driver?.payment?.ownerDriver && driver.type !== 'OwnerOperator' && driver.type !== 'owner_operator';
+}
+
 export function calculateSettlementTaxes(
   grossPay: number,
   taxType: TaxType | undefined,
-  driverType?: string
+  driverType?: string,
+  isOwnerDriver = false
 ): SettlementTaxes {
-  const w2 = taxType === 'w2' && driverType !== 'OwnerOperator' && driverType !== 'owner_operator';
+  const w2 = taxType === 'w2' && !isOwnerDriver && driverType !== 'OwnerOperator' && driverType !== 'owner_operator';
   const gross = Math.max(0, Number(grossPay) || 0);
   const grossCents = Math.round(gross * 100);
   const taxCents = (ratePercent: number) => Math.round(grossCents * ratePercent / 100);
@@ -226,6 +232,10 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     insuranceEnabled: !isDispatcher && !!input.insuranceEnabled,
     weeklyInsurance: input.weeklyInsurance,
     taxType: isDispatcher ? undefined : input.taxType,
+    ownerDriver: !isDispatcher && isOwnerDriver(input.driver),
+    ownerDispatchFee: !isDispatcher && isOwnerDriver(input.driver) && input.driver?.payment?.deductDispatchFee
+      ? loads.reduce((sum, load) => sum + getLoadDispatcherCommissionAmount(load), 0)
+      : 0,
     driverType: input.driver?.type,
   }, { includeDriverDeductions: !isDispatcher });
 
@@ -264,6 +274,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     cashAdvance: pay.deductions.cashAdvance || 0,
     escrow: 0,
     other: r2((pay.deductions.other || 0) + recoveredByType.other),
+    ownerDispatchFee: pay.deductions.ownerDispatchFee || 0,
     repairs: recoveredByType.maintenance || undefined,
   };
   const recoveredTotal = r2(recoveredExpenses.reduce((sum, r) => sum + r.amount, 0));

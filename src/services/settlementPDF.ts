@@ -780,13 +780,14 @@ export const generateDriverSettlementPDF = async (
     doc.line(margin + contentW, y, margin + contentW, y + hRow);
     y += hRow + 0.22;
   } else {
-    const cols = ['CASH', 'ESCROW', 'OCC.ACC', 'UNIFORM', 'OTHER'];
+    const cols = ['DISPATCH FEE', 'CASH', 'ESCROW', 'OCC.ACC', 'UNIFORM', 'OTHER'];
     const w = contentW / cols.length;
 
     const headerH = drawTableHeader(doc, margin, y, Array(cols.length).fill(w), cols);
     y += headerH;
 
     const values = [
+      formatCurrency((deductions as any).ownerDispatchFee || 0),
       formatCurrency(deductions.cashAdvance || 0),
       formatCurrency(deductions.escrow || 0),
       formatCurrency(deductions.occupationalAccident || 0),
