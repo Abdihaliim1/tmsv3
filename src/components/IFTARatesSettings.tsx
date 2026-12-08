@@ -40,12 +40,14 @@ const IFTARatesSettings: React.FC = () => {
       <div className="mt-3">
         <label className="block text-sm text-slate-600 mb-1">Import rates CSV (state,rate in cents per gallon)</label>
         <input type="file" accept=".csv,text/csv" onChange={async e => {
-          const file = e.target.files?.[0];
+          // Keep the element: React clears currentTarget once the handler awaits.
+          const input = e.currentTarget;
+          const file = input.files?.[0];
           if (!file) return;
           const text = await file.text();
           const next = parseIFTARatesCsv(text, table);
           setTable(next);
-          e.currentTarget.value = '';
+          input.value = '';
         }} className="block text-sm" />
       </div>
       <div className="mt-3 flex items-center gap-3">
