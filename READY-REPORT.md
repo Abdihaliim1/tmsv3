@@ -1,14 +1,14 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 33 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 50 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
-## Fresh clone counts (clone of origin/rules/t6t at fd60c0b, then npm ci)
+## Fresh clone counts (clone of origin/rules/t6t at d333e11, then npm ci)
 
 | Check | Result | Baseline |
 |---|---|---|
-| npx vitest run | 474 pass, 2 fail (117 files) | 419 pass, 2 fail |
+| npx vitest run | 523 pass, 2 fail (140 files) | 419 pass, 2 fail |
 | npx tsc --noEmit | 16 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 13/13 pass | 13/13 |
@@ -30,11 +30,11 @@ The 2 failures are the same old ones (alertsService getAlertCounts, logger scope
 | 8 | IFTA | PASS after fixes | 17, 19, 20, 21 |
 | 9 | Security: CSV injection, SSN mask, concurrent edits, delete guard, cross company | PASS | |
 | 10 | Import and export | PASS after fixes | 25, 26, 27 |
-| 11 | Phone width, keyboard, field errors | PARTIAL | 28, 29 |
+| 11 | Phone width, keyboard, field errors | PASS after fixes | 28, 29, 50 |
 | 12 | 500+ loads, failed save, console errors | PASS after fix | 23 |
 
 Notes:
-- Area 11: phone width and keyboard pass. Field errors are still only the browser's default messages, and dialog inputs have no linked labels. That is left open; it was not a bug fix.
+- Area 11: phone width and keyboard pass. Field errors and linked labels in the main dialogs are now done (T6t-50).
 - Area 12: 600 loads gave about 330 ms per page. No console errors on the main pages.
 
 **In-progress trip miles not in IRP (area 5): this is by design, not a bug.** A trip creates its loads as Dispatched. IRP counts only revenue statuses (In Transit, Delivered and later). The miles show up once the load is In Transit. Empty moves count right away.
@@ -78,8 +78,27 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-31 | d7cbcff | TONU fee paid once, also with stored pay; a load that becomes TONU re-stores pay as the fee; invoiced TONU stays TONU | tonuOnce fails 4/5, tonuStatus fails |
 | T6t-32 | 929c736 | "Driver gets TONU fee" per driver, plus company default for new drivers | tonuOption fails 3/3 |
 | T6t-33 | e3e0a2d | TONU loads count in P&L and dashboard revenue (not in miles reports) | tonuPnl and ProfitLossTonu fail 4/4 |
+| T6t-34 | 602289a | Invoice PDF shows Payments Received and Balance Due after partial payments | invoicePdfBalance fails |
+| T6t-35 | 056b3f5 | O/O loads and O/O fuel stay out of company IFTA, in any truck | iftaOO and IFTAReportPanel.t6t fail |
+| T6t-36 | 0a63e66 | O/O insurance taken in settlements lowers the P&L insurance cost | ooInsurancePnl fails |
+| T6t-37 | 71eb835 | Part-paid past-due invoice shows "OVERDUE, PART PAID"; badges and filter use the real status | invoiceStatusPartial fails |
+| T6t-38 | c0f24ea | "Paid by factor" uses the same funded test as the balance | paidByFactor fails |
+| T6t-39 | 8a6c9ef | Settlement numbers are never reused after a delete | settlementNumber fails |
+| T6t-40 | ef311e1 | Settlements list Deductions shows W-2 tax withheld and lumper added | SettlementsList fails |
+| T6t-41 | 9d9805d | Changing a load's driver brings that driver's truck and pay | driverChange fails |
+| T6t-42 | efaef93 | Invoice Delete hidden on paid invoices and for roles that cannot delete | InvoiceDeleteMenu fails |
+| T6t-43 | 787add6 | Trips Add, Edit and Delete follow role; a failed trip delete is caught | TripsRoles fails |
+| T6t-44 | 5e03330 | A failed save shows one message, not a toast and an alert | OneMessage fails 2/3 and 1/3 |
+| T6t-45 | db5e523 | TONU load bills only TONU fee + detention + layover; Edit Load keeps the saved TONU fee | tonuBill fails 6/6, AddLoadModalTonu fails 1/2 |
+| T6t-46 | 5414c39 | Only an admin can move Delivered to Cancelled | cancelDelivered fails 1/2 and 1/3 |
+| T6t-47 | 702c67a | Multi-stop loads give miles to every stop state | multiStopTrip fails 1/1, multiStopMiles fails 2/3 |
+| T6t-48 | 6435741 | IRP files In Transit loads by pickup date | IrpInTransit fails 1/1 |
+| T6t-49 | 45e0f87 | Separate IFTA rate table for each quarter | IFTAQuarterRates fails 1/2 (panel) and 1/2 (settings) |
+| T6t-50 | d333e11 | Load, Expense and Generate Settlement dialogs: field errors in the dialog, labels linked to inputs | DialogFieldErrors fails 2/2, GenerateSettlementError fails 1/1 |
 
-Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/.
+Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
+
+T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
 
 ## Not tested, and why
 
@@ -89,53 +108,36 @@ Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/.
 - Screen readers: not available here.
 - Printing on paper: checked by PDF output and print preview only.
 
-## Owner answers after the first report
+## Owner answers
 
-- Older loads without a total: the system is new, so none exist. New loads checked: Add Load, import, trips and copy all store a total, and T6t-30 adds a save-time safety net.
+First round:
+- Older loads without a total: the system is new, so none exist. Add Load, import, trips and copy all store a total, and T6t-30 adds a save-time safety net.
 - Broker-paid lumper raises the factoring fee base: confirmed correct, no change.
 - TONU revenue: T6t-32 adds the per-driver option (company default for new drivers) and T6t-33 counts TONU in the P&L.
 - TONU paid twice with stored pay: fixed in T6t-31.
 
+Second round (all done):
+1. TONU invoice bills only the TONU fee plus detention and layover: T6t-45. Example: rate $2,000, FSC $150, TONU fee $250, detention $50 now bills $300. With no TONU fee entered, the rate is the TONU charge.
+2. Delivered to Cancelled only by admins: T6t-46. Invoiced and paid loads already could not be cancelled.
+3. Multi-stop miles split across all stop states: T6t-47. Each leg gets an equal share, half to each end state (TX, OK, KS on 900 miles gives 225, 450, 225). This is an estimate, not GPS miles; a split typed by hand is kept.
+4. IRP files In Transit loads by pickup date: T6t-48.
+5. Separate IFTA rate table per quarter: T6t-49. Settings > IFTA rates has Quarter and Year. Enter each quarter's rates; a quarter with no table shows INCOMPLETE instead of borrowing another quarter's rates.
+6. Low priority: field errors and linked labels (T6t-50). Old TONU settlement snapshots: the system is new, so none exist, and processed or paid settlements are never changed.
+7. The bug list: fixed in T6t-34 to T6t-44.
+
 How the TONU option works:
 - Drivers > Edit > Payment Configuration has a box, "Driver gets TONU fee". It is on unless you turn it off. Existing drivers stay on, which is the old rule.
 - With the box off, the company keeps the TONU fee. On a TONU load the driver gets only detention and layover.
-- Settings > Document Settings has "New drivers get the TONU fee". It sets the starting value of that box on a new driver. Changing it does not change existing drivers.
-- Evidence: QA-EVIDENCE/T6t/tonu-driver-setting.png and tonu-company-default.png. The box was saved off, reloaded, and turned back on in the live app.
+- Settings > Document Settings has "New drivers get the TONU fee". It sets the starting value of that box on a new driver.
+- Evidence: QA-EVIDENCE/T6t/tonu-driver-setting.png and tonu-company-default.png.
 
-## Open risks (owner decisions, not fixed)
+## Open risks (not fixed)
 
-New from this pass:
-- A TONU load keeps its booked rate. Its total, and so its invoice, is linehaul plus TONU fee. Example: rate $2,000 with a $250 TONU fee bills $2,250. Today, set the rate to $0 (or to the TONU fee with no separate fee) when a load becomes TONU. Recommended: bill a TONU load only the TONU fee plus detention and layover. This needs your decision because it changes invoices.
+- **Firestore rules are not changed.** The admin-only Delivered to Cancelled rule is enforced in the app, not in the database rules. A dispatcher writing to the database directly is not blocked. Adding it to the rules is a rules change and needs a deploy by you.
 - An accountant cannot mark a load TONU when it has stored driver pay. The database rules refuse the pay fields for that role. Admins and dispatchers can.
-
-Earlier list (1 to 4 are answered above):
-
-Money:
-1. Answered: no old loads. New loads always store a total (T6t-30).
-2. Answered: broker-paid lumper raising the factoring fee base is correct.
-3. Fixed: TONU loads count in the P&L (T6t-33).
-4. Fixed: TONU fee paid once (T6t-31).
-5. Settlement line snapshots for flat or percentage TONU saved before T6t-9 may show doubled line pay.
-6. O/O truck insurance expense is not reduced by the O/O weekly insurance deduction.
-7. Settlement list Deductions column does not include W-2 tax.
-8. Invoice PDF Amount Due always shows the full amount, even after partial payments.
-9. AR auto-overdue sets status overdue on partly paid invoices.
-10. isPaidByFactor and the old paymentReceived flag can disagree.
-
-Miles and IFTA:
-11. An O/O driver in a company truck counts in company IFTA. The seed has no O/O-owned trucks to test this.
-12. One IFTA rate table with no quarter.
-13. IRP files In Transit loads by delivery date.
-14. Multi-stop loads give no miles to middle states.
-
-Workflow:
-15. Changing the driver keeps the old truck.
-16. Delivered to Cancelled is allowed.
-17. A settlement number is reused after a pending settlement is deleted.
-18. A paid invoice menu still shows Delete (deleting is blocked).
-19. Trips page shows Add, Edit and Delete to drivers, viewers and accountants. The rules refuse the writes.
-20. Trips.tsx deleteTrip has no catch.
-21. Some failures now show both a toast and an alert.
+- The invoice PDF prints the factoring fee as a line the customer sees. Not changed; tell me if it should be hidden.
+- An IFTA rate table saved before T6t-49 is used only for its own quarter. Re-enter rates in Settings for other quarters.
+- Generate Settlement stops with no message if the selected payee is not in the employee list (rare).
 
 Known items you said not to fix now: saved settlement dates are load dates; a user's role is one value across companies; rules still let company members read loads, and the rules fix is not deployed.
 
@@ -143,7 +145,7 @@ Dead code: invoiceGenerator.ts and settlementCalculator.ts are used only by test
 
 ## Go-live steps for the owner (I did none of these)
 
-1. Review the branch: compare rules/t6t with main on GitHub and read the 29 commits.
+1. Review the branch: compare rules/t6t with main on GitHub and read the commits.
 2. Run the checks on your machine: `npm ci`, `npx vitest run`, `npx tsc --noEmit`, `npm run build`, `npm run test:rules`.
 3. Merge rules/t6t into main yourself.
 4. Deploy the Firestore rules: `firebase deploy --only firestore:rules --project somtms-fec81`
