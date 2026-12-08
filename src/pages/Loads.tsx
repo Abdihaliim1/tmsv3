@@ -15,6 +15,7 @@ import { formatDateOnly } from '../utils/dateOnly';
 import { matchesDeliveryFilter, deliveryDateSortKey } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { calculateLoadProfit } from '../services/loadProfit';
 
 // ============================================================================
 // Helper Functions
@@ -724,7 +725,7 @@ interface LoadsProps {
 }
 
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
-  const { loads, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
+  const { loads, drivers, invoices, factoringCompanies, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
 
@@ -737,6 +738,13 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
+  useEffect(() => {
+    const id = sessionStorage.getItem('openLoadId');
+    if (!id) return;
+    sessionStorage.removeItem('openLoadId');
+    const target = loads.find(l => l.id === id);
+    if (target) setViewingLoad(target);
+  }, [loads]);
   const [editingLoad, setEditingLoad] = useState<Load | null>(null);
 
   // Consume Dashboard alert / selected-load navigation keys
@@ -1038,6 +1046,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">From</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">To</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">BOL</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Profit</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">RPM</th>
                 <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Total</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Actions</th>
               </tr>
@@ -1045,7 +1055,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <tbody className="divide-y divide-slate-200">
               {paginatedLoads.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={15} className="px-4 py-12 text-center text-slate-500">
                     <Box size={40} className="mx-auto mb-2 text-slate-300" />
                     <p>No loads found for this filter.</p>
                     <p className="text-sm mt-1">Loads are created when trips are dispatched from the Load Planner.</p>
@@ -1098,6 +1108,15 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {load.bolNumber || '-'}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-right font-medium">
+                      {limitedRole ? '-' : (() => {
+                        const profit = calculateLoadProfit(load, { driver: drivers.find(d => d.id === load.driverId), invoices, factoringCompanies });
+                        return <span className={profit.profit >= 0 ? 'text-green-700' : 'text-red-700'}>{formatCurrency(profit.profit)}</span>;
+                      })()}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-600 text-right">
+                      {limitedRole ? '-' : formatCurrency(calculateLoadProfit(load, { driver: drivers.find(d => d.id === load.driverId), invoices, factoringCompanies }).profitPerMile)}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
                       {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}
