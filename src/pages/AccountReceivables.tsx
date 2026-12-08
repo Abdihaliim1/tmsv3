@@ -5,7 +5,9 @@ import {
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
-import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
+import { Invoice, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
+import { getInvoiceStatusDisplay, invoiceMatchesStatusFilter, isPartlyPaid } from '../services/invoiceStatusDisplay';
+import { effectiveInvoiceStatus } from '../services/invoiceListStats';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
 import { validatePayment, calculateOutstandingBalance, calculateARAgingBuckets } from '../services/paymentService';
 import { parseLocalOrDateTime, formatLocalDate, tryParseDateOnlyLocal } from '../utils/dateOnly';
@@ -89,7 +91,8 @@ const AccountReceivables: React.FC = () => {
     today.setHours(0, 0, 0, 0);
 
     invoices.forEach(invoice => {
-      if (invoice.status === 'paid' || invoice.status === 'overdue' || !invoice.dueDate) {
+      // A part-paid invoice keeps its Partial status; the list still shows it as overdue.
+      if (invoice.status === 'paid' || invoice.status === 'overdue' || !invoice.dueDate || isPartlyPaid(invoice)) {
         return;
       }
 
@@ -105,7 +108,7 @@ const AccountReceivables: React.FC = () => {
   
   const filteredInvoices = useMemo(() => {
     return invoices.filter(invoice => {
-      const matchesStatus = !statusFilter || invoice.status === statusFilter;
+      const matchesStatus = invoiceMatchesStatusFilter(invoice, statusFilter);
       const brokerName = invoice.brokerName || invoice.customerName || '';
       const matchesSearch = !debouncedSearchTerm ||
         invoice.invoiceNumber.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
@@ -168,17 +171,19 @@ const AccountReceivables: React.FC = () => {
     return parsed ? parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
   };
 
-  const getStatusBadge = (status: InvoiceStatus) => {
-    const styles = {
+  const getStatusBadge = (invoice: Invoice) => {
+    const status = effectiveInvoiceStatus(invoice) as string;
+    const styles: Record<string, string> = {
       paid: 'bg-green-100 text-green-800 border-green-200',
       pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      partial: 'bg-blue-100 text-blue-800 border-blue-200',
       overdue: 'bg-red-100 text-red-800 border-red-200',
       factored: 'bg-blue-100 text-blue-800 border-blue-200',
       draft: 'bg-slate-100 text-slate-800 border-slate-200',
     };
     return (
       <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${styles[status] || styles.pending}`}>
-        {status.toUpperCase()}
+        {getInvoiceStatusDisplay(invoice).statusLabel}
       </span>
     );
   };
@@ -663,7 +668,7 @@ const AccountReceivables: React.FC = () => {
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="text-sm font-medium text-slate-900">{formatCurrency(invoice.amount)}</div>
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(invoice.status)}</td>
+                              <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(invoice)}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium relative menu-container">
                                 <button
                                   onClick={() => setOpenMenuId(openMenuId === invoice.id ? null : invoice.id)}
