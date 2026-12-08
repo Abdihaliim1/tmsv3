@@ -26,6 +26,8 @@ export interface AppError extends Error {
   severity?: ErrorSeverity;
   context?: ErrorContext;
   originalError?: unknown;
+  /** true when handle() already showed this error to the user */
+  userNotified?: boolean;
 }
 
 class ErrorHandlerService {
@@ -59,6 +61,7 @@ class ErrorHandlerService {
     // Notify user if requested
     if (notifyUser) {
       this.notifyUser(appError);
+      appError.userNotified = true;
     }
 
     // Report to external service in production

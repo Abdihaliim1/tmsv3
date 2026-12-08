@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   FileText, Plus, Search, ChevronLeft, ChevronRight,
   Check, X, Download, Edit, Trash2, MoreHorizontal,
@@ -738,7 +739,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
         } as any);
         onSave();
       } catch (error) {
-        alert(error instanceof Error ? error.message : 'Failed to create invoice.');
+        alertOnce(error, error instanceof Error ? error.message : 'Failed to create invoice.');
       } finally {
         setIsSubmitting(false);
       }
@@ -897,7 +898,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
       setDocOverrideModal(null);
       onSave();
     } catch (error: any) {
-      alert(error?.message || 'Failed to create invoice');
+      alertOnce(error, error?.message || 'Failed to create invoice');
     } finally {
       setIsSubmitting(false);
     }
@@ -1691,7 +1692,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
         reference: paymentData.reference || undefined,
       });
     } catch (error: any) {
-      alert(error?.message || 'Failed to record payment');
+      alertOnce(error, error?.message || 'Failed to record payment');
       return;
     }
 
@@ -2216,7 +2217,7 @@ export const FactoredLoadsTab: React.FC = () => {
       }
     } catch (error) {
       console.error('Mark Load Funded failed:', error);
-      alert(error instanceof Error ? error.message : 'Failed to mark load funded.');
+      alertOnce(error, error instanceof Error ? error.message : 'Failed to mark load funded.');
     }
   };
 
@@ -2236,7 +2237,7 @@ export const FactoredLoadsTab: React.FC = () => {
       }
     } catch (error) {
       console.error('Hold load failed:', error);
-      alert(error instanceof Error ? error.message : 'Failed to hold load.');
+      alertOnce(error, error instanceof Error ? error.message : 'Failed to hold load.');
     }
   };
 
@@ -2310,7 +2311,7 @@ export const FactoredLoadsTab: React.FC = () => {
       alert(`Funded ${fundedIds.length} of ${pending.length} load(s).${failMsg}`);
     } catch (error) {
       console.error('Mark All Funded failed:', error);
-      alert(error instanceof Error ? error.message : 'Failed to mark all funded.');
+      alertOnce(error, error instanceof Error ? error.message : 'Failed to mark all funded.');
     } finally {
       setIsMarkingAll(false);
     }
@@ -2641,7 +2642,7 @@ const FactoringCompaniesTab: React.FC = () => {
       setEditingCompany(null);
       setSelectedCompanyName('');
     } catch (error: any) {
-      alert(error?.message || 'Failed to save factoring company');
+      alertOnce(error, error?.message || 'Failed to save factoring company');
     }
   };
 

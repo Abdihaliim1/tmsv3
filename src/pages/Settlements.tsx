@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Printer, RefreshCw, Eye, Trash2, DollarSign, Users, Clock, Calculator, Search, X, Truck, MapPin, Calendar, CheckCircle } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
@@ -981,7 +982,7 @@ const Settlements: React.FC = () => {
               clearDispatcher: () => setSelectedDispatcherId(''),
             });
           } catch (error) {
-            alert(error instanceof Error ? error.message : 'Failed to add loads to settlement.');
+            alertOnce(error, error instanceof Error ? error.message : 'Failed to add loads to settlement.');
           }
         }
         return;
@@ -1130,7 +1131,7 @@ const Settlements: React.FC = () => {
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create settlement';
-      alert(message);
+      alertOnce(error, message);
       return;
     }
 

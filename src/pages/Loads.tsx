@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   Calendar, Plus, Search, Eye, Edit, Copy, ChevronLeft, ChevronRight,
   Download, X, MapPin, Truck, DollarSign, FileText, Users, Box, Clock, Check, Trash2
@@ -841,7 +842,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         await updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt }, reason || undefined);
         setEditingLoad(null);
       } catch (error) {
-        alert(error instanceof Error ? error.message : 'Failed to save load.');
+        alertOnce(error, error instanceof Error ? error.message : 'Failed to save load.');
       }
     }
   }, [editingLoad, updateLoad]);
@@ -858,7 +859,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     try {
       await deleteLoad(load.id, false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to delete load.');
     }
   }, [deleteLoad]);
 

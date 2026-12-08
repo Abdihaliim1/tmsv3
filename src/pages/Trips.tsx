@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   Route, Plus, Calendar, MapPin, Truck, Clock, DollarSign, Search,
   ChevronLeft, ChevronRight, Eye, Edit, Trash2, List, LayoutGrid,
@@ -732,7 +733,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
       alert(`Successfully dispatched ${undispatchedPlannedLoads.length} load(s) to the Loads board!`);
     } catch (error: any) {
       console.error('Error dispatching planned loads:', error);
-      alert(error?.message || 'Failed to dispatch loads. Please try again.');
+      alertOnce(error, error?.message || 'Failed to dispatch loads. Please try again.');
     } finally {
       setIsDispatching(false);
     }
@@ -1643,7 +1644,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
       console.error('Error creating trip:', error);
       const message = error instanceof Error ? error.message : 'Failed to create trip. Please try again.';
       setFormError(message);
-      alert(message);
+      alertOnce(error, message);
     } finally {
       setIsSaving(false);
     }

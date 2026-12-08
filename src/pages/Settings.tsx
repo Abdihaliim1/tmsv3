@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   Save, Building2, Mail, Phone, Globe, FileText, AlertCircle,
   Upload, Image as ImageIcon, Palette, Eye, Download, RotateCcw,
@@ -101,7 +102,7 @@ const Settings: React.FC = () => {
     try {
       await updateCompanyProfile({ ...formData, isSetupComplete: true } as Partial<CompanyProfile>);
     } catch (error) {
-      alert('Failed to save company settings: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      alertOnce(error, 'Failed to save company settings: ' + (error instanceof Error ? error.message : 'Unknown error'));
       return;
     }
     setSaved(true);

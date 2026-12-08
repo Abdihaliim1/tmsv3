@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { alertOnce } from '../services/notifications';
 import { Plus, Building2, Edit, Trash2, Search, X, MapPin, DollarSign, FileText, CheckCircle, Clock, AlertCircle, Truck } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { FactoringCompany, NewFactoringCompanyInput, Load, Invoice } from '../types';
@@ -67,7 +68,7 @@ const FactoringCompanies: React.FC = () => {
       setIsModalOpen(false);
       setEditingCompany(null);
     } catch (error: any) {
-      alert(error?.message || 'Failed to save factoring company');
+      alertOnce(error, error?.message || 'Failed to save factoring company');
     }
   };
 

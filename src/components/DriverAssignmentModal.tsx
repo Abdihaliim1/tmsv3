@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { alertOnce } from '../services/notifications';
 import { X, User, Truck, Search } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { Load } from '../types';
@@ -99,7 +100,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
       onClose();
     } catch (error) {
       console.error('Failed to assign driver:', error);
-      alert('Failed to assign driver. Please try again.');
+      alertOnce(error, 'Failed to assign driver. Please try again.');
     } finally {
       setIsSubmitting(false);
     }

@@ -392,3 +392,12 @@ export const notifications = {
     emitNotification('success', message);
   },
 };
+
+/**
+ * For a page's catch block: show one message for a failure. If the error
+ * handler already showed this error (as a toast), show nothing more.
+ */
+export function alertOnce(error: unknown, message: string): void {
+  if (error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified) return;
+  notifications.error(message);
+}

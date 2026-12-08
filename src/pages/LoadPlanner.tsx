@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   ClipboardList, Plus, Search, Edit, Copy, Trash2,
   MapPin, FileText, DollarSign, ChevronRight, X, Check, Paperclip
@@ -1029,7 +1030,7 @@ const PlannedLoadForm: React.FC<PlannedLoadFormProps> = ({ load, onSave, onCance
       });
     } catch (err) {
       // Parent keeps the form open and surfaces the error; stay on this form.
-      alert(err instanceof Error ? err.message : 'Failed to save planned load. Please try again.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to save planned load. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -1446,7 +1447,7 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
     } catch (error) {
       console.error('Attach failed:', error);
       const message = error instanceof Error ? error.message : 'Failed to attach document.';
-      alert(
+      alertOnce(error, 
         message.includes('not found')
           ? 'Planned load was not found in Firestore. Save the load first, hard-refresh, then attach Rate Confirmation.'
           : message
@@ -1850,7 +1851,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     try {
       await deletePlannedLoad(id);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete planned load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to delete planned load.');
     }
   }, [deletePlannedLoad]);
 
@@ -1867,7 +1868,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     try {
       await addPlannedLoad(copiedLoadInput);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to copy planned load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to copy planned load.');
     }
   }, [addPlannedLoad]);
 
@@ -1939,7 +1940,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
       alert('Load dispatched to trip successfully!');
     } catch (error) {
       console.error('Error dispatching load:', error);
-      alert(error instanceof Error ? error.message : 'Failed to dispatch load. Please try again.');
+      alertOnce(error, error instanceof Error ? error.message : 'Failed to dispatch load. Please try again.');
     }
   }, [selectedLoad, selectedDriverId, selectedTruckId, selectedTrailerId, selectedDispatcherId, dispatchMiles, drivers, trucks, trailers, employees, dispatchPlannedLoadsToTrip]);
 

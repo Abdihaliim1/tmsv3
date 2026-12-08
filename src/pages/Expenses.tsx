@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -595,7 +596,7 @@ const Expenses: React.FC = () => {
                                   await deleteFirebaseReceiptBestEffort(expense.receipt);
                                   setOpenMenuId(null);
                                 } catch (err) {
-                                  alert(
+                                  alertOnce(err, 
                                     err instanceof Error
                                       ? err.message
                                       : 'Failed to delete expense. Admin permission may be required.'
@@ -723,7 +724,7 @@ const Expenses: React.FC = () => {
                 }
                 resetForm();
               } catch (err) {
-                alert(err instanceof Error ? err.message : 'Failed to save expense.');
+                alertOnce(err, err instanceof Error ? err.message : 'Failed to save expense.');
               }
             }} className="p-6 space-y-6">
               {/* Basic Information */}

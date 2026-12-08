@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import { 
   FileText, DollarSign, Clock, AlertTriangle, Download, CheckCircle, Trash2, 
   MoreHorizontal, X, Plus, Edit, Search
@@ -222,7 +223,7 @@ const AccountReceivables: React.FC = () => {
 
       // Method and reference are saved with the payment itself.
     } catch (error: any) {
-      alert(error?.message || 'Failed to record payment');
+      alertOnce(error, error?.message || 'Failed to record payment');
     }
   };
 
@@ -438,7 +439,7 @@ const AccountReceivables: React.FC = () => {
       setEditingCompany(null);
       setSelectedCompanyName('');
     } catch (error: any) {
-      alert(error?.message || 'Failed to save factoring company');
+      alertOnce(error, error?.message || 'Failed to save factoring company');
     }
   };
 
