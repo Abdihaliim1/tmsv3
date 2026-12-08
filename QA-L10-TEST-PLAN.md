@@ -103,7 +103,7 @@ Logins (password `Test123!` for all, emulator only):
 | 9 | O4 | Owner operator | none | 88% of load | O204 | D2 | insurance and fuel taken back |
 | 10 | OD | Owner driver | see note | see note | T106 | D1 | see note |
 
-**Owner driver (OD):** this plan treats OD as the company owner who drives a company truck. Set OD up as a Company driver, 1099, 25% of load. **The owner should confirm this before the tester starts.** If OD means something else (for example an owner operator with his own authority), change row 10.
+**Owner driver (OD):** the company owner who drives a company truck and sets his own pay. The "Owner driver" option (no W-2 tax, and an optional "take off the dispatch fee") is being built on branch `rules/owner-driver`. Until it is merged, set OD up as a **Company driver, 1099, 100% of load**. Test OD again when that branch is merged: no tax, 100% pay, and the dispatch fee taken off when that box is on.
 
 The login driver@test.local is not linked to these drivers. To test the driver view, link driver@test.local to driver C1 in the employee record.
 
