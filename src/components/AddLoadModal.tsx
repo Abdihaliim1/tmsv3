@@ -7,6 +7,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useOptionalRole } from '../context/AuthContext';
 import { useFormErrors, FormErrorSummary } from './FormErrors';
+import { findDuplicateBrokerReference } from '../services/loadDuplicates';
 import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
 import { resolveDispatcherCommission, computeStoredDriverPayFields, isTonuLoad, calculateTonuBillTotal } from '../services/businessLogic';
@@ -510,6 +511,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     e.preventDefault();
     // Field errors show in the dialog, not as the browser's pop-up.
     if (!validateFields(e.currentTarget)) return;
+    // Same PO / broker reference on another load from the same broker: likely a double entry.
+    const dup = findDuplicateBrokerReference(liveLoads || [], { ...formData, id: editingLoad?.id });
+    if (dup && !window.confirm(`Load ${dup.loadNumber || ''} from ${dup.customerName || 'this broker'} already has PO / reference ${formData.poNumber || formData.brokerReference}. This may be the same load entered twice. Save anyway?`)) return;
 
     // For delivered loads, check if material fields are being changed (require reason)
     if (editingLoad && isDeliveredLoad) {
