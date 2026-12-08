@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { getInvoiceStatusDisplay } from './invoiceStatusDisplay';
 import { Invoice, Load, CompanyProfile, FactoringCompany } from '../types';
 import { formatDateOnly } from '../utils/dateOnly';
+import { calculateOutstandingBalance } from './paymentService';
 import { drawPdfLogo, loadLogoForPdf } from '../utils/pdfLogo';
 
 /** =========================
@@ -104,6 +105,9 @@ export async function generateInvoicePDF(
   factoringCompany?: FactoringCompany
 ): Promise<void> {
   const doc = new jsPDF('p', 'mm', 'letter');
+  // What the customer still owes: invoice amount less payments (and factor funding).
+  const balanceDue = calculateOutstandingBalance(invoice, loads);
+  const receivedSoFar = Math.round((Number(invoice.amount || 0) - balanceDue + Number.EPSILON) * 100) / 100;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
@@ -334,7 +338,7 @@ export async function generateInvoicePDF(
   doc.text(formatDate(invoice.dueDate), col2X + 70, y2 + 12, { align: 'right' });
   doc.setFontSize(11);
   doc.setTextColor(...primary);
-  doc.text(formatCurrency(invoice.amount), col2X + 70, y2 + 19, { align: 'right' });
+  doc.text(formatCurrency(balanceDue), col2X + 70, y2 + 19, { align: 'right' });
 
   y = Math.max(fromEndY, y2 + 30) + 10;
 
@@ -483,13 +487,22 @@ export async function generateInvoicePDF(
     y += 6;
   }
 
+  if (receivedSoFar > 0) {
+    doc.setTextColor(...COLORS.gray);
+    doc.setFont(FONT, 'normal');
+    doc.text('Payments Received:', totalsX, y);
+    doc.setTextColor(22, 163, 74);
+    doc.text(`-${formatCurrency(receivedSoFar)}`, pageWidth - margin, y, { align: 'right' });
+    y += 6;
+  }
+
   doc.setFillColor(...primary);
   doc.roundedRect(totalsX - 5, y - 2, 85, 10, 2, 2, 'F');
   doc.setTextColor(...COLORS.white);
   doc.setFont(FONT, 'bold');
   doc.setFontSize(11);
-  doc.text('TOTAL DUE:', totalsX, y + 5);
-  doc.text(formatCurrency(invoice.amount), pageWidth - margin, y + 5, { align: 'right' });
+  doc.text(receivedSoFar > 0 ? 'BALANCE DUE:' : 'TOTAL DUE:', totalsX, y + 5);
+  doc.text(formatCurrency(balanceDue), pageWidth - margin, y + 5, { align: 'right' });
   y += 16;
 
   if (invoice.paperworkHold) {
