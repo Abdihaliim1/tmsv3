@@ -1732,6 +1732,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
               ['Income', 'Primary Fees', String(reportData.income.primaryFees)],
               ['Income', 'Fuel Surcharge', String(reportData.income.fuelSurcharge)],
               ['Income', 'Accessory Fees', String(reportData.income.accessoryFees)],
+              ['Income', 'Less broker-paid lumper (pass-through)', String(-(reportData.income.brokerLumper || 0))],
               ['Income', 'Other Revenue', String(reportData.income.otherRevenue)],
               ['Income', 'Total Income', String(reportData.income.totalIncome)],
               [
@@ -1830,6 +1831,12 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
                   <td className="py-2 px-4 bg-slate-800">Accessory Fees</td>
                   <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.income.accessoryFees)}</td>
                 </tr>
+                {(reportData!.income.brokerLumper || 0) > 0 && (
+                  <tr className="border-b border-slate-700">
+                    <td className="py-2 px-4">Less broker-paid lumper (pass-through)</td>
+                    <td className="py-2 px-4 text-right">-{formatCurrency(reportData!.income.brokerLumper)}</td>
+                  </tr>
+                )}
                 <tr className="border-b border-slate-700">
                   <td className="py-2 px-4">Revenue</td>
                   <td className="py-2 px-4 text-right">{formatCurrency(reportData!.income.totalRevenue)}</td>
