@@ -572,9 +572,19 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
       delete out.documents;
       return out;
     };
+    // A new load fills in the default factoring company by itself; that is not a user edit.
+    const defaultFc = initialState.isFactored ? factoringCompanies[0] : undefined;
+    const newLoadBaseline = defaultFc
+      ? {
+          ...initialState,
+          factoringCompanyId: defaultFc.id,
+          factoringCompanyName: defaultFc.name,
+          factoringFeePercent: defaultFc.feePercentage || companyProfile.factoringFeePercent || 2.5,
+        }
+      : initialState;
     const baseline = editingLoad
       ? snapshot(editingLoad as unknown as Record<string, unknown>)
-      : snapshot(initialState as unknown as Record<string, unknown>);
+      : snapshot(newLoadBaseline as unknown as Record<string, unknown>);
     const current = snapshot(formData as unknown as Record<string, unknown>);
     const dirty = JSON.stringify(current) !== JSON.stringify(baseline);
     if (dirty && !window.confirm('Discard unsaved changes?')) return;
