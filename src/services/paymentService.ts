@@ -9,7 +9,8 @@
  */
 
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
-import { Invoice, Payment, InvoiceStatus } from '../types';
+import { Invoice, Payment, InvoiceStatus, Load } from '../types';
+import { isLoadFunded, getLoadFactoredAmount } from './factoringFunding';
 import { generatePaymentId } from '../utils/idGenerator';
 
 /**
@@ -98,8 +99,18 @@ export function allocatePaymentAcrossLoads(
 /**
  * Calculate outstanding balance
  */
-export function calculateOutstandingBalance(invoice: Invoice): number {
+export function calculateOutstandingBalance(invoice: Invoice, loads?: Load[]): number {
   if (invoice.isFactored && invoice.status === 'paid' && (invoice.fundingStatus === 'funded' || invoice.fundingStatus === 'customer_paid')) return 0;
+  // Factored with per-load funding: a funded load is settled at its gross; the
+  // factoring fee is a company cost, not money the customer still owes.
+  if (invoice.isFactored && loads) {
+    const ids = new Set([...(invoice.loadId ? [invoice.loadId] : []), ...(invoice.loadIds || [])]);
+    const siblings = loads.filter(l => ids.has(l.id));
+    if (siblings.length > 0) {
+      const fundedGross = siblings.filter(isLoadFunded).reduce((s, l) => s + getLoadFactoredAmount(l), 0);
+      return Math.max(0, Math.round((invoice.amount - fundedGross + Number.EPSILON) * 100) / 100);
+    }
+  }
   const totalPaid = calculateTotalPaid(invoice);
   return Math.max(0, invoice.amount - totalPaid);
 }
@@ -291,11 +302,11 @@ export interface ARAgingBuckets {
 }
 
 /** Local date-only AR buckets: current (not due), 1–30, 31–60, 61–90, over 90. */
-export function calculateARAgingBuckets(invoices: Invoice[], today: Date = new Date()): ARAgingBuckets {
+export function calculateARAgingBuckets(invoices: Invoice[], today: Date = new Date(), loads?: Load[]): ARAgingBuckets {
   const asOf = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const out: ARAgingBuckets = { current: 0, days1_30: 0, days31_60: 0, days61_90: 0, days90Plus: 0, total: 0 };
   (invoices || []).forEach(invoice => {
-    const outstanding = calculateOutstandingBalance(invoice);
+    const outstanding = calculateOutstandingBalance(invoice, loads);
     if (outstanding <= 0) return;
     const due = invoice.dueDate ? tryParseDateOnlyLocal(invoice.dueDate) : null;
     if (!due) { out.current += outstanding; out.total += outstanding; return; }

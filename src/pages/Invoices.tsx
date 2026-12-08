@@ -1648,7 +1648,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
     return filteredInvoices.slice(start, start + itemsPerPage);
   }, [filteredInvoices, currentPage]);
 
-  const stats = useMemo(() => calculateInvoiceListStats(invoices), [invoices]);
+  const stats = useMemo(() => calculateInvoiceListStats(invoices, new Date(), loads), [invoices, loads]);
 
   const getStatusBadge = (status: InvoiceStatus, invoice?: Invoice) => {
     const display = invoice ? getInvoiceStatusDisplay(invoice) : { statusLabel: status.toUpperCase(), paperworkHold: false };

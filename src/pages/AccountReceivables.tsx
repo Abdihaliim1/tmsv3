@@ -162,7 +162,7 @@ const AccountReceivables: React.FC = () => {
   };
 
   const handleMarkAsPaid = async (invoice: Invoice) => {
-    const outstanding = calculateOutstandingBalance(invoice);
+    const outstanding = calculateOutstandingBalance(invoice, loads);
     const paidAmountRaw = prompt(
       `Enter payment amount (outstanding $${outstanding.toFixed(2)}):`,
       outstanding.toFixed(2)
@@ -458,7 +458,7 @@ const AccountReceivables: React.FC = () => {
       </div>
 
       {(() => {
-        const aging = calculateARAgingBuckets(invoices, new Date());
+        const aging = calculateARAgingBuckets(invoices, new Date(), loads);
         return (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
             {[['Current', aging.current], ['1 to 30', aging.days1_30], ['31 to 60', aging.days31_60], ['61 to 90', aging.days61_90], ['Over 90', aging.days90Plus]].map(([label, value]) => (
