@@ -421,3 +421,29 @@ body.mobile-drawer-open {
   animation: slide-out 0.3s ease-in forwards;
 }
 
+
+/* Print: only the page content. Hide navigation, undo the scroll lock so
+   long reports flow onto more pages, and drop the sidebar margin. */
+@media print {
+  .app-sidebar,
+  .app-header,
+  .mobile-bottom-nav,
+  .test-mode-banner {
+    display: none !important;
+  }
+  html.app-shell-lock,
+  html.app-shell-lock body,
+  html.app-shell-lock #root,
+  .app-shell,
+  .app-shell-main {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .app-shell-content {
+    margin-left: 0 !important;
+  }
+  main.app-shell-main {
+    padding: 0 !important;
+  }
+}

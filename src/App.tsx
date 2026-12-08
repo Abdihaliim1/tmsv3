@@ -286,7 +286,7 @@ function AuthGatedContent() {
 function App() {
   return (
     <>
-      {USING_EMULATOR && <div className="fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white text-center text-sm font-bold py-1">TEST MODE — Firebase Emulators</div>}
+      {USING_EMULATOR && <div className="test-mode-banner fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white text-center text-sm font-bold py-1">TEST MODE — Firebase Emulators</div>}
       <ToastProvider>
       <AuthProvider>
         <AuthGatedContent />

@@ -58,7 +58,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <div
-      className={`fixed left-0 top-0 h-dvh max-h-dvh bg-slate-900 text-white transition-all duration-300 z-40 flex flex-col overscroll-contain safe-area-top ${
+      className={`app-sidebar fixed left-0 top-0 h-dvh max-h-dvh bg-slate-900 text-white transition-all duration-300 z-40 flex flex-col overscroll-contain safe-area-top ${
         isMobile
           ? `${isOpen ? 'w-[min(18rem,85vw)] translate-x-0' : '-translate-x-full w-[min(18rem,85vw)]'} lg:translate-x-0`
           : isOpen
