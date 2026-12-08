@@ -1,24 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { useCompany } from '../context/CompanyContext';
-import { defaultIFTARates, IFTARateTable } from '../services/iftaRates';
+import { currentQuarter, getIFTARatesForQuarter, iftaQuarterKey, IFTARateTable, IFTAQuarter } from '../services/iftaRates';
 import { parseIFTARatesCsv } from '../services/part2T3d';
 
 const STATES = ['AL','AZ','AR','CA','CO','CT','DE','FL','GA','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
 const IFTARatesSettings: React.FC = () => {
   const { companyProfile, updateCompanyProfile } = useCompany();
-  const [table, setTable] = useState<IFTARateTable>(companyProfile.iftaRates || defaultIFTARates());
+  // Owner rule: one rate table per quarter. Pick the quarter, edit, save.
+  const [quarter, setQuarter] = useState<IFTAQuarter>(currentQuarter().quarter);
+  const [year, setYear] = useState<number>(currentQuarter().year);
+  const [table, setTable] = useState<IFTARateTable>(() => getIFTARatesForQuarter(companyProfile, quarter, year));
   const [saved, setSaved] = useState(false);
-  useEffect(() => { if (companyProfile.iftaRates) setTable(companyProfile.iftaRates); }, [companyProfile.iftaRates]);
+  useEffect(() => {
+    setTable({ ...getIFTARatesForQuarter(companyProfile, quarter, year), quarter, year });
+  }, [companyProfile.iftaRates, companyProfile.iftaRateTables, quarter, year]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    await updateCompanyProfile({ iftaRates: table });
+    const tableToSave = { ...table, quarter, year };
+    await updateCompanyProfile({
+      iftaRateTables: { ...(companyProfile.iftaRateTables || {}), [iftaQuarterKey(quarter, year)]: tableToSave },
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
   return (
     <div className="border-t border-slate-200 pt-4">
       <h3 className="text-lg font-semibold text-slate-900 mb-1">IFTA Fuel Tax Rates</h3>
-      <p className="text-sm text-slate-600 mb-4">Cents per gallon for {table.quarter} {table.year}. Source: {table.source} ({table.effectiveDate})</p>
+      <div className="flex flex-wrap items-end gap-3 mb-2">
+        <label className="text-sm" htmlFor="ifta-rates-quarter"><span className="block text-slate-600">Quarter</span>
+          <select id="ifta-rates-quarter" value={quarter} onChange={e => setQuarter(e.target.value as IFTAQuarter)}
+            className="mt-1 border border-slate-300 rounded px-2 py-1">
+            {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map(q => <option key={q} value={q}>{q}</option>)}
+          </select></label>
+        <label className="text-sm" htmlFor="ifta-rates-year"><span className="block text-slate-600">Year</span>
+          <input id="ifta-rates-year" type="number" min="2000" max="2100" value={year}
+            onChange={e => { const y = Number(e.target.value); if (y >= 2000 && y <= 2100) setYear(y); }}
+            className="mt-1 w-24 border border-slate-300 rounded px-2 py-1" /></label>
+      </div>
+      <p className="text-sm text-slate-600 mb-4">Cents per gallon for {quarter} {year}. Each quarter has its own table. Source: {table.source} ({table.effectiveDate})</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {STATES.map(state => (
           <label key={state} className="text-sm">

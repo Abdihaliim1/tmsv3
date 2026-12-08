@@ -25,3 +25,34 @@ export function defaultIFTARates(date: Date = new Date()): IFTARateTable {
     effectiveDate: iftaEffectiveDate(year, Math.floor(date.getMonth() / 3) * 3),
   };
 }
+
+export type IFTAQuarter = IFTARateTable['quarter'];
+
+/** Key for one quarter's table, e.g. "2026-Q4". */
+export function iftaQuarterKey(quarter: IFTAQuarter, year: number): string {
+  return `${year}-${quarter}`;
+}
+
+/** An empty (all 0) table for a given quarter. */
+export function emptyIFTARates(quarter: IFTAQuarter, year: number): IFTARateTable {
+  const month = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[quarter];
+  return { ...defaultIFTARates(new Date(year, month, 1)), quarter, year };
+}
+
+/**
+ * Owner rule: each quarter has its own IFTA rate table. Uses the saved table
+ * for that quarter; else the older single table when it is for the same
+ * quarter (or names no quarter); else an empty table, so the report shows
+ * "No IFTA rate" instead of using another quarter's rates.
+ */
+export function getIFTARatesForQuarter(
+  profile: { iftaRates?: IFTARateTable; iftaRateTables?: Record<string, IFTARateTable> } | undefined,
+  quarter: IFTAQuarter,
+  year: number
+): IFTARateTable {
+  const saved = profile?.iftaRateTables?.[iftaQuarterKey(quarter, year)];
+  if (saved) return saved;
+  const legacy = profile?.iftaRates;
+  if (legacy && legacy.rates && (!legacy.quarter || (legacy.quarter === quarter && Number(legacy.year) === year))) return legacy;
+  return emptyIFTARates(quarter, year);
+}

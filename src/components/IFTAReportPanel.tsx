@@ -3,7 +3,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { calculateIFTAReturn } from '../services/iftaService';
 import { buildEmptyMoveIftaRows } from '../services/emptyMoveMiles';
-import { defaultIFTARates } from '../services/iftaRates';
+import { getIFTARatesForQuarter } from '../services/iftaRates';
 import { rowsToCsv } from '../services/dataSafety';
 import { getLoadMiles } from '../services/businessLogic';
 
@@ -38,8 +38,8 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
       // Fuel for an O/O driver goes with the O/O's miles (not company IFTA), even if the company paid it.
       isOwnerOperator: drivers.find(d => d.id === e.driverId)?.type === 'OwnerOperator',
     }));
-    return calculateIFTAReturn({ quarter, year, rates: companyProfile.iftaRates || defaultIFTARates(), stateMiles, fuelPurchases });
-  }, [loads, expenses, drivers, trucks, trips, quarter, year, companyProfile.iftaRates]);
+    return calculateIFTAReturn({ quarter, year, rates: getIFTARatesForQuarter(companyProfile, quarter, year), stateMiles, fuelPurchases });
+  }, [loads, expenses, drivers, trucks, trips, quarter, year, companyProfile.iftaRates, companyProfile.iftaRateTables]);
 
   const exportCsv = () => {
     const incomplete = report.warnings.length > 0;

@@ -72,6 +72,8 @@ export interface CompanyProfile {
   /** Default for new drivers: the driver gets the TONU fee (true unless set to false). */
   tonuToDriverDefault?: boolean;
   iftaRates?: import('../services/iftaRates').IFTARateTable;
+  /** One IFTA rate table per quarter, keyed like "2026-Q4". */
+  iftaRateTables?: Record<string, import('../services/iftaRates').IFTARateTable>;
   defaultFooterText?: string;
   updatedAt: string;
   createdAt?: string;
