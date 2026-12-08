@@ -9,6 +9,7 @@ import { X, User, Truck, Search } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { Load } from '../types';
 import { withDispatcherCommission } from '../services/businessLogic';
+import { formatDateOnly } from '../utils/dateOnly';
 
 interface DriverAssignmentModalProps {
   isOpen: boolean;
@@ -255,7 +256,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
               <p><span className="font-medium">Route:</span> {load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
               <p><span className="font-medium">Miles:</span> {load.miles || 'N/A'}</p>
               <p><span className="font-medium">Rate:</span> ${load.rate?.toLocaleString() || 0}</p>
-              <p><span className="font-medium">Pickup:</span> {load.pickupDate ? new Date(load.pickupDate).toLocaleDateString() : 'N/A'}</p>
+              <p><span className="font-medium">Pickup:</span> {load.pickupDate ? formatDateOnly(load.pickupDate) : 'N/A'}</p>
             </div>
           </div>
         </div>
