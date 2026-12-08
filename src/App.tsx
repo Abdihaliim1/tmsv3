@@ -12,6 +12,7 @@ import { ToastProvider } from './components/Toast';
 import { setupGlobalErrorHandlers } from './services/errorLogger';
 import { canAccessPage } from './services/rbac';
 import { useHistoryNav, historyValue } from './hooks/useHistoryNav';
+import { confirmLeaveUnsaved } from './services/unsavedGuard';
 
 // Lazy load pages for code splitting - reduces initial bundle size
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -68,10 +69,11 @@ function MainAppContent() {
   // The page is kept in browser history, so Back and Forward (and a reload) work.
   const [currentPage, setCurrentPage] = useState<PageType>(() => historyValue('page', 'Dashboard') as PageType);
   const [navCount, setNavCount] = useState(0);
-  useHistoryNav<string>('page', currentPage, setCurrentPage as (p: string) => void, 'Dashboard');
+  useHistoryNav<string>('page', currentPage, setCurrentPage as (p: string) => void, 'Dashboard', { canLeave: confirmLeaveUnsaved });
   // Clicking the menu item of the page you are on returns to its start (for
   // example Reports goes back to the report list); Back still returns here.
   const navigate = (page: PageType) => {
+    if (!confirmLeaveUnsaved()) return;
     if (page === currentPage) {
       window.history.pushState({ page }, '');
       setNavCount(c => c + 1);

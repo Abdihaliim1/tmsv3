@@ -14,7 +14,7 @@ export function useHistoryNav<T extends string>(
   value: T,
   setValue: (next: T) => void,
   fallback: T,
-  options: { merge?: boolean } = {}
+  options: { merge?: boolean; canLeave?: () => boolean } = {}
 ): void {
   const current = useRef(value);
   current.current = value;
@@ -22,12 +22,19 @@ export function useHistoryNav<T extends string>(
   const first = useRef(true);
   const setRef = useRef(setValue);
   setRef.current = setValue;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
       const state = (event.state || {}) as Record<string, unknown>;
       const next = (typeof state[key] === 'string' ? state[key] : fallback) as T;
       if (next === current.current) return;
+      if (optionsRef.current.canLeave && !optionsRef.current.canLeave()) {
+        // Stay: put back the step the user tried to leave.
+        window.history.pushState({ [key]: current.current }, '');
+        return;
+      }
       fromPop.current = true;
       setRef.current(next);
     };
