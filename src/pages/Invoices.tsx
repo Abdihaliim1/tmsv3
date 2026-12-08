@@ -1528,7 +1528,7 @@ interface InvoiceListProps {
   onBack: () => void;
 }
 
-const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
+export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
   const { invoices, loads, factoringCompanies, factoringTransactions, deleteInvoice, updateInvoice, updateLoad, updateFactoringTransaction, addFactoringTransaction, recordInvoicePayment } = useTMS();
   const { user: authUser } = useAuth();
   const { companyProfile } = useCompany();
@@ -1884,7 +1884,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                       {openMenuId === invoice.id && (
                         <div className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg z-10 border border-slate-200">
                           <div className="py-1">
-                            {invoice.status !== 'paid' && !isPaidByFactor(invoice, loads) && (
+                            {invoice.status !== 'paid' && !isPaidByFactor(invoice, loads) && authUser && hasPermission(authUser.role, 'invoices', 'update') && (
                               <button
                                 onClick={() => handleMarkAsPaid(invoice)}
                                 className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
@@ -1954,6 +1954,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                               <Download size={16} />
                               Download PDF
                             </button>
+                            {authUser && hasPermission(authUser.role, 'invoices', 'delete') && (
                             <button
                               onClick={() => {
                                 if (window.confirm('Are you sure you want to delete this invoice?')) {
@@ -1966,6 +1967,7 @@ const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                               <Trash2 size={16} />
                               Delete
                             </button>
+                            )}
                           </div>
                         </div>
                       )}
@@ -2046,7 +2048,7 @@ const factoringStatusBadge = (status: string) => {
   );
 };
 
-const FactoredLoadsTab: React.FC = () => {
+export const FactoredLoadsTab: React.FC = () => {
   const { user: authUser } = useAuth();
   const {
     loads,
@@ -2218,6 +2220,7 @@ const FactoredLoadsTab: React.FC = () => {
   };
 
   const handleMarkLoadHeld = async (loadId: string) => {
+    if (!authUser || !hasPermission(authUser.role, 'invoices', 'update')) return;
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
     if (!window.confirm(`Hold load ${item.load.loadNumber} for missing paperwork? Sibling loads will not be affected.`)) {
@@ -2532,7 +2535,7 @@ const FactoredLoadsTab: React.FC = () => {
                               <CheckCircle size={16} /> Mark Load Funded
                             </button>
                           )}
-                          {!funded && !held && (
+                          {!funded && !held && authUser && hasPermission(authUser.role, 'invoices', 'update') && (
                             <button
                               onClick={() => handleMarkLoadHeld(load.id)}
                               className="text-red-600 hover:text-red-800 text-xs"
