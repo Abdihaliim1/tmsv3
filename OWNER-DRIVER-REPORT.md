@@ -66,7 +66,11 @@ The Generate preview screenshot uses Nina Nine with the owner driver and dispatc
 
 ## Fresh clone counts
 
-Filled after push from a fresh clone.
+At cc25f7f plus the report commit, fresh clone of rules/owner-driver:
+- npx vitest run: 530 passed, 2 old failures (alertsService getAlertCounts, logger scoped async)
+- npx tsc --noEmit: 16 errors, same as the t6t baseline
+- npm run build: passed
+- npm run test:rules: 13 of 13 passed
 
 ## Open items
 
