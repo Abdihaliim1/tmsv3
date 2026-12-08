@@ -21,6 +21,11 @@ export type SettlementTaxes = {
 
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** Owner driver applies only to a Company driver; the box is ignored on an owner operator. */
+export function isOwnerDriver(driver?: { type?: string; payment?: { ownerDriver?: boolean } } | null): boolean {
+  return !!driver?.payment?.ownerDriver && driver.type !== 'OwnerOperator' && driver.type !== 'owner_operator';
+}
+
 export function calculateSettlementTaxes(
   grossPay: number,
   taxType: TaxType | undefined,
@@ -227,8 +232,8 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     insuranceEnabled: !isDispatcher && !!input.insuranceEnabled,
     weeklyInsurance: input.weeklyInsurance,
     taxType: isDispatcher ? undefined : input.taxType,
-    ownerDriver: !isDispatcher && !!input.driver?.payment?.ownerDriver,
-    ownerDispatchFee: !isDispatcher && input.driver?.payment?.ownerDriver && input.driver?.payment?.deductDispatchFee
+    ownerDriver: !isDispatcher && isOwnerDriver(input.driver),
+    ownerDispatchFee: !isDispatcher && isOwnerDriver(input.driver) && input.driver?.payment?.deductDispatchFee
       ? loads.reduce((sum, load) => sum + getLoadDispatcherCommissionAmount(load), 0)
       : 0,
     driverType: input.driver?.type,

@@ -1396,6 +1396,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
                   />
                   <label htmlFor="payment-tonuToDriver" className="ml-2 block text-sm text-slate-900">Driver gets TONU fee</label>
                 </div>
+                {driverType === 'Company' && (<>
                 <div className="flex items-center pt-6">
                   <input
                     type="checkbox"
@@ -1420,6 +1421,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     <label htmlFor="payment-deductDispatchFee" className="ml-2 block text-sm text-slate-900">Take off the dispatch fee from my pay</label>
                   </div>
                 )}
+                </>)}
               </div>
             </div>
             )}
