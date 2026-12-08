@@ -75,3 +75,18 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,All,Invoice gross total,21544.50,21544.50,0.00,PASS,Invoice List UI snapshot 2026-12-08,Sum of 10 invoice rows independently calculated
 2026-01,A/R,All,Open invoice balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen after all 10 invoices were PAID showed Current $0.00 and all aging buckets $0.00
 2026-01,A/R,All,Aging bucket balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen showed Current, 1 to 30, 31 to 60, 61 to 90, and Over 90 all $0.00
+
+2026-01,Expenses,Fuel,Synthetic expense total,17500.00,17500.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
+2026-01,Expenses,Insurance,Synthetic expense total,3000.00,3000.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
+2026-01,Expenses,Maintenance,Synthetic expense total,375.00,375.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
+2026-01,Expenses,Tolls,Synthetic expense total,250.00,250.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
+2026-01,Expenses,Utilities,Synthetic expense total,625.00,625.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
+2026-01,Expenses,All,Synthetic entry count,71,71,0,PASS,App-entered synthetic January expense records,"71 entries across categories; individual expense-entry screenshot not retained"
+2026-01,Expenses,All,Synthetic expense total,21750.00,21750.00,0.00,PASS,App-entered synthetic January expense records,"Category totals sum to $21,750; intentionally synthetic QA data"
+2026-01,Settlements,Drivers,Driver settlements paid,32,32,0,PASS,App settlement list checkpoint,"Generated, processed, and paid through app; no pending driver settlements reported"
+2026-01,Settlements,Drivers,Pending driver settlements,0,0,0,PASS,App settlement list checkpoint,"Aggregate checkpoint only; individual amounts not added here"
+2026-01,Dispatcher Settlements,DSP-2026-1001,Dispatcher settlement gross pay,1498.22,1498.22,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png,"D1 W02; 7 loads; processed and paid via Generate Settlement"
+2026-01,Dispatcher Settlements,DSP-2026-1002,Dispatcher settlement gross pay,450.00,450.00,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png,"D2 W02; 9 loads; processed and paid via Generate Settlement"
+2026-01,Dispatcher Settlements,DSP-2026-1003,Dispatcher settlement gross pay,3235.70,3235.70,0.00,PASS,QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"D1 W03; 15 loads; processed and paid via Generate Settlement"
+2026-01,Dispatcher Settlements,All,Dispatcher settlements paid,3,3,0,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"3 selected settlements processed and paid; remaining eligible weeks are documented in QA-L10-RESULTS.md"
+2026-01,Dispatcher Settlements,All,Dispatcher settlement gross total,5183.92,5183.92,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"$1,498.22 + $450.00 + $3,235.70"

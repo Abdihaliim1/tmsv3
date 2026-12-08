@@ -12,11 +12,18 @@
 
 ## January checkpoint
 
-The Loads page showed **100 total records** after clearing the retained global search. The latest dashboard snapshot showed 36 Available, 9 Dispatched, 45 Delivered, and 10 Completed. All 40 generic `LD-2026-n` IDs were subsequently renamed through Edit; after restarting the app and emulator, searching for `LD-2026-` returned zero and the Loads page still showed 100 total. January status progression is ongoing. As of this checkpoint, the invoice list contains 10 paid invoices totaling $21,544.50; weekly expenses and settlements remain incomplete.
+The Loads page showed **100 total records** after clearing the retained global search. The latest dashboard snapshot showed 36 Available, 9 Dispatched, 45 Delivered, and 10 Completed. All 40 generic `LD-2026-n` IDs were subsequently renamed through Edit; after restarting the app and emulator, searching for `LD-2026-` returned zero and the Loads page still showed 100 total. January status progression is ongoing. The invoice list contains 10 paid invoices totaling $21,544.50; 71 synthetic weekly expense entries totaling $21,750 have been entered through the app, 32 driver settlements and 3 dispatcher settlements were paid through the app, and additional dispatcher weeks remain blocked or uninspected.
 
 The initial zero-row Loads view was caused by the retained global search `C1-01-02`; clearing the search and selecting All loads displayed 100 rows. This is not counted as a confirmed Loads-page defect.
 
 **Evidence note:** Field-level load calculations and the partial-stage invoice-list overcount were confirmed from app snapshots. A PNG of the exact partial-summary screen was not saved, so that screenshot criterion remains incomplete.
+
+## January operating expenses and settlements
+
+- **Synthetic operating expenses:** 71 entries totaling **$21,750** were entered through the app: fuel $17,500; insurance $3,000; maintenance $375; tolls $250; utilities $625. These are intentionally synthetic QA amounts, not actual business expenses. The latest P&L has not been rechecked after these entries, so the earlier January P&L total is a pre-expense snapshot.
+- **Driver settlements:** 32 were generated, processed, and paid through the app; the settlement list showed 0 pending. Owner-operator deduction checks were recorded. January driver/week coverage, immutable processed-settlement behavior, and settlement-number sequencing remain incomplete.
+- **Dispatcher settlements:** Three were generated through the app's Generate Settlement workflow, processed, and paid: `DSP-2026-1001` (D1, W02, 7 loads, $1,498.22), `DSP-2026-1002` (D2, W02, 9 loads, $450.00), and `DSP-2026-1003` (D1, W03, 15 loads, $3,235.70). Evidence: `2026-W02-D1-dispatcher-settlement-paid.png`, `2026-W02-D2-dispatcher-settlement-paid.png`, and `2026-W03-D1-dispatcher-settlement-paid.png`.
+- **Remaining dispatcher scope:** D1 W01 had no eligible delivered loads. For D2 W01 (2 loads), D2 W03 (3), and D1 W04 (6), the enabled Generate Settlement button left the form unchanged with no visible validation message; each selected form was canceled without saving. W05 was not checked. No bypass, direct data edit, or code fix was attempted.
 
 ## January P&L recheck
 
@@ -26,7 +33,7 @@ The earlier zero-income/zero-expense P&L snapshot was produced while the local a
 - Estimated driver expense: $58,911.79, matching the driver profile pay settings applied to those 50 load records. Percentage pay used the profile's FSC checkbox; detention and layover pay used their respective load fields.
 - Dispatcher commission: $6,799.19, matching 10% for D1 and $50 per qualifying D2 load.
 - Factoring: $92.41 actual on INV-2026-1001 and INV-2026-1007, plus $2,729.84 accrued on $109,192.50 unfactored revenue at 2.5%, matching the report's stated per-load accrual method.
-- P&L total expenses $68,533.23 and profit $44,355.52 reconcile arithmetically. This is a partial January check only: no weekly fuel, insurance, maintenance, toll, office, or owner-operator reimbursement expenses have been entered, and quarter/year reconciliation remains untested.
+- P&L total expenses $68,533.23 and profit $44,355.52 reconciled arithmetically in the earlier pre-operating-expense snapshot. After that snapshot, $21,750 of synthetic weekly expenses were entered through the app; January P&L has not yet been regenerated/reconciled against them. This remains a partial January check; owner-operator reimbursement treatment and quarter/year reconciliation remain untested.
 
 The old `2026-01-profit-loss-zero.png` and `2026-01-profit-loss.csv` are retained as environment-down history only. Current evidence is `2026-01-profit-loss-rechecked.png`, `2026-01-profit-loss-rechecked.csv`, and the app-generated source exports in `QA-EVIDENCE/L10/`.
 
@@ -42,10 +49,10 @@ Post-fix re-import of `qa-import-files/2026-01-normal-loads.csv` through the app
 | Driver pay | PASS for samples | 2 | C1-01-02: 572 miles x $0.60 = $343.20; C1-01-03: 633 x $0.60 = $379.80. App showed both expected values. Other drivers/months not checked. |
 | W-2 tax | INCOMPLETE | 5 | For one C1 settlement, federal $54.23, state $14.46, Social Security $44.83, Medicare $10.48, and total withholding $124.00 matched 17.15% aggregate tax on $723 gross. Other W-2 drivers and months remain unchecked. |
 | Dispatcher commission | FAIL before correction, PASS after correction for samples | 4 | C1-01-02 preview was $166.80 before FSC was restored, versus $181.10 expected. C1-01-03 preview was $172.70 before FSC was restored, versus $188.53 expected. Both corrected previews matched expected. |
-| Settlements | INCOMPLETE | 8 numeric checks | Generated ST-2026-1001 only through Generate Settlement for C1 in 2026-W02, then marked it processed and paid. Gross pay $723.00, W-2 taxes $124.00, net $599.00 matched the settlement preview and PDF. One-page settlement PDF visually inspected. Other drivers/weeks, dispatcher settlements, deductions, immutable processed settlements, and number sequencing remain untested. |
+| Settlements | INCOMPLETE | Prior 8 numeric checks; 32 driver and 3 dispatcher settlements paid | The C1 W02 sample ST-2026-1001 matched preview/PDF and its one-page PDF was visually inspected. Later, 32 driver settlements and 3 dispatcher settlements were generated and paid through the app. Three dispatcher paid-state screenshots are retained. Remaining driver/week coverage, the listed nonresponsive dispatcher weeks, processed-settlement immutability, and number sequencing remain incomplete. |
 | Invoices and A/R | FAIL, partial | 14 | INV-2026-1001 ($1,811) and INV-2026-1007 ($1,885.25) were created. C1-01-03 was marked funded and PAID. The January sample's $40/$60 partial-payment sequence persisted, but the invoice-list summary overcounted Total during partial payments and the partial-payment PDF omitted payment history and balance due. After funding, invoice rows totaled $3,696.25 gross while the invoice-list Total KPI showed $3,649.12, short by the $47.13 factoring fee. A/R aging was $0 across buckets after both invoices were paid; overdue and part-paid aging remain untested. |
 | Factoring | INCOMPLETE | 3 numeric checks | C1-01-02 showed the expected $45.28 and C1-01-03 the expected $47.13 at 2.5%. C1-01-03 changed to funded and invoice status PAID as expected. Batch funding and partial funding remain untested. |
-| P&L | INCOMPLETE | 10 January source-field and arithmetic checks | After restarting the stopped local app/emulators from the existing export, January revenue $112,888.75, estimated driver pay $58,911.79, dispatcher commission $6,799.19, actual plus accrued factoring $2,822.25, total expenses $68,533.23, and profit $44,355.52 matched independent calculations. No operating expenses were entered; monthly expense behavior, owner-operator reimbursements, quarterly totals, and full-year roll-up remain untested. The earlier zero report was an environment-down false alarm, not a confirmed bug. |
+| P&L | INCOMPLETE | 10 January source-field and arithmetic checks; synthetic expenses entered afterward | The earlier pre-operating-expense snapshot reconciled revenue $112,888.75, estimated driver pay $58,911.79, dispatcher commission $6,799.19, actual plus accrued factoring $2,822.25, total expenses $68,533.23, and profit $44,355.52. Since then, $21,750 of synthetic weekly expenses were entered through the app, but the P&L was not rechecked afterward. Owner-operator reimbursements, quarterly totals, and full-year roll-up remain untested. The earlier zero report was an environment-down false alarm, not a confirmed bug. |
 | IFTA | FAIL, partial | 7 numeric checks | Q1 through Q4 2026 tables were present with effective dates Jan 1, Apr 1, Jul 1, and Oct 1. TX synthetic rates were 20, 21, 22, and 23 cents per gallon. Q1 IFTA CSV showed 24,169 company IFTA miles, matching 40,815 total miles less 16,646 owner-operator miles. The state-detail rows summed to 40,818, 3 miles above the 40,815 headline. Taxable gallons and tax due were zero because fuel transactions were not entered, so the tax calculation itself is not meaningfully tested. |
 | IRP state miles | FAIL, partial | 1 reconciliation check | January IRP report showed 50 of 50 loads with stored stateMiles and 40,815 headline miles. The visible state rows sum to 40,818, a 3-mile discrepancy. Empty moves, multi-stop allocation, and pickup-date versus delivery-date rules remain untested. |
 | Dashboard | INCOMPLETE | 1 snapshot | Latest observed: 100 total, 36 Available, 9 Dispatched, 45 Delivered, 10 Completed. Monthly revenue chart not checked against P&L. |
@@ -119,6 +126,9 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - `QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png`
 - `QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png`
 - `QA-EVIDENCE/L10/2026-W02-ST-2026-1001-C1-settlement.pdf`
+- `QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png`
+- `QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png`
+- `QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png`
 - `QA-EVIDENCE/L10/2026-01-invoice-list-after-create-failure.png` (local server was stopped; successful retry followed restart, not an app bug)
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-list.png`
 - `QA-EVIDENCE/L10/2026-01-C1-01-02-invoice-paid.png`
@@ -134,25 +144,25 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - `QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png`
 - `QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv`
 - `QA-EVIDENCE/L10/2026-01-after-reimport-count.png`
-- `emulator-data/` contains the latest in-progress January checkpoint export.
+- `emulator-data/` is the last successful export, from before the latest expense/settlement activity; the latest export attempt could not find the configured Firebase Hub at 127.0.0.1:4410. The Firestore process still listened on 127.0.0.1:8185, and no emulator was stopped or restarted.
 
 ## Not tested or incomplete
 
 - February through December 2026 and the full 1,200-load year.
-- January completion for all loads, including required delivery/invoice/payment states. The 40 generic `LD-2026-n` IDs have since been renamed through Edit and the zero-generic-ID result survived restart. January still has 40 Available, 10 Dispatched, 47 Delivered, and 3 Completed loads; invoice, expense, and settlement workflows remain incomplete. See the post-merge manual retest update below.
+- January completion for all loads and all driver/dispatcher settlement weeks. The latest dashboard snapshot showed 100 loads (36 Available, 9 Dispatched, 45 Delivered, 10 Completed); all 40 generic `LD-2026-n` IDs had been renamed through Edit and the zero-generic-ID result survived restart. Ten invoices are PAID; synthetic weekly expenses and 35 settlements have been recorded, but settlement coverage and January workflow completion remain incomplete.
 - Special-load math across all drivers, including detention, layover, both lumper payment types, multi-stop, TONU, cancellations, driver changes, and empty moves.
 - W-2 tax behavior for other drivers and months, 1099 no-tax behavior, owner-operator deductions, and owner-driver post-merge behavior.
-- Remaining settlement work: all drivers/weeks, dispatcher settlements, duplicate-week add-to-existing behavior (no additional delivered loads appeared for the selected C1 week), processed-settlement immutability, owner-operator deductions, and settlement-number sequencing.
+- Remaining settlement work: verify full driver/week coverage and dispatcher settlements beyond the 3 paid samples. The enabled dispatcher Generate Settlement action did not respond for D2 W01 (2 loads), D2 W03 (3), or D1 W04 (6); those forms were canceled without saving. D1 W01 had no eligible loads and W05 was not inspected. Also untested: duplicate-week add-to-existing behavior, processed-settlement immutability, full owner-operator deductions, and settlement-number sequencing.
 - A/R aging with outstanding balances, overdue and part-paid overdue states, partial factoring funding, and paid-invoice deletion protection beyond the action-menu check. One funded factored invoice changed to PAID as expected.
-- P&L January revenue, estimated driver/dispatcher costs, factoring accrual, total expenses, and profit arithmetic were rechecked from source exports. Still untested: actual weekly/monthly expense entry, owner-operator reimbursement treatment, quarter/year roll-up, and other months; IFTA fuel-tax calculation; IRP pickup/delivery date basis and empty-move allocation; dashboard chart reconciliation; and exports beyond the January P&L and Q1 IFTA CSVs.
+- P&L revenue, estimated driver/dispatcher costs, and factoring arithmetic were rechecked before the weekly synthetic expense entry. The 71 app-entered synthetic entries total $21,750, but the P&L has not been regenerated/reconciled afterward. Owner-operator reimbursement treatment, quarter/year roll-up, and other months remain untested; so do IFTA fuel-tax calculation, IRP pickup/delivery date basis and empty-move allocation, dashboard chart reconciliation, and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
 - Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The post-fix January duplicate re-import created no loads and reported 50 skipped duplicates as warnings with 0 errors; see the post-merge manual retest update below.
-- Monthly checkpoint commits/pushes and final clean emulator shutdown/export remain outstanding. The API publish method for `qa/l10` is authorized and previously verified; this January-in-progress checkpoint is being committed and published now, without stopping the emulators.
+- The latest checkpoint is being published to `qa/l10` with January marked IN PROGRESS. A fresh emulator export is blocked because the configured Firebase Hub is not listening; do not restart or stop the emulator process. The committed `emulator-data/` therefore remains an earlier snapshot and does not include the new expense/settlement activity.
 
 
 ## Post-merge test status
 
-- 2026-12-08: merged `origin/rules/t6t` through `3f034cd` into `qa/l10` (`8bfd0e8`). The merge changed application and test files only; it did not change `emulator-data/`.
+- 2026-12-08: fetched and merged the current `origin/rules/t6t` into `qa/l10` after the earlier post-rehydrate retests. The merge changed application and test files only; it did not change `emulator-data/`. The latest merge is not yet covered by new UI retests because the reloaded app returned “No Access” and saved-password autofill is blocked on this HTTP-only local origin.
 - Focused automated regression run: 8 test files passed, 12 tests passed, covering imported FSC, document upload flow, state-mile rounding, duplicate imports, import field retention, invoice totals, partial-payment PDF data, and load-number rename.
 - The local L10 emulators and Vite app were restarted from the existing export at `http://localhost:4442/`. Bug 1 was initially unverified because the separate Loads-page Edit dialog is not the AddLoadModal Edit path. The correct Dispatch Board Edit path now confirms imported FSC is checked and included in the grand total. The current post-rehydrate retest evidence is recorded below.
 
@@ -184,12 +194,12 @@ These results supersede the earlier “manual UI retests pending” status for t
 - For C1-01-04 and C1-01-10, the app showed missing Rate Con/BOL/POD; synthetic documents were uploaded through the app and invoices were created and paid. For C1-01-09, BOL and POD were uploaded, the load was advanced from Dispatched through In Transit to Delivered, and its invoice was created and paid. No direct database writes or deletes were made.
 - INV-2026-1008 was created from C1-01-05 after the document-flow retest. Its invoice date is Dec. 8, 2026 (the app's current date) and due date Jan. 7, 2027; the load itself is a January 2026 delivery. This remains a test invoice to account for in later month/date reconciliation.
 - The local Firestore emulator stopped responding during an attempted second partial-payment submission. Existing `emulator-data/` was backed up to `emulator-data-backup-2026-12-08-pre-restart/`, then the emulator and Vite app were restarted from the existing export. The first `$40` payment and INV-2026-1008 were present after restart; the `$60` payment then succeeded. The remaining `$1,933.75` was recorded to leave this invoice paid. No direct database edits were made.
-- January remains **IN PROGRESS**. Weekly fuel/operating expenses and settlements for all drivers and dispatchers remain incomplete. A checkpoint was published to `qa/l10`; the current fresh-export/verification checkpoint is being prepared separately. February has not been started.
+- January remains **IN PROGRESS**. The 71 synthetic weekly expense entries total $21,750; 32 driver and 3 dispatcher settlements are paid, with additional dispatcher weeks blocked or uninspected. A fresh export is currently blocked because the Firebase Hub at 127.0.0.1:4410 is not listening; the existing `emulator-data/` is an earlier snapshot. Vite was restarted and the app reloaded, but the page now shows “No Access.” February has not been started.
 
 
 ## Post-rehydrate live retest update (2026-12-08)
 
-The following checks were run after restoring the saved local emulator dataset. No application source, Firestore rules, or direct database writes were used.
+The following checks were run after restoring the saved local emulator dataset and before the latest fetch/merge of `origin/rules/t6t`. No application source, Firestore rules, or direct database writes were used. These remain the last verified bug statuses; they are not a new post-latest-merge retest.
 
 | Bug | Latest status | Post-rehydrate evidence |
 |---:|---|---|
