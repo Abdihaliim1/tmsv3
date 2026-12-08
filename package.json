@@ -17,6 +17,7 @@
     "emulators": "firebase emulators:start --project demo-tms-test --import=./emulator-data --export-on-exit=./emulator-data",
     "dev:test": "vite --mode test",
     "seed:test": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs",
+    "seed:clean": "SEED_MODE=clean FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-test-data.mjs",
     "test:rules": "firebase emulators:exec --only firestore,auth --project demo-tmsv3-rules \"npx vitest run --config vitest.rules.config.ts\""
   },
   "lint-staged": {

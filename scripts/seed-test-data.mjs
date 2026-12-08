@@ -71,6 +71,14 @@ await db.doc(`tenants/${TENANT}/settings/companyProfile`).set({
   },
 }, { merge: true });
 
+// SEED_MODE=clean: logins and empty companies only, for a tester who enters
+// all data by hand (L10 QA). Adds nothing else and deletes nothing.
+if (process.env.SEED_MODE === 'clean') {
+  await db.doc(`tenants/${TENANT}/settings/companyProfile`).update({ iftaRates: admin.firestore.FieldValue.delete() });
+  console.log('Clean seed: logins and empty Test Company only. No drivers, loads or settlements added.');
+  process.exit(0);
+}
+
 const drivers = [
   { id: 'drv-w2-1', firstName: 'Wendy', lastName: 'Two', type: 'Company', taxType: 'w2', payment: { type: 'per_mile', perMileRate: 0.62 } },
   { id: 'drv-w2-2', firstName: 'Walter', lastName: 'Wage', type: 'Company', taxType: 'w2', payment: { type: 'flat_rate', flatRate: 350 } },
