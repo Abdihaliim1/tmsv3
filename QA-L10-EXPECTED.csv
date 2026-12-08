@@ -51,7 +51,7 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-Q3,IFTA Setup,TX,Rate cents per gallon,22,22,0,PASS,App snapshot Q3 table,Synthetic QA rate only; tax calculation not tested
 2026-Q4,IFTA Setup,TX,Rate cents per gallon,23,23,0,PASS,QA-EVIDENCE/L10/2026-Q4-ifta-rates.png,Synthetic QA rate only; tax calculation not tested
 2026-Q1,IFTA,Company fleet,Company taxable miles,24169,24169,0,PASS,QA-EVIDENCE/L10/2026-Q1-ifta-report.csv,40815 state headline less 16646 owner-operator miles
-2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,40815,40818,3,FAIL,QA-EVIDENCE/L10/2026-01-irp-state-miles.png,Displayed state rows sum 3 miles above the 40,815 headline
+2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,44115,44115,0,PASS,QA-EVIDENCE/L10/2026-01-Q1-ifta-full-retest-55-loads.png,After clearing the retained global search the live report showed 55 loads and 44,115 total miles; state detail rows also sum to 44,115. This supersedes the earlier 50-load point-in-time check.
 2026-01,Settlements,ST-2026-1001,Miles,1205,1205,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,C1-01-02 and C1-01-03 miles combined
 2026-01,Settlements,ST-2026-1001,Gross pay,723,723,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,343.20 plus 379.80 at 0.60 per mile
 2026-01,Settlements,ST-2026-1001,Federal tax,54.23,54.23,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,7.5 percent of 723 rounded to cents
@@ -73,5 +73,5 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,INV-2026-1015,Invoice amount,2150.00,2150.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
 2026-01,Invoices,All,Invoice count,10,10,0,PASS,Invoice List UI snapshot 2026-12-08,All listed invoices showed PAID
 2026-01,Invoices,All,Invoice gross total,21544.50,21544.50,0.00,PASS,Invoice List UI snapshot 2026-12-08,Sum of 10 invoice rows independently calculated
-2026-01,A/R,All,Open invoice balance,0.00,0.00,0.00,INFERRED,Invoice List UI snapshot 2026-12-08,All 10 invoices showed PAID; not separately checked in A/R
-2026-01,A/R,All,Aging bucket balance,0.00,,,NOT VERIFIED,,A/R aging UI was not reopened after these invoices; local emulator was unavailable during checkpoint
+2026-01,A/R,All,Open invoice balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen after all 10 invoices were PAID showed Current $0.00 and all aging buckets $0.00
+2026-01,A/R,All,Aging bucket balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen showed Current, 1 to 30, 31 to 60, 61 to 90, and Over 90 all $0.00

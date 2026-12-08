@@ -7,7 +7,7 @@
 - Test environment: local L10 Firebase emulators and Vite app only, project `demo-tms-test`
 - App mode confirmed by the red `TEST MODE - Firebase Emulators` banner
 - No application code, Firestore rules, or scripts were changed.
-- The latest saved `emulator-data/` export is timestamped Dec. 8 at 17:02 and contains the current January invoices through INV-2026-1015. A fresh `firebase emulators:export` attempt could not connect because no emulators were running; a rehydrate attempt was blocked because Java is unavailable. The existing export was preserved and is included in this checkpoint.
+- A fresh `firebase emulators:export ./emulator-data --config firebase.l10.json --project demo-tms-test --force` completed twice on Dec. 8 while the local emulators remained running, including after the post-rehydrate duplicate-import retest. Java 21 was supplied through `JAVA_HOME`/`PATH`; the app and data were not reset. The export contains the 10 January invoices through INV-2026-1015. Storage regenerated 39 object IDs, but the old and new sets of 39 blob content hashes and normalized metadata rows match exactly.
 - The local L10 app and emulator processes later stopped. Two invoice attempts returned `Connection failed` while the servers were down. After restarting `npm run emulators:l10` from `emulator-data/` and `npm run dev:l10` without running the cleanup seed, the invoice was created successfully. The connection errors are not counted as an app bug.
 
 ## January checkpoint
@@ -147,14 +147,14 @@ C1's W-2 tax was checked for settlement ST-2026-1001. Other drivers' tax behavio
 - P&L January revenue, estimated driver/dispatcher costs, factoring accrual, total expenses, and profit arithmetic were rechecked from source exports. Still untested: actual weekly/monthly expense entry, owner-operator reimbursement treatment, quarter/year roll-up, and other months; IFTA fuel-tax calculation; IRP pickup/delivery date basis and empty-move allocation; dashboard chart reconciliation; and exports beyond the January P&L and Q1 IFTA CSVs.
 - Role/security checks for dispatcher, accountant, driver, viewer, and other-admin.
 - Invoice, P&L, and remaining PDF print layout checks; only the C1 settlement PDF was visually checked. Phone-width entry, empty-form validation, formula-safe exports, and full 1,200-load page performance are also untested. The post-fix January duplicate re-import created no loads and reported 50 skipped duplicates as warnings with 0 errors; see the post-merge manual retest update below.
-- Monthly commits/pushes and final clean emulator shutdown/export. The GitHub API publish method for `qa/l10` is authorized and was previously verified; publishing remains pending until January is complete. The emulators are currently running, so a final clean shutdown/export and dated backup are still required before the January checkpoint is published.
+- Monthly checkpoint commits/pushes and final clean emulator shutdown/export remain outstanding. The API publish method for `qa/l10` is authorized and previously verified; this January-in-progress checkpoint is being committed and published now, without stopping the emulators.
 
 
 ## Post-merge test status
 
 - 2026-12-08: merged `origin/rules/t6t` through `3f034cd` into `qa/l10` (`8bfd0e8`). The merge changed application and test files only; it did not change `emulator-data/`.
 - Focused automated regression run: 8 test files passed, 12 tests passed, covering imported FSC, document upload flow, state-mile rounding, duplicate imports, import field retention, invoice totals, partial-payment PDF data, and load-number rename.
-- The local L10 emulators and Vite app were restarted from the existing export at `http://localhost:4442/`. The manual UI retest results are recorded in the following section; bugs 2, 3, 5, 6, 7, 8, and 9 passed UI verification, while bug 1 remains unverified because a safe nonduplicate import row is unavailable.
+- The local L10 emulators and Vite app were restarted from the existing export at `http://localhost:4442/`. Bug 1 was initially unverified because the separate Loads-page Edit dialog is not the AddLoadModal Edit path. The correct Dispatch Board Edit path now confirms imported FSC is checked and included in the grand total. The current post-rehydrate retest evidence is recorded below.
 
 
 ## Post-merge manual retest update (2026-12-08)
@@ -163,7 +163,7 @@ These results supersede the earlier “manual UI retests pending” status for t
 
 | Bug | Retest result | UI evidence / notes |
 |---:|---|---|
-| 1 | **UNVERIFIED** | The January CSV preview mapped `FSC Amount` to `fscAmount` (sample `$143.00`) and `Customer Name` to `customerName` (`Broker B1`). The source CSV has no factoring column, and all 50 rows already existed; with Skip duplicates enabled, safely importing them cannot verify persisted field values after the fix. Adding a new record would exceed the planned 100 January loads, so no extra record was created. |
+| 1 | **FIXED** | On the post-rehydrate Dispatch Board Edit Load path, imported January load C2-01-02 showed Fuel Surcharge (FSC) checked, FSC Amount `$163.75`, and Grand Total `$1,968.75` for base rate `$1,805.00`. This is the AddLoadModal Edit path covered by the regression test; the separate Loads-page Edit Load dialog does not expose accessorial fields and is not the correct path for this test. No values were changed or saved. |
 | 2 | **FIXED** | On INV-2026-1008, recorded $40 then $60. Invoice List Total remained `$5,730.00`; after $40, Pending `$1,993.75` / Paid `$3,736.25`; after $100, Pending `$1,933.75` / Paid `$3,796.25`. The gross invoice total did not increase by receipts. Evidence: `2026-01-INV-2026-1008-partial-total-after-40-retest.png` and the saved after-$100 PDF below. |
 | 3 | **FIXED** | INV-2026-1008 PDF after the two partial payments showed `Payments Received: -$100.00` and `BALANCE DUE: $1,933.75`. Text was extracted from the downloaded one-page PDF. Evidence: `2026-01-INV-2026-1008-partial-after-100-retest.pdf`. |
 | 5 | **FIXED** | In Edit Load for C1-01-05, entered an unsaved BOL Number and uploaded synthetic POD, BOL, and rate confirmation files. The Edit Load dialog stayed open and the entered BOL Number remained visible through all uploads. The documents persisted (checklist advanced to 7/8). A save attempt surfaced an unrelated Broker-field change requiring a reason; that change was canceled, so no unrelated broker edit was saved. Evidence: `2026-01-C1-01-05-document-upload-retest.png`. |
@@ -175,7 +175,7 @@ These results supersede the earlier “manual UI retests pending” status for t
 ### January workflow checkpoint (2026-12-08, latest observed)
 
 - The dashboard showed **100 total loads**: 36 Available, 9 Dispatched, 45 Delivered, and 10 Completed. These are point-in-time counts from the emulator UI.
-- The Invoice List showed **10 invoices totaling `$21,544.50`; all 10 were PAID, with `$0.00` Pending**. This includes the earlier four-invoice checkpoint, later invoices INV-2026-1010 and INV-2026-1011, and the following app-generated invoices:
+- The live Invoice List after rehydration showed **10 invoices totaling `$21,544.50`; all 10 were PAID, with `$0.00` Pending and `$21,544.50` Paid**. The live A/R screen showed Current, 1–30, 31–60, 61–90, and Over 90 all `$0.00`; this is verified in `QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png`. The invoice rows are listed in `QA-L10-EXPECTED.csv`. This includes the earlier four-invoice checkpoint, later invoices INV-2026-1010 and INV-2026-1011, and the following app-generated invoices:
   - INV-2026-1012: C1-01-08, `$2,350.00`, factoring status funded, invoice PAID.
   - INV-2026-1013: C1-01-04, `$1,959.50`, invoice PAID.
   - INV-2026-1014: C1-01-10, `$2,405.00`, invoice PAID.
@@ -184,4 +184,22 @@ These results supersede the earlier “manual UI retests pending” status for t
 - For C1-01-04 and C1-01-10, the app showed missing Rate Con/BOL/POD; synthetic documents were uploaded through the app and invoices were created and paid. For C1-01-09, BOL and POD were uploaded, the load was advanced from Dispatched through In Transit to Delivered, and its invoice was created and paid. No direct database writes or deletes were made.
 - INV-2026-1008 was created from C1-01-05 after the document-flow retest. Its invoice date is Dec. 8, 2026 (the app's current date) and due date Jan. 7, 2027; the load itself is a January 2026 delivery. This remains a test invoice to account for in later month/date reconciliation.
 - The local Firestore emulator stopped responding during an attempted second partial-payment submission. Existing `emulator-data/` was backed up to `emulator-data-backup-2026-12-08-pre-restart/`, then the emulator and Vite app were restarted from the existing export. The first `$40` payment and INV-2026-1008 were present after restart; the `$60` payment then succeeded. The remaining `$1,933.75` was recorded to leave this invoice paid. No direct database edits were made.
-- January is **not complete or ready to publish**. Weekly fuel/operating expenses and settlements for all drivers and dispatchers remain incomplete; bug 1 remains unverified for the reason above. February has not been started, and no branch publish has occurred.
+- January remains **IN PROGRESS**. Weekly fuel/operating expenses and settlements for all drivers and dispatchers remain incomplete. A checkpoint was published to `qa/l10`; the current fresh-export/verification checkpoint is being prepared separately. February has not been started.
+
+
+## Post-rehydrate live retest update (2026-12-08)
+
+The following checks were run after restoring the saved local emulator dataset. No application source, Firestore rules, or direct database writes were used.
+
+| Bug | Latest status | Post-rehydrate evidence |
+|---:|---|---|
+| 1 | **FIXED** | Dispatch Board → card Edit opened the AddLoadModal path for imported January load C2-01-02. FSC was checked; FSC Amount was `$163.75`; Grand Total was `$1,968.75` on `$1,805.00` base rate. No values were changed or saved. Evidence: `2026-01-C2-01-02-fsc-edit-retest.png`. The separate Loads-page Edit dialog is a different component and does not expose accessorial controls. |
+| 2 | **FIXED** | Retained the recorded post-merge UI retest on INV-2026-1008: partial payments of `$40` and `$60` did not increase the gross invoice-list total. Not replayed after rehydration because all 10 invoices are now fully paid; replay would require creating another invoice or altering the paid-invoice dataset. |
+| 3 | **FIXED** | Retained the recorded post-merge partial-payment PDF retest on INV-2026-1008, which showed Payments Received and Balance Due. Not replayed after rehydration because no part-paid invoice remains. |
+| 5 | **FIXED** | Retained the recorded post-merge document-upload retest on C1-01-05: the Edit Load dialog stayed open and the unsaved BOL value remained visible across uploads. Not repeated because the test documents are already present and another upload would alter the saved evidence set. |
+| 6 | **FIXED** | Live Invoice List showed 10 invoice rows with gross total `$21,544.50`, Pending `$0.00`, and Paid `$21,544.50`; the factoring fee did not reduce the gross total KPI. |
+| 7 | **FIXED** | After clearing the retained global search, Q1 IFTA showed 55 loads and 44,115 total state miles. State detail rows summed to 44,115. The earlier filtered one-load view was not used as the full-period result. Evidence: `2026-01-Q1-ifta-full-retest-55-loads.png`. |
+| 8 | **FIXED** | After rehydration, filtering Loads for `LD-2026-` returned zero rows. Clearing the filter and selecting All loads showed 100 total. |
+| 9 | **FIXED** | Re-imported the 50-row January CSV with Skip duplicates and Validate data checked. Result: Complete, 50 total, 0 successful creates, 50 warnings/skipped, 0 errors. After clearing the global search, the Loads page still showed 100. |
+
+A/R was also reopened after rehydration: all aging buckets (Current, 1–30, 31–60, 61–90, Over 90) showed `$0.00`, with 10 invoices and 0 pending. Evidence: `2026-01-ar-zero-after-10-paid.png`. The 10 invoice amounts and `$21,544.50` total are recorded in `QA-L10-EXPECTED.csv`.
