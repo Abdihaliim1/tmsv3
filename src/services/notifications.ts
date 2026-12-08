@@ -360,46 +360,35 @@ export const getAllNotifications = (
 };
 
 /**
- * Simple notification service for user-facing messages
- * Used by errorHandler and other services to display user notifications
- * 
- * TODO: Replace with a proper toast notification library (e.g., react-hot-toast, sonner)
+ * User-facing messages. Each one is sent as a 'tms-notify' window event;
+ * ToastProvider shows it as a toast. If nothing shows it (no provider
+ * mounted), errors fall back to alert() so a failed save is never silent.
  */
+export const NOTIFY_EVENT = 'tms-notify';
+export type NotifyDetail = { type: 'error' | 'warning' | 'info' | 'success'; message: string };
+
+function emitNotification(type: NotifyDetail['type'], message: string): void {
+  if (typeof window === 'undefined') return;
+  const event = new CustomEvent<NotifyDetail>(NOTIFY_EVENT, { detail: { type, message }, cancelable: true });
+  const notShown = window.dispatchEvent(event); // a listener calls preventDefault() when it shows it
+  if (notShown && type === 'error' && typeof window.alert === 'function') window.alert(message);
+}
+
 export const notifications = {
-  /**
-   * Show an error notification
-   */
   error: (message: string) => {
     console.error('[Notification]', message);
-    // TODO: Show toast/alert UI
-    // For now, use browser alert in development
-    if (import.meta.env.DEV) {
-      // In development, log to console
-      // In production, this would show a toast notification
-    }
+    emitNotification('error', message);
   },
-
-  /**
-   * Show a warning notification
-   */
   warning: (message: string) => {
     console.warn('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('warning', message);
   },
-
-  /**
-   * Show an info notification
-   */
   info: (message: string) => {
     console.info('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('info', message);
   },
-
-  /**
-   * Show a success notification
-   */
   success: (message: string) => {
     console.log('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('success', message);
   },
 };
