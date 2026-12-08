@@ -52,7 +52,8 @@ export function calculateIFTAReturn(input: {
       addExcluded(reason, r.miles);
       return false;
     }
-    if (r.isOwnerOperator && !r.isCompanyTruck) { addExcluded('Owner-operator trucks', r.miles); return false; }
+    // Owner rule: O/O loads and O/O empty moves are not company IFTA, whoever owns the truck.
+    if (r.isOwnerOperator) { addExcluded('Owner-operator trucks', r.miles); return false; }
     if (!r.state || !(Number(r.miles) > 0)) {
       warnings.push(`Load ${r.loadId || '(unknown)'} has no state miles.`);
       addExcluded('Missing state miles', r.miles);

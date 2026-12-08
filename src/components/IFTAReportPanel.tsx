@@ -35,6 +35,8 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
     const fuelPurchases = expenses.filter(e => e.type === 'fuel').map(e => ({
       date: e.date, state: (e as unknown as { state?: string }).state, gallons: e.gallons,
       cost: e.amount, paidBy: e.paidBy === 'owner_operator' ? 'owner_operator' as const : 'company' as const,
+      // Fuel for an O/O driver goes with the O/O's miles (not company IFTA), even if the company paid it.
+      isOwnerOperator: drivers.find(d => d.id === e.driverId)?.type === 'OwnerOperator',
     }));
     return calculateIFTAReturn({ quarter, year, rates: companyProfile.iftaRates || defaultIFTARates(), stateMiles, fuelPurchases });
   }, [loads, expenses, drivers, trucks, trips, quarter, year, companyProfile.iftaRates]);

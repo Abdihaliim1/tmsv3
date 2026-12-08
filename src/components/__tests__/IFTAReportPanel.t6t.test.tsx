@@ -28,3 +28,13 @@ describe('T6t IFTA missing state miles amount', () => {
     expect(screen.getByText(/Missing state miles: 900 mi/)).toBeTruthy();
   });
 });
+describe('T6t IFTA leaves out O/O fuel', () => {
+  it('fuel bought for an O/O driver does not add a state row', () => {
+    h.state = { ...h.state, trips: [],
+      drivers: [{ id:'d1', type:'Company' }, { id:'d2', type:'OwnerOperator' }] as any,
+      loads: [{ id:'l1', loadNumber:'L1', status:'delivered', deliveryDate:'2026-11-10', stateMiles:[{ state:'TX', miles:500 }], truckId:'t1', driverId:'d1' } as any],
+      expenses: [{ id:'e1', type:'fuel', date:'2026-11-11', state:'OK', gallons:50, amount:200, paidBy:'company', driverId:'d2' }] as any };
+    render(<IFTAReportPanel quarter="Q4" year={2026} />);
+    expect(screen.queryByText('OK')).toBeNull();
+  });
+});
