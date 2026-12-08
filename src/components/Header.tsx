@@ -7,6 +7,7 @@ import { useCompany } from '../context/CompanyContext';
 import { useTenant } from '../context/TenantContext';
 import { getAllNotifications, Notification } from '../services/notifications';
 import { PageType } from '../App';
+import { GlobalSearch } from './GlobalSearch';
 
 interface HeaderProps {
   toggleSidebar: () => void;
@@ -29,10 +30,18 @@ const Header: React.FC<HeaderProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const companySwitcherRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setIsGlobalSearchOpen(true); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   // Calculate notifications - filter employees to only drivers for CDL/medical checks
   const notifications = useMemo(() => {
@@ -120,6 +129,8 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   return (
+    <>
+      {isGlobalSearchOpen && onNavigate && <GlobalSearch onClose={() => setIsGlobalSearchOpen(false)} onNavigate={onNavigate} />}
     <header
       className={`app-header h-16 bg-white border-b border-slate-200 flex items-center justify-between px-3 sm:px-4 lg:px-8 fixed top-0 right-0 left-0 z-30 transition-all duration-300 safe-area-top ${
         isMobile ? 'ml-0' : isSidebarOpen ? 'lg:ml-64' : 'lg:ml-20'
@@ -407,6 +418,7 @@ const Header: React.FC<HeaderProps> = ({
       </>
       )}
     </header>
+    </>
   );
 };
 
