@@ -1,8 +1,8 @@
 # L10 QA Hunt Report
 
-**Scope:** Emulator-only testing on the current T6t build. No code, tests, or Firestore rules were changed. I did not create or edit loads, trips, invoices, payments, expenses, or settlements. Forms were cancelled without saving. No data was deleted.
+**Scope:** Emulator-only testing on the current T6t build. No code, tests, or Firestore rules were changed. Hunt E changed the lifecycle statuses of 10 existing December 2026 loads through the app, created five invoices, recorded payments through Record Payment, and generated 10 settlements through Generate Settlement. No data was deleted, seeded, reset, or written directly to the database. Other exploratory forms noted below were cancelled without saving.
 
-**Build and fixture:** `origin/rules/t6t` is `81648c8`; `qa/l10` HEAD is merge commit `33391c8` with `81648c8` as a parent. The app displayed `TEST MODE - Firebase Emulators` and used the `demo-tms-test` emulator. The preserved fixture displayed 1,200 loads and 10 drivers. Q4 2026 is populated, so its empty-state precondition is unavailable; Q4 2027 was used to verify the empty state instead.
+**Build and fixture:** Tested app commit `81648c8`, which was a parent of the `qa/l10` baseline merge commit `33391c8` before this Hunt E report commit. The app displayed `TEST MODE - Firebase Emulators` and used the `demo-tms-test` emulator. The preserved fixture displayed 1,200 loads and 10 drivers. Q4 2026 is populated, so its empty-state precondition is unavailable; Q4 2027 was used to verify the empty state instead.
 
 ## Summary by hunt
 
@@ -12,8 +12,79 @@
 | B. Same number across screens | Two cross-screen inconsistencies: trip revenue and invoice factoring classification. | Money/reporting accuracy |
 | C. Pickers and filters | Exercised date, period, quarter, month, week, and custom-range controls moved and updated results. Q4 2026 empty state is blocked by fixture contents. | No picker defect found in exercised controls |
 | D. Buttons and roles | Dispatcher can open an enabled invoice-creation form. Accountant can open load-edit and planned-load creation forms despite role requirements. | High, unauthorized business actions |
-| E. Lifecycle | Blocked to preserve the existing fixture. No lifecycle steps were performed. | Not tested |
+| E. Lifecycle | Completed for 10 existing December loads through Dispatched, In transit, Delivered, BOL, Invoiced, Paid, and Generate Settlement. Invoice-before-delivery was unavailable in the UI while In transit; dispatcher cancellation was not offered for a Delivered load. | Lifecycle cross-screen and financial evidence recorded below; dispatcher cancellation action absent |
 | F. Latest code | Latest T6t commit matched the merge parent and the emulator banner was present. Q4 2026 empty-state check was unavailable because the fixture contains data. | Latest-code check passed, one data precondition blocked |
+
+## Hunt E: lifecycle and out-of-order actions
+
+### Selected existing December 2026 loads
+
+All ten were Available before testing, had pickup December 7 and delivery December 8, 2026, and were not linked to trips (Trip # `-`). Their combined rate total was `$23,292.25`. The documents were synthetic local QA-only Rate Confirmation, BOL, and POD PDFs, clearly labeled as not real transport documents.
+
+| Load | Rate |
+|---|---:|
+| `OD-12-03` | `$2,841.00` |
+| `O4-12-03` | `$2,843.00` |
+| `O3-12-03` | `$2,644.75` |
+| `O2-12-03` | `$2,446.50` |
+| `O1-12-03` | `$2,248.25` |
+| `C5-12-03` | `$2,050.00` |
+| `C4-12-03` | `$1,851.75` |
+| `C3-12-03` | `$1,653.50` |
+| `C2-12-03` | `$1,455.25` |
+| `C1-12-03` | `$3,258.25` |
+| **Total** | **`$23,292.25`** |
+
+### Lifecycle checkpoints
+
+| Checkpoint | Trip badge / Loads | Dispatch Board | Invoice and settlement | Dashboard counts | December P&L |
+|---|---|---|---|---|---|
+| Before lifecycle | All 10 Available, Trip # `-`. Baseline dashboard counts: 1,200 total, 99 Available, 9 Dispatched, 1,082 Delivered, 10 Completed. | Selected loads were available. | No Hunt E invoice or settlement existed yet. | 1,200 total; 99 Available; 9 Dispatched; 1,082 Delivered; 10 Completed. | Baseline December Analytics Dashboard was revenue `$93,460`, net `$31,628.84`, 31,944 miles, 40 completed loads. |
+| Dispatched | All 10 advanced in the app; Trip # remained `-`. | Status advanced via Dispatch Board. | No Hunt E invoice or settlement yet. | No separate numeric dashboard snapshot retained for this intermediate step. | No separate P&L snapshot retained for this intermediate step. |
+| In transit | All 10 remained unlinked to trips; Trip # `-`. | 10 In transit; later, after payment, these no longer appeared in active Dispatch Board columns. | Invoice queue before delivery: 0 ready, 1,082 missing paperwork, 1,082 uninvoiced total. No settlement yet. | 1,200 total; 89 Available; 9 Dispatched; 10 In transit; 1,082 Delivered; 10 Completed. | Revenue `$116,752.25`; costs `$76,993.38`; net `$39,758.87`; margin 34.1%. |
+| Delivered with BOL/POD | All 10 Delivered, BOL and POD uploaded, Trip # `-`. | Delivered through the board. | Invoice queue: 10 ready, 1,082 missing paperwork, 1,092 uninvoiced total. No settlement yet. | 1,200 total; 89 Available; 9 Dispatched; 1,092 Delivered; 10 Completed. | Revenue `$116,752.25`; costs `$76,993.38`; net `$39,758.87`; margin 34.1%. |
+| Invoiced | All 10 remained unlinked to trips. | Invoicing followed delivery. | Five non-factored invoices were created, two loads per broker. Queue then showed 0 ready, 1,082 missing paperwork, 1,082 uninvoiced total. No settlement yet. | No separate numeric dashboard snapshot retained for this intermediate step. | No separate P&L snapshot retained for this intermediate step. |
+| Paid | Loads tab showed all ten Paid with Trip # `-`. | Dispatch Board showed 0 in active statuses because Paid loads were not displayed in those columns. | Five invoices were Paid via Record Payment; invoice list: 15 total, `$44,836.75` total, `$0` pending, `$44,836.75` paid, `$0` overdue. | 1,200 total; 89 Available; 9 Dispatched; 1,082 Delivered; 20 Completed. | Revenue `$116,752.25`; net profit `$39,758.87`. |
+| Settlement generated | Load trip badges remained `-`; no trip was created or linked. | Paid loads remained absent from active Dispatch Board columns. | Ten settlements generated with Generate Settlement for week `2026-W50`; all remained Pending. Settlement dashboard: 42 total, 10 pending, average `$1,710.05`, this-week net `$12,756.95`. | Dashboard net profit changed to `$39,958.87`; status counts remained at the post-Paid values above. | Revenue `$116,752.25`; costs `$76,793.38`; net profit `$39,958.87`; margin 34.2%. The page showed `$200` “Less O/O insurance recovered in settlements,” matching two `$100` insurance deductions. |
+
+The retained summary contains exact dashboard/P&L snapshots at In transit, Delivered, Paid, and after settlements. It does not contain separate numeric snapshots for the brief Dispatched-only and Invoiced-before-payment checkpoints, nor per-load Dispatch Board counts at every intermediate step; those cells are marked rather than inferred.
+
+### New paid invoices
+
+| Invoice | Broker | Amount |
+|---|---|---:|
+| `INV-2026-1017` | Broker B1 | `$5,506.50` |
+| `INV-2026-1019` | Broker B2 | `$3,901.75` |
+| `INV-2026-1021` | Broker B3 | `$4,298.25` |
+| `INV-2026-1023` | Broker B4 | `$4,694.75` |
+| `INV-2026-1025` | Broker B5 | `$4,891.00` |
+| **Total** |  | **`$23,292.25`** |
+
+Factoring was unchecked before invoice creation; no factoring company was selected.
+
+### New pending settlements
+
+| Settlement | Driver / Load | Gross | Deductions | Net |
+|---|---|---:|---:|---:|
+| `ST-2026-1033` | OD QA / `OD-12-03` |  |  | `$2,729.00` |
+| `ST-2026-1034` | O4 QA / `O4-12-03` | `$2,249.28` | `$100.00` insurance | `$2,149.28` |
+| `ST-2026-1035` | O3 QA / `O3-12-03` |  |  | `$2,144.70` |
+| `ST-2026-1036` | O2 QA / `O2-12-03` |  |  | `$1,878.50` |
+| `ST-2026-1037` | O1 QA / `O1-12-03` | `$1,792.56` | `$100.00` insurance | `$1,692.56` |
+| `ST-2026-1038` | C5 QA / `C5-12-03` | `$521.92` | `$89.51` withholding | `$432.41` |
+| `ST-2026-1039` | C4 QA / `C4-12-03` |  |  | `$417.95` |
+| `ST-2026-1040` | C3 QA / `C3-12-03` |  |  | `$455.40` |
+| `ST-2026-1041` | C2 QA / `C2-12-03` | `$350.00` | `$60.03` withholding | `$289.97` |
+| `ST-2026-1042` | Chris One / `C1-12-03` | `$684.60` | `$117.42` withholding | `$567.18` |
+
+Blank gross/deduction cells above were not separately retained in the lifecycle notes; the listed net values and the explicit deductions shown were recorded. All ten settlements were Pending, not paid.
+
+### Out-of-order tests
+
+| Attempt | Result |
+|---|---|
+| Invoice before Delivered | Tried `OD-12-03` while In transit. Dispatch Board exposed no Create Invoice action (button count 0), so no invoice was created. |
+| Dispatcher cancel after Delivered | Signed in as dispatcher and opened Edit Load for existing Delivered load `OD-11-10`. The status choices were DELIVERED, DELIVERED WITH BOL, INVOICED, and COMPLETED; no Cancelled option was offered. Dispatch Board only listed active Available loads and had no action for the Delivered load. Closed the form without saving; `OD-11-10` remained Delivered. Evidence: `QA-EVIDENCE/L10-hunt/hunt-e-dispatcher-cancel-options.jpg`. |
 
 ## Bugs found
 
@@ -38,14 +109,14 @@
 | C | IRP: Jan 2026 44,115 mi / 55 loads; Jan 2027 0; Last month Nov 2026 78,449 / 99; This month Dec 2026 31,944 / 40. | Date controls changed the displayed period and values. |
 | C | P&L, Tax, Analytics Dashboard, and Expenses period selectors, month arrows, and custom date range changed their period/results in the exercised options. | Not every control on every report was exhaustively enumerated. |
 | C | Expenses report: Jan 2026 `$21,750` / 71 expenses; Dec 2026 `$3,000` / 6; Jan 2027 `$0` with `No expenses this period`. After emulator restart, the Expenses page loaded with December `$3,000` / 6. | Earlier Expenses route errors were not reproducible after restart and are not reported as confirmed bugs. |
-| D | Admin settlement form listed all 10 drivers; mouse selection worked. Accountant settlement form listed all 10 drivers; selecting OD QA persisted in the unsaved form. The Generate button remained disabled until a driver was selected. | Both forms were cancelled; no settlement generated. Dispatcher could view the Settlement Management report, but no Generate Settlement button appeared there. |
+| D | Admin settlement form listed all 10 drivers; mouse selection worked. Accountant settlement form listed all 10 drivers; selecting OD QA persisted in the unsaved form. The Generate button remained disabled until a driver was selected. | For Hunt D, both role-test forms were cancelled; no Hunt D settlement was generated. Separately, Hunt E generated 10 settlements through Generate Settlement, detailed above. Dispatcher could open Settlement Management but had no Generate Settlement button; after clearing its filters, the dispatcher view showed 0 settlements, a persistence/visibility discrepancy still needing an admin recheck. |
 | D | Add Trip selection controls and admin Edit Load choices were previously exercised; selections stuck. Admin Edit Load listed 10 drivers, 2 dispatchers, 10 trucks, 10 trailers, and 10 trip options. Delivered-load status options omitted CANCELLED. | Forms were cancelled without saving. |
 | D | Accountant could open Expense Tracking and Add Expense. The unsaved expense form listed active drivers and linked loads; after cancelling, December remained `$3,000` / 6. | No expense saved. |
 | F | Latest T6t commit `81648c8` was present as `qa/l10` merge parent `33391c8`; runtime banner identified Firebase Emulators. The past trip `OD-01-09-TRIP` displayed `late: not delivered`. | The required Q4 2026 empty-state assertion could not be run because Q4 2026 contains 239 loads. |
 
 ## Limitations and fixture safety
 
-- Hunt E full lifecycle was not run. Taking 10 loads through booking, dispatch, delivery, invoice, payment, and settlement would change the preserved fixture. No new lifecycle data was created.
+- Hunt E changed existing load statuses and added synthetic local QA documents, five invoices, five recorded payments, and ten pending settlements through the app. No loads or trips were created, linked, deleted, seeded, reset, or written directly to the database. The ten lifecycle records now remain Paid, and the generated settlements remain Pending. In a later read-only dispatcher view, Driver Settlements and Settlement Management showed 0 records and `No driver settlements found`, even with filters cleared. This conflicts with the earlier post-generation dashboard snapshot of 42 total / 10 pending; no admin recheck was completed after switching roles, so the current role/view persistence discrepancy is unresolved and is not classified as a confirmed defect.
 - Q4 2026 is not empty in the existing fixture. Q4 2027 was used only to verify empty-state behavior.
 - Two earlier route failures after the emulator connection stopped did not reproduce after restarting from the existing emulator export. Expenses loaded normally and Add Planned Load opened its form. They are excluded from confirmed bugs.
 - `INV-2026-1007` had a possible payment-method discrepancy that was not confirmed and is not reported as a bug.
