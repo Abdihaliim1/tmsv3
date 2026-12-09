@@ -1,0 +1,25 @@
+"Section","Line","Amount"
+"Income","Primary Fees",112685
+"Income","Fuel Surcharge",10953.75
+"Income","Accessory Fees",700
+"Income","Less broker-paid lumper (pass-through)",0
+"Income","Other Revenue",0
+"Income","Total Income",124338.75
+"Expense","Drivers",61391.79
+"Expense","Dispatcher Commission",7914.19
+"Expense","Factoring Fees (Actual + Accrued)",3108.5
+"Expense","Factoring Fees Actual",324.91
+"Expense","Factoring Fees Accrued",2783.59
+"Expense","Factored Revenue",12996.25
+"Expense","Unfactored Revenue",111342.5
+"Expense","Factoring Coverage %",10.45
+"Expense","Other",625
+"Expense","Tolls",249.99999999999994
+"Expense","Maintenance",375.00000000000006
+"Expense","Insurance",3000
+"Expense","Fuel",17499.999999999993
+"Expense","Less O/O insurance recovered in settlements",-700
+"Expense","Total Expenses",93664.48
+"Truck Payments","",0
+"Lumper (company and driver paid)","",200
+"Profit","Profit / (Loss)",30674.27

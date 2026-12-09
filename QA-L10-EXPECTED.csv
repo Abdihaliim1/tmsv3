@@ -1,7 +1,6 @@
 period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Loads,All,Total load count,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-all-loads-100-count.png,All Loads view after clearing global search; count includes 60 plan-formatted rows and 40 generic LD rows
-2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error
-2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error
+2026-01,Loads,All,Loads with required driver-month-sequence ID format,100,60,-40,FAIL,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-load-id-edit-transaction-error.png,"40 generic LD-2026-n records are four per driver and all AVAILABLE; BOL fields show intended 01/06/07/08 labels, but Edit rename failed with a Firestore transaction-ordering error"
 2026-01,Loads,C1-01-02,Imported FSC amount,143,0,-143,FAIL,App snapshot before correction,Before correction Edit showed FSC unchecked and total omitted the CSV FSC
 2026-01,Loads,C1-01-02,Load total before correction,1811,1668,-143,FAIL,App snapshot before correction,Expected linehaul 1668 plus FSC 143
 2026-01,Driver Pay,C1-01-02,Driver pay,343.20,343.20,0,PASS,App saved-state Edit snapshot,572 miles multiplied by 0.60 per mile
@@ -22,18 +21,17 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,INV-2026-1001,PDF balance due after partials,1711,1811,100,FAIL,QA-EVIDENCE/L10/2026-01-INV-2026-1001-partial.pdf,PDF showed Amount Due and Total Due as 1811
 2026-01,Import,All,Load count after duplicate re-import,100,100,0,PASS,QA-EVIDENCE/L10/2026-01-after-reimport-count.png,Re-import with Skip duplicates checked created no new load records
 2026-01,Import,All,Source rows listed in duplicate report,50,50,0,PASS,QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv,All 50 duplicate rows appear in the downloaded skipped-rows file
-2026-01,Import,All,Duplicate rows reported as errors,0,49,49,FAIL,QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv,Skip duplicates was checked; 49 rows are reported as errors and 1 as a warning, with overall import status Failed
+2026-01,Import,All,Duplicate rows reported as errors,0,49,49,FAIL,QA-EVIDENCE/L10/2026-01-duplicate-import-skipped.csv,"Skip duplicates was checked; 49 rows are reported as errors and 1 as a warning, with overall import status Failed"
 2026-01,P&L,January 2026,Primary fees from 48 delivered plus 2 paid loads,102685,102685,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of rate fields for qualifying loads
 2026-01,P&L,January 2026,Fuel surcharge income,10203.75,10203.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent sum of FSC fields for qualifying loads
 2026-01,P&L,January 2026,Total income,112888.75,112888.75,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Expected is the sum of rate and FSC across 48 delivered and 2 paid loads
-2026-01,P&L,January 2026,Estimated driver expense,58911.79,58911.79,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent plan formula from driver payment profiles and delivered/paid load miles, rates, detention and layover; percentage-driver FSC inclusion followed each saved profile flag
+2026-01,P&L,January 2026,Estimated driver expense,58911.79,58911.79,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,"Independent plan formula from driver payment profiles and delivered/paid load miles, rates, detention and layover; percentage-driver FSC inclusion followed each saved profile flag"
 2026-01,P&L,January 2026,Estimated dispatcher commission,6799.19,6799.19,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Independent application of D1 10 percent and D2 $50 per qualifying load
 2026-01,P&L,January 2026,Factoring fee actual,92.41,92.41,0,PASS,QA-EVIDENCE/L10/2026-01-app-full-backup-export.json; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,2.5 percent per invoice on INV-2026-1001 and INV-2026-1007 rounded to cents
-2026-01,P&L,January 2026,Factoring fee accrued on unfactored revenue,2729.84,2729.84,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,Recomputed per-load 2.5 percent accrual over the 48 delivered loads totaling 109192.50; this is the report's stated accrual method, not actual funded factoring fees
+2026-01,P&L,January 2026,Factoring fee accrued on unfactored revenue,2729.84,2729.84,0,PASS,QA-EVIDENCE/L10/2026-01-app-loads-export.csv; QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,"Recomputed per-load 2.5 percent accrual over the 48 delivered loads totaling 109192.50; this is the report's stated accrual method, not actual funded factoring fees"
 2026-01,P&L,January 2026,Factoring fees actual plus accrued,2822.25,2822.25,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,92.41 actual plus 2729.84 accrued
 2026-01,P&L,January 2026,Total estimated expenses,68533.23,68533.23,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,58911.79 driver estimate plus 6799.19 dispatcher estimate plus 2822.25 factoring actual and accrued
 2026-01,P&L,January 2026,Profit,44355.52,44355.52,0,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-rechecked.csv,112888.75 income less 68533.23 estimated expenses; operating expense entry remains incomplete
-
 2026-01,Loads,C1-01-03,Imported FSC amount,158.25,0,-158.25,FAIL,App Edit snapshot before correction,CSV FSC $158.25 was not selected after import
 2026-01,Loads,C1-01-03,Load total before correction,1885.25,1727,-158.25,FAIL,App Edit snapshot before correction,Expected linehaul 1727 plus FSC 158.25
 2026-01,Driver Pay,C1-01-03,Driver pay,379.80,379.80,0,PASS,App saved-state Edit snapshot,633 miles multiplied by 0.60 per mile
@@ -51,7 +49,7 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-Q3,IFTA Setup,TX,Rate cents per gallon,22,22,0,PASS,App snapshot Q3 table,Synthetic QA rate only; tax calculation not tested
 2026-Q4,IFTA Setup,TX,Rate cents per gallon,23,23,0,PASS,QA-EVIDENCE/L10/2026-Q4-ifta-rates.png,Synthetic QA rate only; tax calculation not tested
 2026-Q1,IFTA,Company fleet,Company taxable miles,24169,24169,0,PASS,QA-EVIDENCE/L10/2026-Q1-ifta-report.csv,40815 state headline less 16646 owner-operator miles
-2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,44115,44115,0,PASS,QA-EVIDENCE/L10/2026-01-Q1-ifta-full-retest-55-loads.png,After clearing the retained global search the live report showed 55 loads and 44,115 total miles; state detail rows also sum to 44,115. This supersedes the earlier 50-load point-in-time check.
+2026-Q1,IRP/IFTA State Miles,All states,State allocation sum versus headline,44115,44115,0,PASS,QA-EVIDENCE/L10/2026-01-Q1-ifta-full-retest-55-loads.png,"After clearing the retained global search the live report showed 55 loads and 44,115 total miles; state detail rows also sum to 44,115. This supersedes the earlier 50-load point-in-time check."
 2026-01,Settlements,ST-2026-1001,Miles,1205,1205,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,C1-01-02 and C1-01-03 miles combined
 2026-01,Settlements,ST-2026-1001,Gross pay,723,723,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,343.20 plus 379.80 at 0.60 per mile
 2026-01,Settlements,ST-2026-1001,Federal tax,54.23,54.23,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,7.5 percent of 723 rounded to cents
@@ -60,7 +58,6 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Settlements,ST-2026-1001,Medicare,10.48,10.48,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-tax.png,1.45 percent of 723 rounded to cents
 2026-01,Settlements,ST-2026-1001,Total tax withheld,124,124,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,Sum of four withholding lines
 2026-01,Settlements,ST-2026-1001,Net pay,599,599,0,PASS,QA-EVIDENCE/L10/2026-W02-C1-settlement-paid.png,723 gross less 124 withholding
-
 2026-01,Invoices,INV-2026-1001,Invoice amount,1811.00,1811.00,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
 2026-01,Invoices,INV-2026-1007,Invoice amount,1885.25,1885.25,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
 2026-01,Invoices,INV-2026-1008,Invoice amount,2033.75,2033.75,0.00,PASS,Invoice List UI snapshot 2026-12-08,PAID
@@ -74,19 +71,43 @@ period,sector,entity,metric,expected,actual,difference,status,evidence,notes
 2026-01,Invoices,All,Invoice count,10,10,0,PASS,Invoice List UI snapshot 2026-12-08,All listed invoices showed PAID
 2026-01,Invoices,All,Invoice gross total,21544.50,21544.50,0.00,PASS,Invoice List UI snapshot 2026-12-08,Sum of 10 invoice rows independently calculated
 2026-01,A/R,All,Open invoice balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen after all 10 invoices were PAID showed Current $0.00 and all aging buckets $0.00
-2026-01,A/R,All,Aging bucket balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,Live A/R screen showed Current, 1 to 30, 31 to 60, 61 to 90, and Over 90 all $0.00
-
-2026-01,Expenses,Fuel,Synthetic expense total,17500.00,17500.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
-2026-01,Expenses,Insurance,Synthetic expense total,3000.00,3000.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
-2026-01,Expenses,Maintenance,Synthetic expense total,375.00,375.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
-2026-01,Expenses,Tolls,Synthetic expense total,250.00,250.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
-2026-01,Expenses,Utilities,Synthetic expense total,625.00,625.00,0.00,PASS,App-entered synthetic January expense records,"QA-only synthetic input; not actual business expenses"
-2026-01,Expenses,All,Synthetic entry count,71,71,0,PASS,App-entered synthetic January expense records,"71 entries across categories; individual expense-entry screenshot not retained"
+2026-01,A/R,All,Aging bucket balance,0.00,0.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-ar-zero-after-10-paid.png,"Live A/R screen showed Current, 1 to 30, 31 to 60, 61 to 90, and Over 90 all $0.00"
+2026-01,Expenses,Fuel,Synthetic expense total,17500.00,17500.00,0.00,PASS,App-entered synthetic January expense records,QA-only synthetic input; not actual business expenses
+2026-01,Expenses,Insurance,Synthetic expense total,3000.00,3000.00,0.00,PASS,App-entered synthetic January expense records,QA-only synthetic input; not actual business expenses
+2026-01,Expenses,Maintenance,Synthetic expense total,375.00,375.00,0.00,PASS,App-entered synthetic January expense records,QA-only synthetic input; not actual business expenses
+2026-01,Expenses,Tolls,Synthetic expense total,250.00,250.00,0.00,PASS,App-entered synthetic January expense records,QA-only synthetic input; not actual business expenses
+2026-01,Expenses,Other (utilities),Synthetic expense total,625.00,625.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-expenses-71-synthetic.png,Utilities was entered as synthetic QA input but is represented by the app's Other category; not actual business expenses
+2026-01,Expenses,All,Synthetic entry count,71,71,0,PASS,App-entered synthetic January expense records,71 entries across categories; individual expense-entry screenshot not retained
 2026-01,Expenses,All,Synthetic expense total,21750.00,21750.00,0.00,PASS,App-entered synthetic January expense records,"Category totals sum to $21,750; intentionally synthetic QA data"
 2026-01,Settlements,Drivers,Driver settlements paid,32,32,0,PASS,App settlement list checkpoint,"Generated, processed, and paid through app; no pending driver settlements reported"
-2026-01,Settlements,Drivers,Pending driver settlements,0,0,0,PASS,App settlement list checkpoint,"Aggregate checkpoint only; individual amounts not added here"
-2026-01,Dispatcher Settlements,DSP-2026-1001,Dispatcher settlement gross pay,1498.22,1498.22,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png,"D1 W02; 7 loads; processed and paid via Generate Settlement"
-2026-01,Dispatcher Settlements,DSP-2026-1002,Dispatcher settlement gross pay,450.00,450.00,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png,"D2 W02; 9 loads; processed and paid via Generate Settlement"
-2026-01,Dispatcher Settlements,DSP-2026-1003,Dispatcher settlement gross pay,3235.70,3235.70,0.00,PASS,QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"D1 W03; 15 loads; processed and paid via Generate Settlement"
-2026-01,Dispatcher Settlements,All,Dispatcher settlements paid,3,3,0,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"3 selected settlements processed and paid; remaining eligible weeks are documented in QA-L10-RESULTS.md"
-2026-01,Dispatcher Settlements,All,Dispatcher settlement gross total,5183.92,5183.92,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D1-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png; QA-EVIDENCE/L10/2026-W03-D1-dispatcher-settlement-paid.png,"$1,498.22 + $450.00 + $3,235.70"
+2026-01,Settlements,Drivers,Pending driver settlements,0,0,0,PASS,App settlement list checkpoint,Aggregate checkpoint only; individual amounts not added here
+2026-01,Dispatcher Settlements,DSP-2026-1003,Dispatcher settlement gross pay,1498.22,1498.22,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D1 W02; 7 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1002,Dispatcher settlement gross pay,450.00,450.00,0.00,PASS,QA-EVIDENCE/L10/2026-W02-D2-dispatcher-settlement-paid.png,D2 W02; 9 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1005,Dispatcher settlement gross pay,3235.70,3235.70,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D1 W03; 15 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,All,Dispatcher settlements paid,9,9,0,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,All 9 eligible W01-W05 dispatcher groups found in the app were processed and paid; D1 W01 had no eligible loads
+2026-01,Dispatcher Settlements,All,Dispatcher settlement gross total,7914.19,7914.19,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,"Sum of 9 paid dispatcher settlements: $7,914.19"
+2026-01,Dispatcher Settlements,DSP-2026-1004,Dispatcher settlement gross pay,150.00,150.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D2 W03; 3 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1006,Dispatcher settlement gross pay,350.00,350.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D2 W04; 7 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1007,Dispatcher settlement gross pay,1420.26,1420.26,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D1 W04; 6 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1008,Dispatcher settlement gross pay,200.00,200.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D2 W05; 4 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1009,Dispatcher settlement gross pay,510.01,510.01,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D1 W05; 2 loads; processed and paid via Generate Settlement
+2026-01,Dispatcher Settlements,DSP-2026-1001,Dispatcher settlement gross pay,100.00,100.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,D2 W01; 2 loads; processed and paid via Generate Settlement
+2026-01,P&L,January 2026,Primary fees after synthetic entries,112685.00,112685.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,"Live app output on Dec 9; current snapshot, separate from earlier source-field check"
+2026-01,P&L,January 2026,Fuel surcharge income after synthetic entries,10953.75,10953.75,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Accessory fees,700.00,700.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Total income after synthetic entries,124338.75,124338.75,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Sum of current report income rows
+2026-01,P&L,January 2026,Driver expenses after synthetic entries,61391.79,61391.79,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Dispatcher commission after synthetic entries,7914.19,7914.19,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live report; matches the 9 paid dispatcher settlements gross total
+2026-01,P&L,January 2026,Factoring fee actual after synthetic entries,324.91,324.91,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Factoring fee accrued after synthetic entries,2783.59,2783.59,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Lumper after synthetic entries,200.00,200.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Other expenses (utilities),625.00,625.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Utilities synthetic entries are categorized as Other by the app
+2026-01,P&L,January 2026,Tolls CSV precision,250.00,249.99999999999994,-0.00000000000006,FAIL,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,CSV exports raw binary floating-point value; app UI rounds to $250.00
+2026-01,P&L,January 2026,Maintenance CSV precision,375.00,375.00000000000006,0.00000000000006,FAIL,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,CSV exports raw binary floating-point value; app UI rounds to $375.00
+2026-01,P&L,January 2026,Insurance after synthetic entries,3000.00,3000.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report
+2026-01,P&L,January 2026,Fuel CSV precision,17500.00,17499.999999999993,-0.000000000007,FAIL,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,"CSV exports raw binary floating-point value; app UI rounds to $17,500.00"
+2026-01,P&L,January 2026,O/O insurance recovery,-700.00,-700.00,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live January report; displayed as a negative recovery expense
+2026-01,P&L,January 2026,Total expenses after synthetic entries,93664.48,93664.48,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,Current live report total; sums displayed categories
+2026-01,P&L,January 2026,Profit after synthetic entries,30674.27,30674.27,0.00,PASS,QA-EVIDENCE/L10/2026-01-profit-loss-with-synthetic-expenses.csv,"$124,338.75 total income less $93,664.48 expenses"
+2026-01,Settlements,Drivers,Driver settlements paid,32,32,0,PASS,QA-EVIDENCE/L10/2026-01-driver-settlements-32-paid.png,All 32 listed driver settlements marked Paid through the app
+2026-01,Settlements,Dispatchers,Dispatcher settlements paid,9,9,0,PASS,QA-EVIDENCE/L10/2026-01-dispatcher-settlements-9-paid.png,All 9 eligible W01-W05 dispatcher groups marked Paid; D1 W01 had no eligible loads
