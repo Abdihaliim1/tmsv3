@@ -63,6 +63,7 @@ import {
   computeStoredDriverPayFields,
   isTonuLoad,
   calculateLoadGrandTotal,
+  dispatcherCommissionForUpdate,
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
@@ -1008,13 +1009,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const dispatcher = nextDispatcherId
       ? employees.find(e => e.id === nextDispatcherId)
       : null;
-    const commissionPatch =
-      sanitizedUpdates.dispatcherId ||
-      sanitizedUpdates.dispatcherCommissionType ||
-      sanitizedUpdates.dispatcherCommissionRate !== undefined ||
-      (!oldLoad.dispatcherCommissionAmount && nextDispatcherId)
-        ? withDispatcherCommission({ ...oldLoad, ...sanitizedUpdates }, dispatcher)
-        : {};
+    // Commission follows the load: new money, miles, status or dispatcher means a new amount.
+    const commissionPatch = {
+      ...(sanitizedUpdates.dispatcherId && dispatcher ? { dispatcherName: getDispatcherAssignmentFields(dispatcher).dispatcherName } : {}),
+      ...dispatcherCommissionForUpdate(oldLoad, sanitizedUpdates, dispatcher),
+    };
 
     // Append statusHistory when status changes via generic edit (same trail as updateLoadStatus)
     let statusHistory = oldLoad.statusHistory || [];

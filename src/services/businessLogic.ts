@@ -1483,5 +1483,45 @@ export function calculatePeriodProfit(
 /** Dispatcher commission for display: no dispatcher pay on TONU, else stored amount. */
 export function getLoadDispatcherCommissionAmount(load: Load): number {
   if (isTonuLoad(load)) return 0;
-  return Number(load.dispatcherCommissionAmount) || 0;
+  const stored = Number(load.dispatcherCommissionAmount) || 0;
+  if (stored > 0) return stored;
+  // Not stored yet: work it out from the load's own commission type and rate.
+  return resolveDispatcherCommission(load).amount;
+}
+
+const COMMISSION_MONEY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'lumperAmount', 'lumperFee', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status'] as const;
+
+/**
+ * Commission fields for a load edit. The stored amount follows the load: it is
+ * worked out again when the money (or miles, or status) changes, and a new
+ * dispatcher brings his own type and rate unless the edit sets them. An amount
+ * set in the edit itself is kept as typed.
+ */
+export function dispatcherCommissionForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  dispatcher: Employee | undefined | null
+): Partial<Load> {
+  if (updates.dispatcherCommissionAmount !== undefined) return {};
+  const nextDispatcherId = updates.dispatcherId !== undefined ? updates.dispatcherId : oldLoad.dispatcherId;
+  const dispatcherChanged = updates.dispatcherId !== undefined && updates.dispatcherId !== oldLoad.dispatcherId;
+  const termsChanged = updates.dispatcherCommissionType !== undefined || updates.dispatcherCommissionRate !== undefined;
+  const moneyChanged = COMMISSION_MONEY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !oldLoad.dispatcherCommissionAmount && !!nextDispatcherId;
+  if (!dispatcherChanged && !termsChanged && !moneyChanged && !missing) return {};
+  if (!nextDispatcherId) return dispatcherChanged ? { dispatcherCommissionAmount: 0 } : {};
+  const merged = { ...oldLoad, ...updates, dispatcherCommissionAmount: undefined } as Load;
+  // New money without a new total in the edit: use the new total, not the stored old one.
+  if (moneyChanged && updates.grandTotal === undefined) merged.grandTotal = calculateLoadGrandTotal(merged);
+  if (dispatcherChanged && !termsChanged) {
+    merged.dispatcherCommissionType = undefined;
+    merged.dispatcherCommissionRate = undefined;
+  }
+  const resolved = resolveDispatcherCommission(merged, dispatcher, { ignoreStored: true });
+  if (!resolved.type) return {};
+  return {
+    dispatcherCommissionType: resolved.type,
+    dispatcherCommissionRate: resolved.rate,
+    dispatcherCommissionAmount: resolved.amount,
+  };
 }
