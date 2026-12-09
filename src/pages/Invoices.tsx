@@ -149,7 +149,8 @@ const CustomerInvoiceGroupTable: React.FC<{
   emptySubtitle: string;
   groups: Record<string, Load[]>;
   accent: 'ready' | 'missing';
-  onCreateInvoice: (customerName: string, loadIds: string[]) => void;
+  /** Left out when the user may not create invoices: the button is then hidden. */
+  onCreateInvoice?: (customerName: string, loadIds: string[]) => void;
   actionLabel?: string;
 }> = ({ title, description, emptyTitle, emptySubtitle, groups, accent, onCreateInvoice, actionLabel }) => {
   const entries = Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
@@ -206,7 +207,7 @@ const CustomerInvoiceGroupTable: React.FC<{
                     {formatCurrency(totalAmount)}
                   </td>
                   <td className="py-4 px-4 text-right">
-                    <button
+                    {onCreateInvoice && <button
                       onClick={() => {
                         const recentIds = customerLoads.filter(isRecentDeliveredLoad).map(l => l.id);
                         onCreateInvoice(customerName, recentIds.length ? recentIds : customerLoads.map(l => l.id));
@@ -215,7 +216,7 @@ const CustomerInvoiceGroupTable: React.FC<{
                     >
                       <Plus size={16} />
                       {actionLabel || 'Create Invoice'}
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               );
@@ -227,8 +228,12 @@ const CustomerInvoiceGroupTable: React.FC<{
   );
 };
 
-const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice, onViewInvoiceList }) => {
+const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice: onCreateInvoiceProp, onViewInvoiceList }) => {
   const { loads, invoices } = useTMS();
+  // Same roles as the database rules: admin and accountant create invoices.
+  const { user: invoiceUser } = useAuth();
+  const canCreateInvoices = !!invoiceUser && hasPermission(invoiceUser.role as never, 'invoices', 'create');
+  const onCreateInvoice = canCreateInvoices ? onCreateInvoiceProp : undefined;
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
@@ -282,13 +287,13 @@ const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice, on
             <FileText size={18} />
             Invoice List
           </button>
-          <button
+          {onCreateInvoice && <button
             onClick={() => onCreateInvoice('', [])}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
           >
             <Plus size={18} />
             No Load Invoice
-          </button>
+          </button>}
         </div>
       </div>
 

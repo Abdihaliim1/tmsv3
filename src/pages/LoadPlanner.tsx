@@ -8,6 +8,7 @@ import { PlannedLoad, PlannedLoadStatus, NewPlannedLoadInput, FeeType } from '..
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
 import { uploadEntityDocument } from '../services/documentService';
 
 // Quantity unit type for form
@@ -1385,6 +1386,9 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
   const { drivers, trucks, employees, updatePlannedLoad } = useTMS();
   const { activeTenantId } = useTenant();
   const { user } = useAuth();
+  // Same roles as the database rules: admin and dispatcher plan and dispatch; only admin deletes.
+  const canPlan = !!user && hasPermission(user.role as never, 'loads', 'create');
+  const canDeletePlanned = !!user && hasPermission(user.role as never, 'loads', 'delete');
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [selectedTruckId, setSelectedTruckId] = useState('');
@@ -1472,7 +1476,7 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
           <ChevronRight className="rotate-180" size={20} />
           Back to Planned Loads
         </button>
-        <div className="flex flex-wrap gap-2">
+        {canPlan && <div className="flex flex-wrap gap-2">
           <button onClick={onEdit} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             <Edit size={16} />
             Edit Planned Load
@@ -1533,11 +1537,11 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
             <FileText size={16} />
             {attachBusy === 'BOL' ? 'Uploading…' : 'Attach BOL'}
           </button>
-          <button type="button" onClick={onDelete} className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 flex items-center gap-2">
+          {canDeletePlanned && <button type="button" onClick={onDelete} className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 flex items-center gap-2">
             <Trash2 size={16} />
             Delete
-          </button>
-        </div>
+          </button>}
+        </div>}
       </div>
 
       {/* Progress Tracker */}
@@ -1598,7 +1602,8 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
               </div>
               <button
                 onClick={handleDispatchClick}
-                disabled={!selectedDriverId || load.status !== 'planned'}
+                disabled={!canPlan || !selectedDriverId || load.status !== 'planned'}
+                title={canPlan ? undefined : 'Only admin and dispatcher dispatch loads'}
                 className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:bg-slate-300 disabled:cursor-not-allowed"
               >
                 {load.status === 'planned' ? 'Dispatch this load to a trip' : `Already ${load.status.replace('_', ' ')}`}
@@ -1727,6 +1732,9 @@ interface LoadPlannerProps {
 }
 
 const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
+  const { user: plannerUser } = useAuth();
+  const canPlanLoads = !!plannerUser && hasPermission(plannerUser.role as never, 'loads', 'create');
+  const canDeletePlannedLoads = !!plannerUser && hasPermission(plannerUser.role as never, 'loads', 'delete');
   // Use TMSContext for data persistence
   const {
     plannedLoads,
@@ -2204,13 +2212,13 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <h1 className="text-3xl font-bold text-slate-900">Load Planner</h1>
           <p className="text-slate-600 mt-1">Plan and manage loads before dispatch</p>
         </div>
-        <button
+        {canPlanLoads && <button
           data-planner-opener="add" onClick={() => openPlannerView('add')}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
         >
           <Plus size={18} />
           Add Planned Load
-        </button>
+        </button>}
       </div>
 
       {/* Search & Filters */}
@@ -2258,13 +2266,13 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                       <ClipboardList className="w-12 h-12 text-slate-300 mb-4" />
                       <p className="text-slate-600 font-medium">No planned loads found</p>
                       <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>
-                      <button
+                      {canPlanLoads && <button
                         data-planner-opener="add" onClick={() => openPlannerView('add')}
                         className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
                       >
                         <Plus size={18} />
                         Add Planned Load
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -2292,6 +2300,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                         >
                           View
                         </button>
+                        {canPlanLoads && <>
                         <button
                           onClick={() => { setSelectedLoad(load); openPlannerView('edit'); }}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
@@ -2313,12 +2322,13 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                         <button className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200">
                           + Broker Trip
                         </button>
-                        <button
+                        </>}
+                        {canDeletePlannedLoads && <button
                           onClick={() => handleDeleteLoad(load.id)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
                         >
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
