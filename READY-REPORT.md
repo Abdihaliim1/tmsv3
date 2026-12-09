@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 103 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 109 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **FIRESTORE RULES CHANGED (T6t-83 d322a2f, T6t-86 5e2f0e8, T6t-100 067fdfd). Rules tests proved three holes, and the owner asked for one new permission:**
 1. A dispatcher could move a Delivered load to Cancelled by writing to the database directly (the app blocked it, the database did not).
@@ -11,11 +11,11 @@ T6t-100 (owner request, not a hole): dispatchers may read driver settlements, re
 
 The new rules close all three holes. tests/rules/t6t.rules.test.ts (11 tests, 6 fail on the old rules) and tests/rules/t6tAccountant.rules.test.ts (7 tests, 3 fail on the old rules). The accountant may now only: invoice (Delivered, BOL, Completed, TONU to Invoiced), record payment (Invoiced, Completed to Paid), undo an invoice (Invoiced or Paid back to Delivered), and close a delivered load (BOL, Completed). If your accountant also marks loads delivered or dispatched, tell me and I will add those moves. These rules reach the real system only when you deploy them yourself (step 4 below).
 
-## Counts now (rules/t6t at 7092db4)
+## Counts now (rules/t6t at 81076a8)
 
 | Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 687 pass, 0 fail (200 files) | 419 pass, 2 fail |
+| npx vitest run | 699 pass, 0 fail (209 files) | 419 pass, 2 fail |
 | npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 35/35 pass | 13/13 |
@@ -157,6 +157,12 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-101 | a743c5c | W-2 tax total is exactly 17.15% of gross, rounded once (ST-2026-1042 now 117.41) | w2TaxExact.t6t |
 | T6t-102 | 989103b | Dashboard: "Invoiced / Paid / Completed" label; each status line opens Loads filtered to it | DashboardStatusLinks.t6t |
 | T6t-103 | 7092db4 | Load Planner: Show dispatched switch; empty list explains dispatched loads | LoadPlannerShowDispatched.t6t |
+| T6t-104 | 8b762fe | OWNER RULE: TONU only from Dispatched. Old tests changed to the new rule: tonuBill, tonuStatus (start from Dispatched), accountantStatus | tonuOnlyDispatched.t6t |
+| T6t-105 | e78a7c8, aa3f63d | Load history records the real role of whoever dispatched | dispatchHistoryRole.t6t |
+| T6t-106 | 00307ae | Trips say Own truck or Brokered out | TripsTypeLabel.t6t |
+| T6t-107 | b2420f8 | Trip view shows commission, factoring and profit (OD-01-09: -$118.75) | TripsProfit.t6t |
+| T6t-108 | c3114a9 | Warn before dispatching a load whose delivery date has passed | DispatchPastWarning.t6t |
+| T6t-109 | 81076a8 | Dashboard alert for late loads (Dispatched or In transit past delivery) | lateLoadAlert.t6t, CompactAlertsLateFirst.t6t |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
