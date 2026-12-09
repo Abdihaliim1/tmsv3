@@ -10,7 +10,7 @@ import { Trip, TripStatus, TripType, NewTripInput } from '../types/plannedLoad';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
-import { getLoadRevenue } from '../services/businessLogic';
+import { getLoadRevenue, isFinancialRevenueLoad } from '../services/businessLogic';
 import { tripRevenueForLoads } from '../services/tripRevenue';
 import { pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { calculateLoadProfit } from '../services/loadProfit';
@@ -724,6 +724,9 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
   })();
   const fmtMoney = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shownStatus = effectiveTripStatus(trip, associatedLoads);
+  // Owner rule: revenue is earned at delivery. Until every load is delivered the
+  // amount is only booked, and the profit is what it will be once delivered.
+  const allEarned = associatedLoads.length > 0 && associatedLoads.every(l => isFinancialRevenueLoad(l) || String(l.status) === 'cancelled');
 
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
@@ -794,8 +797,8 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(shownStatus)}`}>
                 {tripStatusLabel(shownStatus)}
               </span>
-              <span title={trip.type === 'company' ? 'Hauled by our own truck and driver' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                {tripTypeLabel(trip.type)}
+              <span title={trip.type === 'company' ? 'Hauled by our driver: a company truck, or an owner operator on their own truck' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
+                {tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
@@ -863,7 +866,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               </h3>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Revenue:</span>
+                  <span className="text-slate-600" title={allEarned ? undefined : 'Not earned until delivered'}>{allEarned ? 'Revenue:' : 'Booked revenue:'}</span>
                   <span className="font-medium text-green-600">${tripRevenue.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
@@ -892,7 +895,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
                     </div>
                   )}
                   <div className="flex justify-between border-t border-slate-200 pt-2">
-                    <span className="text-slate-700 font-semibold">Profit:</span>
+                    <span className="text-slate-700 font-semibold">{allEarned ? 'Profit:' : 'Expected profit:'}</span>
                     <span className={`font-semibold ${tripMoney.profit < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmtMoney(tripMoney.profit)}</span>
                   </div>
                 </>)}
@@ -2329,7 +2332,7 @@ const Trips: React.FC = () => {
         />
         <StatsCard
           icon={<DollarSign className="w-5 h-5 text-purple-600" />}
-          label="Revenue"
+          label="Booked revenue"
           value={`$${stats.revenue.toLocaleString()}`}
           iconBg="bg-purple-100"
         />
@@ -2559,7 +2562,7 @@ const Trips: React.FC = () => {
                       <span
                         className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.isEmptyMove ? 'bg-amber-100 text-amber-700' : getTypeBadge(trip.type)}`}
                       >
-                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type)}
+                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
