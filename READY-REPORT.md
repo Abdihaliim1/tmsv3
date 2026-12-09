@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 92 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 98 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **FIRESTORE RULES CHANGED (T6t-83 d322a2f, T6t-86 5e2f0e8). Rules tests proved three holes:**
 1. A dispatcher could move a Delivered load to Cancelled by writing to the database directly (the app blocked it, the database did not).
@@ -9,11 +9,11 @@ Base: origin/rules/t6s at f6c96e5. 92 fixes, one commit each, plus a CI workflow
 
 The new rules close all three. tests/rules/t6t.rules.test.ts (11 tests, 6 fail on the old rules) and tests/rules/t6tAccountant.rules.test.ts (7 tests, 3 fail on the old rules). The accountant may now only: invoice (Delivered, BOL, Completed, TONU to Invoiced), record payment (Invoiced, Completed to Paid), undo an invoice (Invoiced or Paid back to Delivered), and close a delivered load (BOL, Completed). If your accountant also marks loads delivered or dispatched, tell me and I will add those moves. These rules reach the real system only when you deploy them yourself (step 4 below).
 
-## Counts now (rules/t6t at 2b6d5f6)
+## Counts now (rules/t6t at 04afaf6)
 
 | Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 670 pass, 0 fail (189 files) | 419 pass, 2 fail |
+| npx vitest run | 679 pass, 0 fail (195 files) | 419 pass, 2 fail |
 | npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 31/31 pass | 13/13 |
@@ -144,6 +144,12 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-90 | 1e06fb7 | Build no longer puts GEMINI_API_KEY into browser code (review finding) | viteConfigNoSecrets.t6t |
 | T6t-91 | a0c220d | Seed script refuses a non-local Auth host (review finding) | seedLocalOnly.t6t |
 | T6t-92 | 5d71ed7 | firebase-tools is a dev dependency, so test:rules works after npm ci (Java still needed) | rulesToolingInstalled.t6t |
+| T6t-93 | 749bb13 | A trip is Completed only when its loads are delivered; otherwise Late: not delivered (owner found) | TripsStatusFromLoads.t6t |
+| T6t-94 | b03ea86 | Loads list tags past-dated undelivered loads Late: not delivered | LoadsLateTag.t6t |
+| T6t-95 | 54ffc36 | IFTA: an empty quarter says No miles, not Ready to file | IFTAEmptyQuarter.t6t |
+| T6t-96 | 2406669 | Trip list revenue matches its loads (L10 hunt bug 1) | TripsRevenueFromLoads.t6t |
+| T6t-97 | 2dbcb6c | Dispatcher no longer sees invoice create buttons (L10 hunt bug 3; database already refused) | InvoicesCreateRole.t6t |
+| T6t-98 | 04afaf6 | Load and planner buttons follow the database rules per role (L10 hunt bug 4; database already refused) | LoadsRoleButtons.t6t |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
@@ -185,6 +191,10 @@ Headless Chromium against the dev server and the Firestore emulator with seed:te
 | Viewer | Same pages | no Edit, no money, no driver names |
 
 No console errors in any role. Two small issues found and fixed (T6t-84, T6t-85).
+
+## L10 hunt report (qa/l10, 103b0a3)
+
+Four findings. Bugs 1, 3 and 4 are fixed (T6t-96 to T6t-98). Bug 2 (INV-2026-1008 shown as paid by factoring) is not a bug: on the latest code the invoice shows Method: ACH with no factor; the row above it (INV-2026-1009) is the factored one. Hunt E (lifecycle) was not run by the tester and is still open.
 
 ## Not tested, and why
 
