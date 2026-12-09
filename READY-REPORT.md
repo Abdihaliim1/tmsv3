@@ -1,23 +1,24 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 85 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 92 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
-**FIRESTORE RULES CHANGED (T6t-83, d322a2f). A rules test proved two holes:**
+**FIRESTORE RULES CHANGED (T6t-83 d322a2f, T6t-86 5e2f0e8). Rules tests proved three holes:**
 1. A dispatcher could move a Delivered load to Cancelled by writing to the database directly (the app blocked it, the database did not).
 2. A closed month was locked only in the app; direct writes could still create, change or delete loads and expenses in it.
+3. An accountant could write any status (Available straight to Paid, In transit to Delivered, Dispatched to Cancelled) and payment fields on a load never delivered.
 
-The new rules close both. tests/rules/t6t.rules.test.ts has 11 tests; with the old rules 6 of them fail. These rules reach the real system only when you deploy them yourself (step 4 below).
+The new rules close all three. tests/rules/t6t.rules.test.ts (11 tests, 6 fail on the old rules) and tests/rules/t6tAccountant.rules.test.ts (7 tests, 3 fail on the old rules). The accountant may now only: invoice (Delivered, BOL, Completed, TONU to Invoiced), record payment (Invoiced, Completed to Paid), undo an invoice (Invoiced or Paid back to Delivered), and close a delivered load (BOL, Completed). If your accountant also marks loads delivered or dispatched, tell me and I will add those moves. These rules reach the real system only when you deploy them yourself (step 4 below).
 
-## Counts now (rules/t6t at 72f8ef3)
+## Counts now (rules/t6t at 2b6d5f6)
 
 | Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 658 pass, 0 fail (183 files) | 419 pass, 2 fail |
+| npx vitest run | 670 pass, 0 fail (189 files) | 419 pass, 2 fail |
 | npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
-| npm run test:rules | 24/24 pass | 13/13 |
+| npm run test:rules | 31/31 pass | 13/13 |
 
-The 2 old failures are fixed in the code (T6t-79, T6t-80), not by changing their expected values.
+The 2 old failures are fixed in the code (T6t-79, T6t-80), not by changing their expected values. The same four checks now run on GitHub for every pull request (.github/workflows/checks.yml; emulators only, no secrets, no deploy).
 
 ## Results per area
 
@@ -136,6 +137,13 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-83 | d322a2f | RULES CHANGED: admin-only Delivered to Cancelled and closed month lock in the database | t6t.rules.test.ts, 6 of 11 fail on old rules |
 | T6t-84 | 18e0b5c | A save refused by the database shows a plain sentence, not raw rules text (found in the browser) | saveFailPermission.t6t |
 | T6t-85 | 72f8ef3 | Delivered load change log skips blank fields (found in the browser) | adjustmentLogBlanks.t6t |
+| T6t-86 | 5e2f0e8 | RULES CHANGED: accountant status and payment writes follow the billing steps (review finding) | t6tAccountant.rules, 3 of 7 fail on old rules |
+| T6t-87 | 012ee55 | Accountant status list shows only billing moves, same as the rules | accountantStatus.t6t |
+| T6t-88 | 454987d | A new load is factored only when "We factor every load" is on (review finding) | AddLoadModalFactorDefault.t6t |
+| T6t-89 | b10ada1 | Settlement check uses the same net formula as the calculation: taxes, lumper, owner dispatch fee (review finding) | settlementValidateFull.t6t |
+| T6t-90 | 1e06fb7 | Build no longer puts GEMINI_API_KEY into browser code (review finding) | viteConfigNoSecrets.t6t |
+| T6t-91 | a0c220d | Seed script refuses a non-local Auth host (review finding) | seedLocalOnly.t6t |
+| T6t-92 | 5d71ed7 | firebase-tools is a dev dependency, so test:rules works after npm ci (Java still needed) | rulesToolingInstalled.t6t |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
@@ -171,6 +179,7 @@ Headless Chromium against the dev server and the Firestore emulator with seed:te
 | Dispatcher | Cancel in-transit load T1011 | saved as cancelled |
 | Dispatcher | Reports | open; no Generate Settlement |
 | Accountant | Change the rate of delivered load T1021 | refused by the database; rate unchanged; one message (now plain, T6t-84) |
+| Accountant | Status list on an in-transit load (checked by unit test after T6t-87, not in the browser) | only In transit; dispatch steps are not the accountant's |
 | Accountant | Generate a driver settlement for Walter Wage, week Nov 23 to 29 | ST-2026-1001 created as pending: gross $350.00, W-2 tax $60.03 (17.15%), net $289.97; load T1021 linked |
 | Driver | Loads, Trips, Load Planner, Dispatch Board, Dashboard | sees only own loads (6), no Edit, no Reports or Invoices, no money, no other drivers |
 | Viewer | Same pages | no Edit, no money, no driver names |
@@ -210,7 +219,7 @@ How the TONU option works:
 
 ## Open risks (not fixed)
 
-- **Firestore rules are changed in this branch but not deployed.** Until you deploy them, the live database still has both holes (T6t-83).
+- **Firestore rules are changed in this branch but not deployed.** Until you deploy them, the live database still has all three holes (T6t-83, T6t-86).
 - An accountant cannot mark a load TONU when it has stored driver pay. The database rules refuse the pay fields for that role. Admins and dispatchers can.
 - An IFTA rate table saved before T6t-49 is used only for its own quarter. Re-enter rates in Settings for other quarters.
 - Generate Settlement stops with no message if the selected payee is not in the employee list (rare).
@@ -222,7 +231,7 @@ Dead code: invoiceGenerator.ts and settlementCalculator.ts are used only by test
 ## Go-live steps for the owner (I did none of these)
 
 1. Review the branch: compare rules/t6t with main on GitHub and read the commits.
-2. Run the checks on your machine: `npm ci`, `npx vitest run`, `npx tsc --noEmit`, `npm run build`, `npm run test:rules`.
+2. Check that the Checks run on the pull request is green (or run on your machine: `npm ci`, `npx vitest run`, `npx tsc --noEmit`, `npm run build`, `npm run test:rules`; rules tests need Java).
 3. Merge rules/t6t into main yourself.
 4. Deploy the Firestore rules: `firebase deploy --only firestore:rules --project somtms-fec81`
 5. Build and deploy hosting: `npm run build`, then `firebase deploy --only hosting --project somtms-fec81`
