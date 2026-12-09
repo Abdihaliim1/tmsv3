@@ -16,10 +16,8 @@ export default defineConfig(({ mode }) => {
       test: {
         exclude: ['**/node_modules/**', '**/dist/**', 'tests/rules/**'],
       },
-      define: {
-        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
-      },
+      // No server secrets are put into the browser bundle. (GEMINI_API_KEY used
+      // to be substituted here; nothing in the app reads it.)
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
