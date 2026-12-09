@@ -80,7 +80,7 @@ import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles'
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
-import { notifications } from '../services/notifications';
+import { notifications, saveFailMessage } from '../services/notifications';
 import { closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey, loadUpdateIsLocked, loadStatusChangeIsLocked, expenseUpdateIsLocked } from '../services/monthClose';
 import { useOptionalCompany } from './CompanyContext';
 import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
@@ -1235,7 +1235,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       // One message with the real reason (for example "changed by someone else"),
       // marked as shown so the page does not show it again.
       const alreadyShown = !!(error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified);
-      if (!alreadyShown) notifications.error(error instanceof Error ? error.message : 'Failed to save load.');
+      if (!alreadyShown) notifications.error(saveFailMessage(error, 'Failed to save load.'));
       if (error && typeof error === 'object') (error as { userNotified?: boolean }).userNotified = true;
 
       errorHandler.handle(
