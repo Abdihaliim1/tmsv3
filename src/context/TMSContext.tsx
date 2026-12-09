@@ -3698,7 +3698,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             status: LoadStatus.Dispatched,
             timestamp: now,
             changedBy: authUser?.displayName || authUser?.email || 'system',
-            changedByRole: authUser?.role || 'dispatcher',
+            changedByRole: (authUser?.role === 'admin' || authUser?.role === 'dispatcher' ? authUser.role : 'dispatcher') as 'admin' | 'dispatcher',
             changedByUserId: authUser?.uid,
             note: `Dispatched from Trip ${tripNumber}`,
           }],
