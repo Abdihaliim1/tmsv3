@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 68 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 73 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -115,12 +115,25 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-66 | 1e660ee | Search: headings per type, brokers and customers found, role limits fixed (drivers found none of their loads) | GlobalSearchGroups 2/2 |
 | T6t-67 | 15eab4e, 5b3e1af | Closed badge on monthly, quarterly and P&L reports (first version broke 12 report tests; fixed in the next commit) | ClosedBadge 1/2 |
 | T6t-68 | 371cef1 | Cancelled loads show no profit; their miles leave fleet MPG (found live) | LoadsProfitColumns 2/2 |
+| T6t-69 | e3705c2 | P&L redesigned: quick periods, comparison with previous period, cost chart; Print button works | ProfitLossPremium 1/2 |
+| T6t-70 | e621fed | All reports: quick periods and Print, settlement totals, IFTA filing status, find and pin reports | ReportsPremium 3/3, IFTAStatus 3/3 |
+| T6t-71 | 1102711 | Math audit: dispatcher commission now follows load edits (rate change kept the old commission) | mathAudit + commissionEdit 8/51 |
+| T6t-72 | 7afcb6e | Reports agree with P&L: Company Overview averages, Unit Revenue, Customer, Unit Operating Income | ReportsAgree, ReportsAgreeTonu 3/6, unitOperatingTonu 1/1 |
+| T6t-73 | 9925f20 | Unit Miles and MPG use the IRP date rule; Dispatcher Management and Fleet use P&L revenue | ReportsAgreeMiles 2/2, FleetRevenue 1/1 |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
 T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
 
-Fresh clone of rules/t6t at 371cef1: vitest 574 pass, 2 old fail (165 files); tsc 16; build passes; test:rules 13/13. Live checks of month close, profit columns, best and worst card and search: QA-EVIDENCE/BigFeatures/.
+Fresh clone of rules/t6t at 9925f20: vitest 643 pass, 2 old fail (175 files); tsc 16; build passes; test:rules 13/13. Live checks of month close, profit columns, best and worst card and search: QA-EVIDENCE/BigFeatures/.
+
+## Math audit (T6t-71 to T6t-73)
+
+`src/services/__tests__/mathAudit.t6t.test.ts` builds one month with every driver pay type, two dispatchers, TONU, an owner operator, the owner driver, broker and company lumper, cancelled and month-edge loads, factoring and expenses. It checks 54 figures against hand arithmetic written in the test. Separate tests render the P&L, Tax, Company Overview, Unit Revenue, Customer, Unit Operating Income, Unit Miles, Dispatcher Management and Fleet profit for the same month and check that they agree.
+
+Questions for the owner (the app follows these today; not changed):
+- Dispatcher percentage commission is on revenue minus lumper and detention. Layover is included in the base. Should layover be left out like detention?
+- The P&L charges the default 2.5% factoring on loads that are not factored yet (it assumes every load will be factored). If some customers are never factored, those loads should not carry the fee.
 
 ## Not tested, and why
 
