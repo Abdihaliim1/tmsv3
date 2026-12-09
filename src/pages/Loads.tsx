@@ -744,6 +744,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     const fleetMpg = estimateFleetMpg(loads, fuelExpenses, l => driverById.get(l.driverId || '')?.type !== 'OwnerOperator');
     const out: Record<string, ReturnType<typeof calculateLoadProfit>> = {};
     for (const load of loads) {
+      // A cancelled load earns nothing and costs nothing: no profit shown.
+      if (String(load.status) === 'cancelled') continue;
       out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg });
     }
     return out;

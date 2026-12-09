@@ -55,7 +55,8 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
 /** Fleet MPG from company fuel purchases: company loaded miles / gallons. 0 when there is no fuel data. */
 export function estimateFleetMpg(loads: Load[], fuelExpenses: Expense[], isCompanyLoad: (l: Load) => boolean): number {
   const gallons = fuelExpenses.filter(e => e.type === 'fuel' || e.category === 'fuel').reduce((s, e) => s + (Number(e.gallons) || 0), 0);
-  const miles = loads.filter(isCompanyLoad).reduce((s, l) => s + (Number(l.miles) || 0), 0);
+  // Cancelled loads were never driven, so their miles do not count.
+  const miles = loads.filter(l => String(l.status) !== 'cancelled' && isCompanyLoad(l)).reduce((s, l) => s + (Number(l.miles) || 0), 0);
   return gallons > 0 && miles > 0 ? Math.round((miles / gallons) * 100) / 100 : 0;
 }
 
