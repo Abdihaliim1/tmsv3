@@ -48,6 +48,17 @@ service cloud.firestore {
       return !exists(profilePath(tenantId)) ||
         get(profilePath(tenantId)).data.get('dispatchersSeeDriverPay', true) != false;
     }
+    // Owner feature: a driver reports their own fuel stop. Only a pending fuel
+    // expense marked submittedByDriver, for the driver record linked to this login.
+    function driverOwnFuelReport(tenantId) {
+      let d = request.resource.data;
+      return getUserRole(request.auth.uid) == 'driver' &&
+        d.get('type', '') == 'fuel' && d.get('status', '') == 'pending' &&
+        d.get('submittedByDriver', false) == true &&
+        d.get('driverId', '') is string && d.get('driverId', '') != '' &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/employees/$(d.get('driverId', ''))) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/employees/$(d.get('driverId', ''))).data.get('linkedUserId', '') == request.auth.uid;
+    }
     // A month is closed when the company profile lists it in closedMonths.
     function monthClosed(tenantId, dateStr) {
       return monthOf(dateStr) != '' &&
@@ -320,7 +331,8 @@ service cloud.firestore {
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant') &&
+         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant' ||
+         driverOwnFuelReport(tenantId)) &&
         !monthClosed(tenantId, request.resource.data.get('date', ''));
       // Closed month: only the settlement link, notes and receipt may change.
       allow update: if request.auth != null && 

@@ -329,3 +329,6 @@ export const useTenant = () => {
   }
   return context;
 };
+
+/** Like useTenant, but returns undefined outside a TenantProvider (for widgets that only need the tenant id). */
+export const useOptionalTenant = () => useContext(TenantContext);

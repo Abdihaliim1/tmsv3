@@ -6,6 +6,7 @@ import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSi
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
+import { useAuth } from '../context/AuthContext';
 import { Expense, Truck } from '../types';
 import { downloadCSV } from '../services/exportService';
 import { rowsToCsv } from '../services/dataSafety';
@@ -46,6 +47,16 @@ const PAGE_SIZE = 50;
 const Expenses: React.FC = () => {
   const { drivers, trucks, loads, expenses, addExpense, updateExpense, deleteExpense } = useTMS();
   const { activeTenantId } = useTenant();
+  // Same roles as the database rules: admin and accountant approve expenses.
+  const { user: expenseUser } = useAuth();
+  const canApproveExpenses = expenseUser?.role === 'admin' || expenseUser?.role === 'accountant';
+  const setDriverReportStatus = async (id: string, status: 'approved' | 'rejected') => {
+    try {
+      await updateExpense(id, { status } as never);
+    } catch (e) {
+      alertOnce(e, e instanceof Error ? e.message : 'Could not update the fuel report.');
+    }
+  };
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const expenseDialogRef = React.useRef<HTMLDivElement>(null);
@@ -520,6 +531,15 @@ const Expenses: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {getStatusBadge(expense.status)}
+                        {expense.submittedByDriver && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">Driver report</span>
+                        )}
+                        {expense.submittedByDriver && expense.status === 'pending' && canApproveExpenses && (
+                          <div className="mt-1 flex gap-1">
+                            <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'approved')} className="px-2 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200">Approve</button>
+                            <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'rejected')} className="px-2 py-0.5 text-xs rounded bg-red-100 text-red-800 hover:bg-red-200">Reject</button>
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {expense.receipt ? (
