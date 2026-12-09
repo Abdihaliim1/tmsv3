@@ -22,6 +22,7 @@ import {
   getReportingRevenue,
   getLoadFsc,
   isRevenueLoadStatus,
+  isMilesLoadStatus,
   isFinancialRevenueLoad,
   calculateFactoringAccrual,
   calculateTruckPaymentsForPeriod,
@@ -546,7 +547,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
 const StateMilesTable: React.FC<{ periodStart: Date; periodEnd: Date }> = ({ periodStart, periodEnd }) => {
   const { loads, trips } = useTMS();
   const periodLoads = loads.filter(l => {
-    if (!isRevenueLoadStatus(l.status)) return false;
+    if (!isMilesLoadStatus(l.status)) return false;
     const d = getLoadMilesDate(l);
     if (!d) return false;
     return d >= periodStart && d <= periodEnd;
@@ -649,7 +650,7 @@ const UnitMilesReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     >
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
-          if (!isRevenueLoadStatus(l.status)) return false;
+          if (!isMilesLoadStatus(l.status)) return false;
           // Same date rule as IRP state miles (in transit files by pickup date).
           const d = getLoadMilesDate(l);
           if (!d) return false;
@@ -709,7 +710,7 @@ const MilesPerGallonReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     >
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
-          if (!isRevenueLoadStatus(l.status)) return false;
+          if (!isMilesLoadStatus(l.status)) return false;
           // Same date rule as IRP state miles (in transit files by pickup date).
           const d = getLoadMilesDate(l);
           if (!d) return false;
