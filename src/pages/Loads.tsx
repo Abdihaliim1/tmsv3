@@ -13,7 +13,7 @@ import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
-import { matchesDeliveryFilter, deliveryDateSortKey } from '../services/loadSearch';
+import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
@@ -1044,7 +1044,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <div key={load.id} className="p-4 space-y-2" data-testid="load-card">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-blue-600">{load.loadNumber}</span>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>{isLateNotDelivered(load) && <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Late: not delivered</span>}
               </div>
               <p className="text-sm text-slate-600">{load.customerName || '—'} · {load.driverName || 'Unassigned'}</p>
               <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
@@ -1109,6 +1109,11 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       <span className={`font-medium ${getStatusColor(load.status)}`}>
                         {load.status.replace('_', ' ').charAt(0).toUpperCase() + load.status.replace('_', ' ').slice(1)}
                       </span>
+                      {isLateNotDelivered(load) && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700" title="Delivery date has passed but the load is not marked delivered">
+                          Late: not delivered
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {formatDate(load.pickupDate)}

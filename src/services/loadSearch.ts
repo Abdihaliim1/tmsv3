@@ -31,3 +31,16 @@ export function matchesDeliveryFilter(
 export function deliveryDateSortKey(deliveryDate: string | undefined | null): number {
   return tryParseDateOnlyLocal(deliveryDate || '')?.getTime() ?? 0;
 }
+
+/**
+ * A load whose delivery date has passed but which is still Available,
+ * Dispatched or In transit: the work is not done, so the list marks it late
+ * instead of letting it look delivered.
+ */
+export function isLateNotDelivered(
+  load: { status?: string; deliveryDate?: string | null },
+  now: Date = new Date()
+): boolean {
+  if (!['available', 'dispatched', 'in_transit'].includes(String(load.status || ''))) return false;
+  return matchesDeliveryFilter(load.deliveryDate, 'past', now) && !!tryParseDateOnlyLocal(load.deliveryDate || '');
+}
