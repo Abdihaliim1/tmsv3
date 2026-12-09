@@ -27,6 +27,7 @@ import { LoadStatus } from '../types';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
+import BestWorstCard from '../components/BestWorstCard';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
@@ -339,6 +340,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           onNavigate={onNavigate}
         />
       </div>
+
+      {/* Best and worst lanes, brokers and drivers by profit per mile */}
+      {!limitedRole && <BestWorstCard />}
 
       {/* Row 4: Recent Loads Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

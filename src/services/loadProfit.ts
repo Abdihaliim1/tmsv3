@@ -72,3 +72,29 @@ export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost
   const pricePerGallon = amount / gallons;
   return { cost: cents((miles / mpg) * pricePerGallon), mpg, pricePerGallon };
 }
+
+export type ProfitGroup = { key: string; loads: number; revenue: number; profit: number; miles: number; profitPerMile: number };
+
+/**
+ * Groups loads (already filtered to the month) and ranks them by profit per
+ * mile, using each load's calculateLoadProfit result. Groups without miles go last.
+ */
+export function rankProfitGroups(
+  loads: Load[],
+  profitOf: (load: Load) => ReturnType<typeof calculateLoadProfit>,
+  keyOf: (load: Load) => string
+): ProfitGroup[] {
+  const groups = new Map<string, ProfitGroup>();
+  for (const load of loads) {
+    const key = keyOf(load).trim() || 'Unknown';
+    const p = profitOf(load);
+    const g = groups.get(key) || { key, loads: 0, revenue: 0, profit: 0, miles: 0, profitPerMile: 0 };
+    g.loads += 1;
+    g.revenue = cents(g.revenue + p.revenue);
+    g.profit = cents(g.profit + p.profit);
+    g.miles += p.totalMiles;
+    groups.set(key, g);
+  }
+  const list = Array.from(groups.values()).map(g => ({ ...g, profitPerMile: g.miles > 0 ? cents(g.profit / g.miles) : 0 }));
+  return list.sort((a, b) => (b.miles > 0 ? 1 : 0) - (a.miles > 0 ? 1 : 0) || b.profitPerMile - a.profitPerMile);
+}
