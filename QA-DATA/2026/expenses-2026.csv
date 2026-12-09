@@ -1,0 +1,467 @@
+Type,Amount,Date,Description,Truck,Status,Paid By,Vendor
+insurance,1200.00,2026-01-01,Truck insurance O201 January (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance O202 January (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance O203 January (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance O204 January (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T101 January,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T102 January,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T103 January,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T104 January,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T105 January,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-01-01,Truck insurance T106 January,T106,approved,company,Progressive Commercial
+other,1500.00,2026-01-01,Truck yard parking January,,approved,company,Lone Star Truck Parking
+other,40.00,2026-01-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-01-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-01-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-01-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-01-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-01-03,ELD subscription T106,T106,approved,company,Motive
+other,350.00,2026-01-05,Bookkeeping January,,approved,company,Office
+maintenance,385.00,2026-01-06,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,425.00,2026-01-07,Oil change and PM service T101,T101,approved,company,Speedco
+permit,359.00,2026-01-10,UCR 2026 registration (3 to 5 power units bracket),,approved,company,UCR
+permit,100.00,2026-01-10,"IFTA decals 2026, 10 trucks",,approved,company,State IFTA office
+other,65.00,2026-01-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-01-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-01-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-01-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-01-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-01-15,Truck wash T106,T106,approved,company,Blue Beacon
+maintenance,410.00,2026-01-18,Oil change and PM service T105,T105,approved,company,Love's Truck Care
+maintenance,465.00,2026-01-20,Oil change and PM service T106,T106,approved,company,Speedco
+maintenance,385.00,2026-01-22,Oil change and PM service T102,T102,approved,company,Speedco
+maintenance,385.00,2026-01-24,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+toll,369.00,2026-01-28,Tolls T101 January (PrePass),T101,approved,company,PrePass
+toll,198.00,2026-01-28,Tolls T102 January (PrePass),T102,approved,company,PrePass
+toll,255.00,2026-01-28,Tolls T103 January (PrePass),T103,approved,company,PrePass
+toll,180.00,2026-01-28,Tolls T104 January (PrePass),T104,approved,company,PrePass
+toll,259.00,2026-01-28,Tolls T105 January (PrePass),T105,approved,company,PrePass
+toll,225.00,2026-01-28,Tolls T106 January (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-02-01,Truck insurance O201 February (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance O202 February (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance O203 February (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance O204 February (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T101 February,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T102 February,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T103 February,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T104 February,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T105 February,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-02-01,Truck insurance T106 February,T106,approved,company,Progressive Commercial
+other,1500.00,2026-02-01,Truck yard parking February,,approved,company,Lone Star Truck Parking
+other,40.00,2026-02-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-02-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-02-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-02-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-02-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-02-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,175.00,2026-02-04,Annual DOT inspection T106,T106,approved,company,TA Truck Service
+other,350.00,2026-02-05,Bookkeeping February,,approved,company,Office
+permit,240.00,2026-02-05,New Mexico weight distance permit renewal,,approved,company,NM Taxation and Revenue
+permit,180.00,2026-02-05,Kentucky KYU weight distance account,,approved,company,KY Transportation Cabinet
+maintenance,425.00,2026-02-11,Oil change O203 (taken back from O3 settlement),O203,approved,company,Rush Truck Center
+lodging,156.00,2026-02-14,Driver hotel during repair T103,T103,approved,company,Motel 6
+other,65.00,2026-02-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-02-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-02-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-02-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-02-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-02-15,Truck wash T106,T106,approved,company,Blue Beacon
+permit,2180.00,2026-02-15,IRP apportioned registration T105,T105,approved,company,State DMV (IRP)
+maintenance,1120.00,2026-02-19,Fifth wheel rebuild T106,T106,approved,company,Rush Truck Center
+maintenance,410.00,2026-02-21,Oil change and PM service T101,T101,approved,company,Love's Truck Care
+maintenance,2440.00,2026-02-23,4 drive tires replaced T101,T101,approved,company,Southern Tire Mart
+maintenance,385.00,2026-02-23,Oil change and PM service T104,T104,approved,company,Speedco
+maintenance,1090.00,2026-02-24,2 drive tires replaced T103,T103,approved,company,Southern Tire Mart
+toll,358.00,2026-02-27,Tolls T101 February (PrePass),T101,approved,company,PrePass
+toll,337.00,2026-02-27,Tolls T102 February (PrePass),T102,approved,company,PrePass
+toll,210.00,2026-02-27,Tolls T103 February (PrePass),T103,approved,company,PrePass
+toll,346.00,2026-02-27,Tolls T104 February (PrePass),T104,approved,company,PrePass
+toll,309.00,2026-02-27,Tolls T105 February (PrePass),T105,approved,company,PrePass
+toll,350.00,2026-02-27,Tolls T106 February (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-03-01,Truck insurance O201 March (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance O202 March (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance O203 March (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance O204 March (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T101 March,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T102 March,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T103 March,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T104 March,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T105 March,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-03-01,Truck insurance T106 March,T106,approved,company,Progressive Commercial
+other,1500.00,2026-03-01,Truck yard parking March,,approved,company,Lone Star Truck Parking
+other,40.00,2026-03-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-03-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-03-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-03-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-03-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-03-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,175.00,2026-03-05,Annual DOT inspection T104,T104,approved,company,TA Truck Service
+maintenance,465.00,2026-03-05,Oil change and PM service T106,T106,approved,company,Love's Truck Care
+other,350.00,2026-03-05,Bookkeeping March,,approved,company,Office
+maintenance,425.00,2026-03-07,Oil change and PM service T105,T105,approved,company,Love's Truck Care
+maintenance,425.00,2026-03-09,Oil change and PM service T103,T103,approved,company,TA Truck Service
+other,1250.00,2026-03-09,"Towing T102 from I-40 near Tucumcari, NM",T102,approved,company,Highway Towing & Recovery
+maintenance,410.00,2026-03-12,Oil change and PM service T102,T102,approved,company,Speedco
+maintenance,4200.00,2026-03-14,Turbocharger replaced T101,T101,approved,company,Peterbilt of Texas
+other,65.00,2026-03-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-03-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-03-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-03-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-03-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-03-15,Truck wash T106,T106,approved,company,Blue Beacon
+toll,303.00,2026-03-28,Tolls T101 March (PrePass),T101,approved,company,PrePass
+toll,366.00,2026-03-28,Tolls T102 March (PrePass),T102,approved,company,PrePass
+toll,411.00,2026-03-28,Tolls T103 March (PrePass),T103,approved,company,PrePass
+toll,191.00,2026-03-28,Tolls T104 March (PrePass),T104,approved,company,PrePass
+toll,187.00,2026-03-28,Tolls T105 March (PrePass),T105,approved,company,PrePass
+toll,230.00,2026-03-28,Tolls T106 March (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-04-01,Truck insurance O201 April (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance O202 April (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance O203 April (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance O204 April (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T101 April,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T102 April,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T103 April,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T104 April,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T105 April,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-04-01,Truck insurance T106 April,T106,approved,company,Progressive Commercial
+other,1500.00,2026-04-01,Truck yard parking April,,approved,company,Lone Star Truck Parking
+lodging,129.00,2026-04-02,Driver hotel during repair T101,T101,approved,company,Motel 6
+maintenance,1290.00,2026-04-03,Brake job T102,T102,approved,company,Rush Truck Center
+other,40.00,2026-04-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-04-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-04-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-04-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-04-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-04-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,465.00,2026-04-04,Oil change and PM service T101,T101,approved,company,TA Truck Service
+other,350.00,2026-04-05,Bookkeeping April,,approved,company,Office
+maintenance,410.00,2026-04-07,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,2380.00,2026-04-09,EGR valve replaced T105,T105,approved,company,Peterbilt of Texas
+maintenance,650.00,2026-04-10,DPF cleaning T102,T102,approved,company,Rush Truck Center
+maintenance,1150.00,2026-04-15,2 drive tires replaced T101,T101,approved,company,Southern Tire Mart
+maintenance,1150.00,2026-04-15,2 drive tires replaced T103,T103,approved,company,Southern Tire Mart
+other,65.00,2026-04-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-04-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-04-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-04-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-04-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-04-15,Truck wash T106,T106,approved,company,Blue Beacon
+permit,2560.00,2026-04-15,IRP apportioned registration T106,T106,approved,company,State DMV (IRP)
+maintenance,2440.00,2026-04-17,4 drive tires replaced T105,T105,approved,company,Southern Tire Mart
+maintenance,425.00,2026-04-18,Oil change and PM service T106,T106,approved,company,Love's Truck Care
+maintenance,445.00,2026-04-20,Oil change and PM service T103,T103,approved,company,TA Truck Service
+maintenance,425.00,2026-04-20,Oil change and PM service T105,T105,approved,company,Speedco
+maintenance,3400.00,2026-04-21,"Transmission repair O201 (owner operator paid, tracked only)",O201,approved,owner_operator,Rush Truck Center
+maintenance,385.00,2026-04-26,Oil change and PM service T102,T102,approved,company,TA Truck Service
+toll,394.00,2026-04-28,Tolls T101 April (PrePass),T101,approved,company,PrePass
+toll,393.00,2026-04-28,Tolls T102 April (PrePass),T102,approved,company,PrePass
+toll,369.00,2026-04-28,Tolls T103 April (PrePass),T103,approved,company,PrePass
+toll,369.00,2026-04-28,Tolls T104 April (PrePass),T104,approved,company,PrePass
+toll,310.00,2026-04-28,Tolls T105 April (PrePass),T105,approved,company,PrePass
+toll,315.00,2026-04-28,Tolls T106 April (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-05-01,Truck insurance O201 May (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance O202 May (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance O203 May (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance O204 May (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T101 May,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T102 May,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T103 May,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T104 May,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T105 May,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-05-01,Truck insurance T106 May,T106,approved,company,Progressive Commercial
+other,1500.00,2026-05-01,Truck yard parking May,,approved,company,Lone Star Truck Parking
+other,40.00,2026-05-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-05-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-05-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-05-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-05-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-05-03,ELD subscription T106,T106,approved,company,Motive
+other,350.00,2026-05-05,Bookkeeping May,,approved,company,Office
+maintenance,650.00,2026-05-06,DPF cleaning T104,T104,approved,company,Rush Truck Center
+maintenance,2950.00,2026-05-07,Injector replaced T103,T103,approved,company,Rush Truck Center
+maintenance,1090.00,2026-05-14,2 drive tires replaced T106,T106,approved,company,Southern Tire Mart
+other,65.00,2026-05-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-05-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-05-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-05-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-05-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-05-15,Truck wash T106,T106,approved,company,Blue Beacon
+permit,2180.00,2026-05-15,IRP apportioned registration T103,T103,approved,company,State DMV (IRP)
+permit,2560.00,2026-05-15,IRP apportioned registration T104,T104,approved,company,State DMV (IRP)
+maintenance,445.00,2026-05-19,Oil change and PM service T101,T101,approved,company,Love's Truck Care
+maintenance,1040.00,2026-05-23,Brake job T105,T105,approved,company,Rush Truck Center
+maintenance,1090.00,2026-05-25,2 drive tires replaced T102,T102,approved,company,Southern Tire Mart
+maintenance,650.00,2026-05-26,DPF cleaning T103,T103,approved,company,Rush Truck Center
+maintenance,465.00,2026-05-27,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+toll,236.00,2026-05-28,Tolls T101 May (PrePass),T101,approved,company,PrePass
+toll,235.00,2026-05-28,Tolls T102 May (PrePass),T102,approved,company,PrePass
+toll,408.00,2026-05-28,Tolls T103 May (PrePass),T103,approved,company,PrePass
+toll,307.00,2026-05-28,Tolls T104 May (PrePass),T104,approved,company,PrePass
+toll,371.00,2026-05-28,Tolls T105 May (PrePass),T105,approved,company,PrePass
+toll,205.00,2026-05-28,Tolls T106 May (PrePass),T106,approved,company,PrePass
+other,975.00,2026-05-30,"Towing O203 from I-35 near Wichita, KS (taken back from O3 settlement)",O203,approved,company,Highway Towing & Recovery
+insurance,1200.00,2026-06-01,Truck insurance O201 June (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance O202 June (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance O203 June (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance O204 June (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T101 June,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T102 June,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T103 June,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T104 June,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T105 June,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-06-01,Truck insurance T106 June,T106,approved,company,Progressive Commercial
+maintenance,410.00,2026-06-01,Oil change and PM service T106,T106,approved,company,Speedco
+other,1500.00,2026-06-01,Truck yard parking June,,approved,company,Lone Star Truck Parking
+maintenance,2100.00,2026-06-03,Turbo hose and intercooler repair O203 (taken back from O3 settlement),O203,approved,company,Rush Truck Center
+other,40.00,2026-06-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-06-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-06-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-06-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-06-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-06-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,2440.00,2026-06-05,4 drive tires replaced T102,T102,approved,company,Southern Tire Mart
+other,350.00,2026-06-05,Bookkeeping June,,approved,company,Office
+maintenance,465.00,2026-06-07,Oil change and PM service T105,T105,approved,company,Love's Truck Care
+maintenance,445.00,2026-06-09,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+maintenance,445.00,2026-06-11,Oil change and PM service T102,T102,approved,company,Speedco
+maintenance,175.00,2026-06-15,Annual DOT inspection T101,T101,approved,company,TA Truck Service
+other,65.00,2026-06-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-06-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-06-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-06-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-06-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-06-15,Truck wash T106,T106,approved,company,Blue Beacon
+permit,2180.00,2026-06-15,IRP apportioned registration T101,T101,approved,company,State DMV (IRP)
+permit,2560.00,2026-06-15,IRP apportioned registration T102,T102,approved,company,State DMV (IRP)
+maintenance,1450.00,2026-06-18,A/C compressor replaced T102,T102,approved,company,TravelCenters Truck Service
+lodging,118.00,2026-06-19,Driver hotel during repair T105,T105,approved,company,Motel 6
+toll,263.00,2026-06-28,Tolls T101 June (PrePass),T101,approved,company,PrePass
+toll,269.00,2026-06-28,Tolls T102 June (PrePass),T102,approved,company,PrePass
+toll,274.00,2026-06-28,Tolls T103 June (PrePass),T103,approved,company,PrePass
+toll,264.00,2026-06-28,Tolls T104 June (PrePass),T104,approved,company,PrePass
+toll,318.00,2026-06-28,Tolls T105 June (PrePass),T105,approved,company,PrePass
+toll,349.00,2026-06-28,Tolls T106 June (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-07-01,Truck insurance O201 July (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance O202 July (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance O203 July (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance O204 July (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T101 July,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T102 July,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T103 July,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T104 July,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T105 July,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-07-01,Truck insurance T106 July,T106,approved,company,Progressive Commercial
+other,1500.00,2026-07-01,Truck yard parking July,,approved,company,Lone Star Truck Parking
+other,40.00,2026-07-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-07-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-07-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-07-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-07-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-07-03,ELD subscription T106,T106,approved,company,Motive
+other,350.00,2026-07-05,Bookkeeping July,,approved,company,Office
+maintenance,385.00,2026-07-08,Oil change and PM service T101,T101,approved,company,Speedco
+maintenance,425.00,2026-07-08,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,175.00,2026-07-11,Annual DOT inspection T105,T105,approved,company,TA Truck Service
+other,65.00,2026-07-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-07-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-07-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-07-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-07-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-07-15,Truck wash T106,T106,approved,company,Blue Beacon
+maintenance,425.00,2026-07-18,Oil change and PM service T106,T106,approved,company,Speedco
+maintenance,880.00,2026-07-22,Brake job T101,T101,approved,company,Rush Truck Center
+other,850.00,2026-07-22,"Towing T104 from I-44 near Joplin, MO",T104,approved,company,Highway Towing & Recovery
+maintenance,1850.00,2026-07-23,Radiator replaced T104,T104,approved,company,Rush Truck Center
+maintenance,410.00,2026-07-23,Oil change and PM service T105,T105,approved,company,TA Truck Service
+maintenance,425.00,2026-07-24,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+maintenance,425.00,2026-07-25,Oil change and PM service T102,T102,approved,company,TA Truck Service
+toll,346.00,2026-07-28,Tolls T101 July (PrePass),T101,approved,company,PrePass
+toll,244.00,2026-07-28,Tolls T102 July (PrePass),T102,approved,company,PrePass
+toll,314.00,2026-07-28,Tolls T103 July (PrePass),T103,approved,company,PrePass
+toll,263.00,2026-07-28,Tolls T104 July (PrePass),T104,approved,company,PrePass
+toll,196.00,2026-07-28,Tolls T105 July (PrePass),T105,approved,company,PrePass
+toll,412.00,2026-07-28,Tolls T106 July (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-08-01,Truck insurance O201 August (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance O202 August (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance O203 August (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance O204 August (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T101 August,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T102 August,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T103 August,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T104 August,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T105 August,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-08-01,Truck insurance T106 August,T106,approved,company,Progressive Commercial
+other,1500.00,2026-08-01,Truck yard parking August,,approved,company,Lone Star Truck Parking
+other,40.00,2026-08-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-08-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-08-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-08-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-08-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-08-03,ELD subscription T106,T106,approved,company,Motive
+other,350.00,2026-08-05,Bookkeeping August,,approved,company,Office
+maintenance,1150.00,2026-08-07,2 drive tires replaced T104,T104,approved,company,Southern Tire Mart
+maintenance,610.00,2026-08-08,"Two steer tires O204 (owner operator paid, tracked only)",O204,approved,owner_operator,Rush Truck Center
+maintenance,1150.00,2026-08-10,2 drive tires replaced T106,T106,approved,company,Southern Tire Mart
+maintenance,690.00,2026-08-12,Wheel seal and hub repair T105,T105,approved,company,Rush Truck Center
+maintenance,1090.00,2026-08-13,2 drive tires replaced T104,T104,approved,company,Southern Tire Mart
+maintenance,880.00,2026-08-14,Brake job T104,T104,approved,company,Rush Truck Center
+other,65.00,2026-08-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-08-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-08-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-08-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-08-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-08-15,Truck wash T106,T106,approved,company,Blue Beacon
+permit,550.00,2026-08-20,Form 2290 HVUT T101 (tax year Jul 2026 to Jun 2027),T101,approved,company,IRS
+permit,550.00,2026-08-20,Form 2290 HVUT T102 (tax year Jul 2026 to Jun 2027),T102,approved,company,IRS
+permit,550.00,2026-08-20,Form 2290 HVUT T103 (tax year Jul 2026 to Jun 2027),T103,approved,company,IRS
+permit,550.00,2026-08-20,Form 2290 HVUT T104 (tax year Jul 2026 to Jun 2027),T104,approved,company,IRS
+permit,550.00,2026-08-20,Form 2290 HVUT T105 (tax year Jul 2026 to Jun 2027),T105,approved,company,IRS
+permit,550.00,2026-08-20,Form 2290 HVUT T106 (tax year Jul 2026 to Jun 2027),T106,approved,company,IRS
+maintenance,385.00,2026-08-22,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,445.00,2026-08-25,Oil change and PM service T101,T101,approved,company,Love's Truck Care
+lodging,129.00,2026-08-27,Driver hotel during repair T102,T102,approved,company,Motel 6
+maintenance,175.00,2026-08-28,Annual DOT inspection T102,T102,approved,company,TA Truck Service
+toll,379.00,2026-08-28,Tolls T101 August (PrePass),T101,approved,company,PrePass
+toll,347.00,2026-08-28,Tolls T102 August (PrePass),T102,approved,company,PrePass
+toll,390.00,2026-08-28,Tolls T103 August (PrePass),T103,approved,company,PrePass
+toll,192.00,2026-08-28,Tolls T104 August (PrePass),T104,approved,company,PrePass
+toll,257.00,2026-08-28,Tolls T105 August (PrePass),T105,approved,company,PrePass
+toll,328.00,2026-08-28,Tolls T106 August (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-09-01,Truck insurance O201 September (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance O202 September (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance O203 September (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance O204 September (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T101 September,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T102 September,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T103 September,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T104 September,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T105 September,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-09-01,Truck insurance T106 September,T106,approved,company,Progressive Commercial
+maintenance,1040.00,2026-09-01,Brake job T103,T103,approved,company,Rush Truck Center
+other,1500.00,2026-09-01,Truck yard parking September,,approved,company,Lone Star Truck Parking
+maintenance,780.00,2026-09-02,Alternator replaced T101,T101,approved,company,Peterbilt of Texas
+other,40.00,2026-09-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-09-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-09-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-09-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-09-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-09-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,445.00,2026-09-04,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+maintenance,385.00,2026-09-04,Oil change and PM service T106,T106,approved,company,Love's Truck Care
+other,350.00,2026-09-05,Bookkeeping September,,approved,company,Office
+maintenance,465.00,2026-09-08,Oil change and PM service T105,T105,approved,company,Love's Truck Care
+maintenance,410.00,2026-09-13,Oil change and PM service T102,T102,approved,company,TA Truck Service
+maintenance,650.00,2026-09-14,DPF cleaning T105,T105,approved,company,Rush Truck Center
+other,65.00,2026-09-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-09-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-09-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-09-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-09-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-09-15,Truck wash T106,T106,approved,company,Blue Beacon
+maintenance,890.00,2026-09-16,Brake chambers O203 (taken back from O3 settlement),O203,approved,company,Rush Truck Center
+toll,417.00,2026-09-28,Tolls T101 September (PrePass),T101,approved,company,PrePass
+toll,180.00,2026-09-28,Tolls T102 September (PrePass),T102,approved,company,PrePass
+toll,183.00,2026-09-28,Tolls T103 September (PrePass),T103,approved,company,PrePass
+toll,261.00,2026-09-28,Tolls T104 September (PrePass),T104,approved,company,PrePass
+toll,253.00,2026-09-28,Tolls T105 September (PrePass),T105,approved,company,PrePass
+toll,305.00,2026-09-28,Tolls T106 September (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-10-01,Truck insurance O201 October (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance O202 October (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance O203 October (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance O204 October (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T101 October,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T102 October,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T103 October,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T104 October,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T105 October,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-10-01,Truck insurance T106 October,T106,approved,company,Progressive Commercial
+other,1500.00,2026-10-01,Truck yard parking October,,approved,company,Lone Star Truck Parking
+other,40.00,2026-10-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-10-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-10-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-10-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-10-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-10-03,ELD subscription T106,T106,approved,company,Motive
+other,350.00,2026-10-05,Bookkeeping October,,approved,company,Office
+maintenance,3650.00,2026-10-06,Clutch replaced T106,T106,approved,company,Peterbilt of Texas
+maintenance,410.00,2026-10-07,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,175.00,2026-10-08,Annual DOT inspection T103,T103,approved,company,TA Truck Service
+lodging,142.00,2026-10-09,Driver hotel during repair T104,T104,approved,company,Motel 6
+maintenance,410.00,2026-10-10,Oil change and PM service T101,T101,approved,company,TA Truck Service
+other,1650.00,2026-10-14,"Towing T105 from I-70 near Salina, KS",T105,approved,company,Highway Towing & Recovery
+other,65.00,2026-10-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-10-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-10-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-10-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-10-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-10-15,Truck wash T106,T106,approved,company,Blue Beacon
+maintenance,385.00,2026-10-21,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+maintenance,465.00,2026-10-21,Oil change and PM service T106,T106,approved,company,Love's Truck Care
+maintenance,640.00,2026-10-22,Starter replaced T103,T103,approved,company,Peterbilt of Texas
+maintenance,1220.00,2026-10-22,2 drive tires replaced T105,T105,approved,company,Southern Tire Mart
+maintenance,465.00,2026-10-26,Oil change and PM service T105,T105,approved,company,Speedco
+maintenance,650.00,2026-10-26,DPF cleaning T106,T106,approved,company,Rush Truck Center
+maintenance,445.00,2026-10-28,Oil change and PM service T102,T102,approved,company,TA Truck Service
+toll,307.00,2026-10-28,Tolls T101 October (PrePass),T101,approved,company,PrePass
+toll,364.00,2026-10-28,Tolls T102 October (PrePass),T102,approved,company,PrePass
+toll,371.00,2026-10-28,Tolls T103 October (PrePass),T103,approved,company,PrePass
+toll,324.00,2026-10-28,Tolls T104 October (PrePass),T104,approved,company,PrePass
+toll,394.00,2026-10-28,Tolls T105 October (PrePass),T105,approved,company,PrePass
+toll,325.00,2026-10-28,Tolls T106 October (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-11-01,Truck insurance O201 November (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance O202 November (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance O203 November (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance O204 November (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T101 November,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T102 November,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T103 November,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T104 November,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T105 November,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-11-01,Truck insurance T106 November,T106,approved,company,Progressive Commercial
+other,1500.00,2026-11-01,Truck yard parking November,,approved,company,Lone Star Truck Parking
+other,40.00,2026-11-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-11-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-11-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-11-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-11-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-11-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,320.00,2026-11-04,Air leak repair T102,T102,approved,company,TravelCenters Truck Service
+other,350.00,2026-11-05,Bookkeeping November,,approved,company,Office
+maintenance,650.00,2026-11-06,DPF cleaning T101,T101,approved,company,Rush Truck Center
+other,65.00,2026-11-15,Truck wash T101,T101,approved,company,Blue Beacon
+other,65.00,2026-11-15,Truck wash T102,T102,approved,company,Blue Beacon
+other,65.00,2026-11-15,Truck wash T103,T103,approved,company,Blue Beacon
+other,65.00,2026-11-15,Truck wash T104,T104,approved,company,Blue Beacon
+other,65.00,2026-11-15,Truck wash T105,T105,approved,company,Blue Beacon
+other,65.00,2026-11-15,Truck wash T106,T106,approved,company,Blue Beacon
+lodging,156.00,2026-11-20,Driver hotel during repair T106,T106,approved,company,Motel 6
+maintenance,425.00,2026-11-26,Oil change and PM service T104,T104,approved,company,Love's Truck Care
+maintenance,385.00,2026-11-27,Oil change and PM service T101,T101,approved,company,Speedco
+maintenance,880.00,2026-11-27,Brake job T106,T106,approved,company,Rush Truck Center
+toll,406.00,2026-11-28,Tolls T101 November (PrePass),T101,approved,company,PrePass
+toll,192.00,2026-11-28,Tolls T102 November (PrePass),T102,approved,company,PrePass
+toll,254.00,2026-11-28,Tolls T103 November (PrePass),T103,approved,company,PrePass
+toll,290.00,2026-11-28,Tolls T104 November (PrePass),T104,approved,company,PrePass
+toll,345.00,2026-11-28,Tolls T105 November (PrePass),T105,approved,company,PrePass
+toll,356.00,2026-11-28,Tolls T106 November (PrePass),T106,approved,company,PrePass
+insurance,1200.00,2026-12-01,Truck insurance O201 December (charged back to the O/O weekly),O201,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance O202 December (charged back to the O/O weekly),O202,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance O203 December (charged back to the O/O weekly),O203,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance O204 December (charged back to the O/O weekly),O204,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T101 December,T101,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T102 December,T102,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T103 December,T103,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T104 December,T104,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T105 December,T105,approved,company,Progressive Commercial
+insurance,1200.00,2026-12-01,Truck insurance T106 December,T106,approved,company,Progressive Commercial
+other,1500.00,2026-12-01,Truck yard parking December,,approved,company,Lone Star Truck Parking
+maintenance,445.00,2026-12-03,Oil change and PM service T103,T103,approved,company,Love's Truck Care
+other,40.00,2026-12-03,ELD subscription T101,T101,approved,company,Motive
+other,40.00,2026-12-03,ELD subscription T102,T102,approved,company,Motive
+other,40.00,2026-12-03,ELD subscription T103,T103,approved,company,Motive
+other,40.00,2026-12-03,ELD subscription T104,T104,approved,company,Motive
+other,40.00,2026-12-03,ELD subscription T105,T105,approved,company,Motive
+other,40.00,2026-12-03,ELD subscription T106,T106,approved,company,Motive
+maintenance,465.00,2026-12-05,Oil change and PM service T106,T106,approved,company,Love's Truck Care
+other,350.00,2026-12-05,Bookkeeping December,,approved,company,Office
