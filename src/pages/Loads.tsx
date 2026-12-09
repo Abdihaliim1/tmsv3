@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
 import { LoadStatus, Load, StatusChangeInfo } from '../types';
 import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
@@ -44,7 +45,7 @@ interface ViewLoadModalProps {
   isOpen: boolean;
   onClose: () => void;
   load: Load | null;
-  onEdit: () => void;
+  onEdit?: () => void;
   limitedRole?: boolean;
 }
 
@@ -279,7 +280,7 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
           >
             Close
           </button>
-          {!limitedRole && (
+          {!limitedRole && onEdit && (
             <button
               onClick={() => {
                 onClose();
@@ -732,6 +733,11 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const { loads, drivers, invoices, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+  // Buttons follow the database rules: admin and dispatcher add and edit loads,
+  // only admin deletes. The accountant bills from Invoices, not from Edit Load.
+  const canEditLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'update');
+  const canCreateLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'create');
+  const canDeleteLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'delete');
 
   // State
   const [deliveryFilter, setDeliveryFilter] = useRememberedState<'future' | 'today' | 'past' | 'all'>('loads.delivery', 'today');
@@ -924,20 +930,20 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <Calendar size={18} />
             Planned Loads
           </button>
-          <button
+          {canCreateLoads && <button
             onClick={() => onNavigate?.('LoadPlanner')}
             className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-800 flex items-center gap-2"
           >
             <Plus size={18} />
             Add Planned Load
-          </button>
-          <button
+          </button>}
+          {canCreateLoads && <button
             onClick={() => onNavigate?.('Trips')}
             className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-800 flex items-center gap-2"
           >
             <Plus size={18} />
             Add Trip
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -1165,7 +1171,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                           <Eye size={12} />
                           View
                         </button>
-                        {!limitedRole && <button
+                        {canEditLoads && <button
                           onClick={() => handleEditLoad(load)}
                           className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 flex items-center gap-1"
                           title="Edit"
@@ -1173,7 +1179,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                           <Edit size={12} />
                           Edit
                         </button>}
-                        {!limitedRole && <button
+                        {canCreateLoads && <button
                           onClick={() => handleCopyLoad(load)}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200 flex items-center gap-1"
                           title="Copy"
@@ -1181,7 +1187,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                           <Copy size={12} />
                           Copy
                         </button>}
-                        {!limitedRole && <button
+                        {canDeleteLoads && <button
                           onClick={() => handleDeleteLoad(load)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 flex items-center gap-1"
                           title="Delete"
@@ -1205,13 +1211,12 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         onClose={() => setViewingLoad(null)}
         load={viewingLoad}
         limitedRole={limitedRole}
-        onEdit={() => {
-          if (limitedRole) return;
+        onEdit={canEditLoads ? () => {
           if (viewingLoad) {
             setEditingLoad(viewingLoad);
             setViewingLoad(null);
           }
-        }}
+        } : undefined}
       />
 
       {/* Edit Load Modal */}
