@@ -64,6 +64,7 @@ import {
   isTonuLoad,
   calculateLoadGrandTotal,
   dispatcherCommissionForUpdate,
+  driverPayForUpdate,
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
@@ -1039,6 +1040,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...commissionPatch,
       ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
       ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
+      // Stored driver pay follows the load (new driver, money, miles or status).
+      ...driverPayForUpdate(oldLoad, sanitizedUpdates, {
+        ...oldLoad, ...sanitizedUpdates, ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
+        ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load), statusHistory,
+      } as Load, drivers.find(d => d.id === (sanitizedUpdates.driverId ?? oldLoad.driverId))),
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
       isLocked: shouldLock
@@ -1334,6 +1340,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     Object.assign(updates, tonuStoredPayPatch(load, { ...load, ...updates } as Load));
     Object.assign(updates, tonuBillPatch(load, { ...load, ...updates } as Load));
+    // A status change (for example to TONU) can change pay and commission: keep the stored amounts right.
+    Object.assign(updates, driverPayForUpdate(load, { status: newStatus }, { ...load, ...updates } as Load, drivers.find(d => d.id === load.driverId)));
+    Object.assign(updates, dispatcherCommissionForUpdate(load, { status: newStatus, ...(updates.grandTotal !== undefined ? { grandTotal: updates.grandTotal } : {}) }, employees.find(e => e.id === load.dispatcherId)));
 
     // Log the status change
     logger.info('[TMSContext] Load status changed', {

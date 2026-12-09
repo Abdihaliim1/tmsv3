@@ -1496,6 +1496,28 @@ export function getLoadDispatcherCommissionAmount(load: Load): number {
   return resolveDispatcherCommission(load).amount;
 }
 
+const DRIVER_PAY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status', 'driverId'] as const;
+
+/**
+ * Stored driver pay for a load edit. Pay follows the load: it is worked out
+ * when a driver is set and again when the money, miles, status or driver
+ * change, so a settlement never uses an old amount. Pay set in the edit
+ * itself (the Edit Load form works it out) is kept as sent.
+ */
+export function driverPayForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  nextLoad: Load,
+  driver: Driver | undefined | null
+): Partial<Load> {
+  if (updates.driverTotalGross !== undefined || updates.driverBasePay !== undefined) return {};
+  if (!nextLoad.driverId || !driver) return {};
+  const changed = DRIVER_PAY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !(Number(oldLoad.driverTotalGross) > 0);
+  if (!changed && !missing) return {};
+  return computeStoredDriverPayFields(nextLoad, driver);
+}
+
 const COMMISSION_MONEY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'lumperAmount', 'lumperFee', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status'] as const;
 
 /**
