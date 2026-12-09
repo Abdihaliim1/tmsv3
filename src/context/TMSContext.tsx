@@ -1232,7 +1232,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (error) {
       // Rollback optimistic update
       setLoads(prev => prev.map(load => load.id === id ? oldLoad : load));
-      alert(error instanceof Error ? error.message : 'Failed to save load.');
+      // One message with the real reason (for example "changed by someone else"),
+      // marked as shown so the page does not show it again.
+      const alreadyShown = !!(error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified);
+      if (!alreadyShown) notifications.error(error instanceof Error ? error.message : 'Failed to save load.');
+      if (error && typeof error === 'object') (error as { userNotified?: boolean }).userNotified = true;
 
       errorHandler.handle(
         error,
@@ -1242,7 +1246,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           userId: authUser?.uid,
           metadata: { loadId: id, loadNumber: oldLoad.loadNumber },
         },
-        { severity: ErrorSeverity.HIGH }
+        { severity: ErrorSeverity.HIGH, notifyUser: false }
       );
 
       throw error;
