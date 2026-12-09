@@ -8,6 +8,9 @@ import {
   getLoadMiles,
   getLoadRevenue,
   isRevenueLoadStatus,
+  isFinancialRevenueLoad,
+  getLoadBusinessDate,
+  getReportingRevenue,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   calculateFactoringAccrual,
@@ -250,12 +253,13 @@ const Fleet: React.FC = () => {
     const rows: TruckProfitRow[] = companyTrucks.map(truck => {
       const truckNumber = truck.number || truck.truckNumber || truck.id;
       const truckLoads = loads.filter(l => {
-        if (!isRevenueLoadStatus(l.status)) return false;
+        // Same loads as the P&L: TONU counts too.
+        if (!isFinancialRevenueLoad(l)) return false;
         const matchesTruck =
           l.truckId === truck.id ||
           (!!truckNumber && (l.truckNumber === truckNumber || l.truckNumber === truck.number));
         if (!matchesTruck) return false;
-        const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+        const d = getLoadBusinessDate(l);
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
@@ -270,7 +274,8 @@ const Fleet: React.FC = () => {
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
-      const revenue = truckLoads.reduce((sum, l) => sum + getLoadRevenue(l), 0);
+      // Broker-paid lumper is pass-through, as in the P&L.
+      const revenue = truckLoads.reduce((sum, l) => sum + getReportingRevenue(l), 0);
       const operatingExpenses = truckExpenses.reduce((sum, e) => {
         const amount = typeof e.amount === 'number' ? e.amount : parseFloat(String(e.amount ?? ''));
         return sum + (Number.isFinite(amount) ? amount : 0);

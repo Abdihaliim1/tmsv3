@@ -648,7 +648,8 @@ const UnitMilesReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
           if (!isRevenueLoadStatus(l.status)) return false;
-          const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+          // Same date rule as IRP state miles (in transit files by pickup date).
+          const d = getLoadMilesDate(l);
           if (!d) return false;
           return d >= periodStart && d <= periodEnd;
         });
@@ -707,7 +708,8 @@ const MilesPerGallonReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
           if (!isRevenueLoadStatus(l.status)) return false;
-          const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+          // Same date rule as IRP state miles (in transit files by pickup date).
+          const d = getLoadMilesDate(l);
           if (!d) return false;
           return d >= periodStart && d <= periodEnd;
         });
@@ -967,8 +969,9 @@ const DispatcherManagementReport: React.FC<{ onBack: () => void }> = ({ onBack }
     >
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
-          if (!isRevenueLoadStatus(l.status)) return false;
-          const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+          // Same loads and dates as the P&L (TONU counts; in transit by pickup date).
+          if (!isFinancialRevenueLoad(l)) return false;
+          const d = getLoadBusinessDate(l);
           if (!d) return false;
           return d >= periodStart && d <= periodEnd;
         });
@@ -984,7 +987,7 @@ const DispatcherManagementReport: React.FC<{ onBack: () => void }> = ({ onBack }
             'Unassigned';
           if (!byDisp[id]) byDisp[id] = { label, loads: 0, revenue: 0, commission: 0 };
           byDisp[id].loads += 1;
-          byDisp[id].revenue += getLoadRevenue(l);
+          byDisp[id].revenue += getReportingRevenue(l);
           byDisp[id].commission += accrued.byLoadId[l.id] || 0;
         });
         const sorted = Object.entries(byDisp).sort((a, b) => b[1].revenue - a[1].revenue);
