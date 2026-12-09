@@ -1,10 +1,11 @@
 import React from 'react';
-import { useOptionalCompany } from '../context/CompanyContext';
+import { useCompany } from '../context/CompanyContext';
 import { closedMonthNames } from '../services/monthClose';
 
 /** Small "Closed" badge for a report period. Shows nothing when no month in it is closed. */
 const ClosedMonthBadge: React.FC<{ monthKeys: string[] }> = ({ monthKeys }) => {
-  const profile = useOptionalCompany()?.companyProfile;
+  // Reports always render inside the company provider, so useCompany is safe here.
+  const profile = useCompany()?.companyProfile;
   const closed = closedMonthNames(profile, monthKeys);
   if (closed.length === 0) return null;
   const all = closed.length === monthKeys.length;
