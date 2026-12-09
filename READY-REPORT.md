@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 75 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 78 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -122,6 +122,9 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-73 | 9925f20 | Unit Miles and MPG use the IRP date rule; Dispatcher Management and Fleet use P&L revenue | ReportsAgreeMiles 2/2, FleetRevenue 1/1 |
 | T6t-74 | bb604ee | Layover is not commissionable, like detention (owner decision) | mathAudit 1/51 |
 | T6t-75 | 933f130 | "We factor every load" setting (on by default) for the estimated factoring fee (owner decision) | mathAudit 1/53, FactorAllLoadsSetting 1/2 |
+| T6t-76 | 3bbb1ea | P&L spreadsheet amounts are whole cents (L10 bug 10) | ProfitLossCsvCents 1/1 |
+| T6t-77 | 298e5bc | Stored driver pay and commission follow the load (driver set, money edits, TONU by status); lifecycle integration test | steps 2, 3, 8 of loadLifecycle.integration |
+| T6t-78 | 60aaae0 | Profit per load agrees with the P&L (lumper paid back to an O/O, estimated factoring); O/O lifecycle integration test | step 7 of loadLifecycleOO.integration |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
@@ -136,6 +139,14 @@ Fresh clone of rules/t6t at 933f130: vitest 648 pass, 2 old fail (176 files); ts
 Owner decisions, now built:
 - Layover is left out of the dispatcher percentage base, like detention (T6t-74). Loads already saved keep their stored commission until their money is edited.
 - Settings > "We factor every load" (on by default): on, reports estimate the factoring fee on loads not factored yet; off, a load costs a fee only when it is actually factored (T6t-75).
+
+## System integration tests (T6t-77, T6t-78)
+
+Two stories run through the real TMSContext functions the screens use (database replaced by a stand-in that records writes):
+- Company driver (`loadLifecycle.integration.t6t.test.tsx`, 15 steps): booking, driver and truck, dispatch, detention added, delivered, invoiced to the factor, funded, a load cancelled after dispatch, a TONU load, approved expenses, driver and dispatcher settlements as the Generate button makes them, no double settling, processed then paid, a late rate edit, then P&L, load profit and IFTA.
+- Owner operator (`loadLifecycleOO.integration.t6t.test.tsx`, 7 steps): lumper paid at the dock, company-paid fuel taken back, invoice paid in two parts, O/O settlement with insurance once a week, a second load added to the pending settlement, P&L and profit per load.
+
+Not covered by these two (covered elsewhere or by the L10 tester on the emulators): database rules for each role along the lifecycle, the screens themselves, multi-stop trips from the Load Planner (T6t-47 test), month close (T6t-63 test).
 
 ## Not tested, and why
 
