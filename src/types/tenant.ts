@@ -69,8 +69,12 @@ export interface CompanyProfile {
   invoicePrefix?: string;
   settlementPrefix?: string;
   factoringFeePercent?: number;
+  /** We factor every load: estimate the fee on loads not factored yet (default true). */
+  factorAllLoads?: boolean;
   /** Default for new drivers: the driver gets the TONU fee (true unless set to false). */
   tonuToDriverDefault?: boolean;
+  /** Months closed for money changes, keyed YYYY-MM. */
+  closedMonths?: Record<string, { closedAt: string; closedBy: string; note?: string }>;
   iftaRates?: import('../services/iftaRates').IFTARateTable;
   /** One IFTA rate table per quarter, keyed like "2026-Q4". */
   iftaRateTables?: Record<string, import('../services/iftaRates').IFTARateTable>;

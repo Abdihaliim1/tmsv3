@@ -53,7 +53,7 @@ export function buildNewPlannedLoad(
           contactName: input.customer.contactName,
           rateConAttached: input.customer.rateConAttached,
         }).filter(([, v]) => v !== undefined)
-      ) as PlannedLoad['customer']
+      ) as unknown as PlannedLoad['customer']
     : undefined;
 
   return {

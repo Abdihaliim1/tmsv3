@@ -1,3 +1,4 @@
+import { effectiveTripStatus, tripStatusLabel, tripDriverPay } from '../services/tripStatus';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { alertOnce } from '../services/notifications';
 import {
@@ -700,6 +701,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
   // Get associated loads (from Loads page) - linked by tripId
   const associatedLoads = loads.filter(l => l.tripId === trip.id);
   const tripRevenue = tripRevenueForLoads(trip, associatedLoads);
+  const shownStatus = effectiveTripStatus(trip, associatedLoads);
 
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
@@ -752,6 +754,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
       in_progress: 'bg-green-100 text-green-700',
       completed: 'bg-green-100 text-green-700',
       cancelled: 'bg-red-100 text-red-700',
+      late: 'bg-red-100 text-red-700',
     };
     return styles[status] || 'bg-slate-100 text-slate-700';
   };
@@ -764,8 +767,8 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
           <div>
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-semibold text-slate-900">Trip #{trip.tripNumber}</h2>
-              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(trip.status)}`}>
-                {trip.status.replace('_', ' ')}
+              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(shownStatus)}`}>
+                {tripStatusLabel(shownStatus)}
               </span>
               <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
                 {trip.type}
@@ -841,7 +844,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Driver Pay:</span>
-                  <span className="font-medium">${(trip.driverPay || 0).toLocaleString()}</span>
+                  <span className="font-medium">${tripDriverPay(trip, associatedLoads).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Rate/Mile:</span>
@@ -2064,17 +2067,23 @@ const Trips: React.FC = () => {
     status: 'today',
   });
 
+  // A trip's status follows its loads (completed only when every load is delivered).
+  const tripsView = useMemo(
+    () => trips.map(t => ({ ...t, status: effectiveTripStatus(t, loads.filter(l => l.tripId === t.id)) })),
+    [trips, loads]
+  );
+
   // Filter trips — map legacy schedule buckets onto operational statuses
   const filteredTrips = useMemo(() => {
     const matchesBucket = (status: string, filter: typeof statusFilter) => {
       if (filter === 'all') return true;
       if (filter === status) return true;
-      if (filter === 'today') return status === 'today' || status === 'in_progress';
+      if (filter === 'today') return status === 'today' || status === 'in_progress' || status === 'late';
       if (filter === 'past') return status === 'past' || status === 'completed' || status === 'cancelled';
       if (filter === 'future') return status === 'future';
       return false;
     };
-    return trips.filter((trip) => {
+    return tripsView.filter((trip) => {
       if (!matchesBucket(trip.status, statusFilter)) return false;
       if (searchTerm) {
         const searchLower = searchTerm.toLowerCase();
@@ -2088,7 +2097,7 @@ const Trips: React.FC = () => {
       }
       return true;
     });
-  }, [trips, statusFilter, searchTerm]);
+  }, [tripsView, statusFilter, searchTerm]);
 
   // Pagination
   const totalPages = Math.ceil(filteredTrips.length / itemsPerPage);
@@ -2101,11 +2110,11 @@ const Trips: React.FC = () => {
   const stats = useMemo(() => {
     return {
       total: trips.length,
-      inProgress: trips.filter((t) => t.status === 'today' || t.status === 'in_progress').length,
+      inProgress: tripsView.filter((t) => t.status === 'today' || t.status === 'in_progress' || t.status === 'late').length,
       totalMiles: trips.reduce((sum, t) => sum + t.totalMiles, 0),
       revenue: trips.reduce((sum, t) => sum + t.revenue, 0),
     };
-  }, [trips]);
+  }, [trips, tripsView]);
 
   const getStatusBadge = (status: TripStatus) => {
     const styles: Record<TripStatus, string> = {
@@ -2115,6 +2124,7 @@ const Trips: React.FC = () => {
       in_progress: 'bg-green-100 text-green-700',
       completed: 'bg-green-100 text-green-700',
       cancelled: 'bg-red-100 text-red-700',
+      late: 'bg-red-100 text-red-700',
     };
     return styles[status] || 'bg-slate-100 text-slate-700';
   };
@@ -2453,7 +2463,7 @@ const Trips: React.FC = () => {
               <div key={trip.id} className="p-4 space-y-2" data-testid="trip-card">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-blue-600">{trip.tripNumber}</span>
-                  <span className="px-2 py-1 text-xs rounded-full bg-slate-100 capitalize">{trip.isEmptyMove ? 'Empty' : trip.status.replace('_',' ')}</span>
+                  <span className="px-2 py-1 text-xs rounded-full bg-slate-100 capitalize">{trip.isEmptyMove ? 'Empty' : tripStatusLabel(trip.status)}</span>
                 </div>
                 <p className="text-sm text-slate-600">{trip.fromCity}, {trip.fromState} → {trip.toCity}, {trip.toState}</p>
                 <p className="text-xs text-slate-500">{trip.pickupDate || '—'} → {trip.deliveryDate || '—'}</p>
@@ -2496,7 +2506,7 @@ const Trips: React.FC = () => {
                       <span
                         className={`px-2 py-0.5 text-xs font-medium rounded-full capitalize ${getStatusBadge(trip.status)}`}
                       >
-                        {trip.status.replace('_', ' ')}
+                        {tripStatusLabel(trip.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3">

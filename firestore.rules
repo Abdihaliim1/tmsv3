@@ -31,6 +31,70 @@ service cloud.firestore {
         (isPlatformAdmin(uid) || isTenantMember(tenantId, uid));
     }
     
+
+    // ---------- Month close (owner rule, T6t) ----------
+    // "2026-01-15" -> "2026-01". Anything else -> "" (never closed).
+    function monthOf(dateStr) {
+      return (dateStr is string && dateStr.matches('^[0-9]{4}-[0-9]{2}.*'))
+        ? dateStr.split('-')[0] + '-' + dateStr.split('-')[1]
+        : '';
+    }
+    function profilePath(tenantId) {
+      return /databases/$(database)/documents/tenants/$(tenantId)/settings/companyProfile;
+    }
+    // A month is closed when the company profile lists it in closedMonths.
+    function monthClosed(tenantId, dateStr) {
+      return monthOf(dateStr) != '' &&
+        exists(profilePath(tenantId)) &&
+        get(profilePath(tenantId)).data.get('closedMonths', {}).keys().hasAny([monthOf(dateStr)]);
+    }
+    // A load belongs to the month of its business date: delivery once delivered, else pickup.
+    function loadMonthClosed(tenantId, d) {
+      return d.get('status', '') in ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed']
+        ? monthClosed(tenantId, d.get('deliveryDate', d.get('pickupDate', '')))
+        : monthClosed(tenantId, d.get('pickupDate', d.get('deliveryDate', '')));
+    }
+    // Fields that make up a month's numbers. Billing, payment, funding, settlement
+    // links, documents and notes stay editable after a month is closed.
+    function loadNumbersChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'rate','fscAmount','hasFSC','fscType','fscRate','detentionAmount','detentionHours','detentionRate','hasDetention',
+        'layoverAmount','layoverDays','layoverRate','hasLayover','lumperAmount','lumperFee','lumperPaidBy','hasLumper',
+        'tonuFee','hasTONU','otherAccessorials','totalAccessorials','grandTotal',
+        'miles','stateMiles','pickupDate','deliveryDate','originState','destState',
+        'driverId','driver2Id','truckId','dispatcherId','dispatcherCommissionType','dispatcherCommissionRate','dispatcherCommissionAmount',
+        'driverBasePay','driverDetentionPay','driverLayoverPay','driverTotalGross','driver2PayType','driver2PayRate','driver2Earnings','totalDriverPay'
+      ]) || (
+        request.resource.data.get('status', '') != resource.data.get('status', '') &&
+        !(request.resource.data.get('status', '') in ['delivered_with_bol', 'invoiced', 'paid', 'completed'])
+      );
+    }
+    function loadMonthLockOk(tenantId) {
+      return !loadNumbersChanged() ||
+        (!loadMonthClosed(tenantId, resource.data) && !loadMonthClosed(tenantId, request.resource.data));
+    }
+
+    // Accountant: status moves only along the billing steps of the lifecycle
+    // (invoice, payment, invoice deleted), and payment fields only on a load
+    // that has been delivered. Matches src/services/loadLifecycle.ts.
+    function accountantStatusOk() {
+      let from = resource.data.get('status', 'available');
+      let to = request.resource.data.get('status', 'available');
+      return from == to || (from + '>' + to) in [
+        'delivered>invoiced', 'delivered_with_bol>invoiced', 'completed>invoiced', 'tonu>invoiced',
+        'invoiced>paid', 'completed>paid',
+        'invoiced>delivered', 'paid>delivered',
+        'delivered>delivered_with_bol', 'delivered>completed', 'delivered_with_bol>completed'
+      ];
+    }
+    function accountantPaymentOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'paymentReceived','paymentAmount','paymentReceivedDate','actualReceived','paidAt','paidAmount',
+        'fundedAt','fundingStatus','paymentStatus','factoredAmount','factoringPaymentReference'
+      ]) || request.resource.data.get('status', 'available') in
+        ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed', 'tonu'];
+    }
+
     // Users collection (global)
     match /users/{userId} {
       // Users can read their own document; admins can read all (for email→role sync)
@@ -134,10 +198,15 @@ service cloud.firestore {
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher') &&
         !(request.resource.data.get('status', 'available') in ['paid', 'invoiced', 'completed']) &&
         (request.resource.data.get('status', 'available') != 'delivered' ||
-          (isAdmin(request.auth.uid) && request.resource.data.get('importedAsDelivered', false) == true));
+          (isAdmin(request.auth.uid) && request.resource.data.get('importedAsDelivered', false) == true)) &&
+        !loadMonthClosed(tenantId, request.resource.data);
       
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        // Only an admin moves a Delivered load to Cancelled (owner rule).
+        !(resource.data.get('status', '') == 'delivered' && request.resource.data.get('status', '') == 'cancelled' &&
+          !isAdmin(request.auth.uid) && !isPlatformAdmin(request.auth.uid)) &&
+        loadMonthLockOk(tenantId) &&
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher' ||
          (getUserRole(request.auth.uid) == 'accountant' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -148,11 +217,13 @@ service cloud.firestore {
             'fundingStatus','paymentStatus','paidAt','paidAmount',
             'settlementId','settlementNumber','dispatcherSettlementId','dispatcherSettlementNumber','settledAt',
             'updatedAt','version'
-          ])));
+          ]) &&
+          accountantStatusOk() && accountantPaymentOk()));
       
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid));
+        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid)) &&
+        !loadMonthClosed(tenantId, resource.data);
       
       // Load adjustments
       match /adjustments/{adjId} {
@@ -241,10 +312,14 @@ service cloud.firestore {
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant');
+         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant') &&
+        !monthClosed(tenantId, request.resource.data.get('date', ''));
+      // Closed month: only the settlement link, notes and receipt may change.
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant') &&
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settlementId', 'settlementNumber', 'notes', 'receipt', 'receiptUrl', 'updatedAt']) ||
+          (!monthClosed(tenantId, resource.data.get('date', '')) && !monthClosed(tenantId, request.resource.data.get('date', ''))));
       // Platform admins can delete even without tenant membership; tenant admins/accountants need membership.
       allow delete: if request.auth != null && (
         isPlatformAdmin(request.auth.uid) ||

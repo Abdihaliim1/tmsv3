@@ -27,6 +27,7 @@ import { LoadStatus } from '../types';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
+import BestWorstCard from '../components/BestWorstCard';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
@@ -133,8 +134,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       periodEnd: end,
       trucks,
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
     });
-  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent]);
+  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">
@@ -339,6 +341,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           onNavigate={onNavigate}
         />
       </div>
+
+      {/* Best and worst lanes, brokers and drivers by profit per mile */}
+      {!limitedRole && <BestWorstCard estimateFactoringPercent={companyProfile.factorAllLoads !== false ? (companyProfile.factoringFeePercent || 2.5) : 0} />}
 
       {/* Row 4: Recent Loads Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

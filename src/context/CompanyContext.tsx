@@ -88,7 +88,9 @@ const tenantDefaultProfiles: Record<string, Partial<CompanyProfile>> = {
   }
 };
 
-const CompanyContext = createContext<CompanyContextType | undefined>(undefined);
+export const CompanyContext = createContext<CompanyContextType | undefined>(undefined);
+
+export const useOptionalCompany = () => useContext(CompanyContext);
 
 export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { activeTenantId } = useTenant();

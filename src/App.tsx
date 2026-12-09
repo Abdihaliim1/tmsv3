@@ -229,7 +229,7 @@ function MainAppContent() {
         case 'Settings': return <Settings />;
         case 'SelectCompany': return <SelectCompany onNavigate={setCurrentPage} />;
         // New pages for restructured navigation
-        case 'LoadPlanner': return <LoadPlanner onNavigate={setCurrentPage} />;
+        case 'LoadPlanner': return <LoadPlanner onNavigate={(page: string) => navigate(page as PageType)} />;
         case 'Trips': return <Trips />;
         case 'Invoices': return <Invoices />;
         case 'ReportsCombined': return <ReportsCombined />;

@@ -288,7 +288,7 @@ const Reports: React.FC = () => {
     );
 
     const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
-    const reportExpenseTotals = buildReportExpenseTotals({ companyExpenses, truckPayments, revenueLoads, expenses, factoringFees: calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies).total });
+    const reportExpenseTotals = buildReportExpenseTotals({ companyExpenses, truckPayments, revenueLoads, expenses, factoringFees: calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { accrueUnfactored: companyProfile.factorAllLoads !== false }).total });
     const companyPaidLumper = reportExpenseTotals.lumper;
     const totalExpenses = reportExpenseTotals.total;
     
@@ -542,7 +542,7 @@ const Reports: React.FC = () => {
 
     // Match period revenue loads against ALL invoices so historical factored
     // rates are preserved; accrue default % on revenue still awaiting factoring.
-    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { defaultFeePercent: companyProfile.factoringFeePercent });
+    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { defaultFeePercent: companyProfile.factoringFeePercent, accrueUnfactored: companyProfile.factorAllLoads !== false });
     const factoringExpenses = factoring.total;
 
     // Add Factoring Fees and Dispatch Fees to expense breakdown
@@ -556,6 +556,7 @@ const Reports: React.FC = () => {
     const canonical = calculatePeriodFinancials({
       loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
       trucks: trucks || [], defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
       periodStart: periodStart || new Date(0), periodEnd,
     });
     const netProfit = canonical.netProfit;
@@ -592,7 +593,7 @@ const Reports: React.FC = () => {
       factoringBelowCoverageTarget: factoring.belowCoverageTarget,
       factoringDefaultPercent: factoring.defaultFeePercent,
     };
-  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, factoringCompanies, trucks, companyProfile.factoringFeePercent, periodStart, periodEnd]);
+  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, factoringCompanies, trucks, companyProfile.factoringFeePercent, periodStart, periodEnd, companyProfile.factorAllLoads]);
 
   const revenueChangePct = useMemo(() => {
     const prev = getPreviousDateRange(reportPeriod);

@@ -41,6 +41,10 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
     return calculateIFTAReturn({ quarter, year, rates: getIFTARatesForQuarter(companyProfile, quarter, year), stateMiles, fuelPurchases });
   }, [loads, expenses, drivers, trucks, trips, quarter, year, companyProfile.iftaRates, companyProfile.iftaRateTables]);
 
+  // Miles but no fuel gallons at all: MPG and tax cannot be worked out, so the
+  // quarter is never shown as ready to file.
+  const noFuel = report.totalMiles > 0 && !(report.totalGallons > 0);
+
   const exportCsv = () => {
     const incomplete = report.warnings.length > 0;
     const csv = rowsToCsv([
@@ -57,7 +61,37 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
 
   return (
     <div className="mt-6 bg-white rounded-lg border border-slate-200 p-6 space-y-4">
-      {report.warnings.length > 0 && <div className="rounded border border-red-400 bg-red-50 p-3 font-bold text-red-700">INCOMPLETE - DO NOT FILE</div>}
+      {/* Filing status: what is missing, or ready with the amount */}
+      {report.warnings.length > 0 ? (
+        <div role="status" className="rounded-xl border border-red-300 bg-red-50 p-4">
+          <p className="font-bold text-red-700">INCOMPLETE - DO NOT FILE</p>
+          <p className="text-sm text-red-700 mt-1">
+            {report.warnings.length} {report.warnings.length === 1 ? 'item needs' : 'items need'} fixing before {quarter} {year} can be filed. See "Missing IFTA data" below.
+          </p>
+        </div>
+      ) : !(report.totalMiles > 0) ? (
+        <div role="status" className="rounded-xl border border-slate-300 bg-slate-50 p-4">
+          <p className="font-bold text-slate-700">No miles in {quarter} {year}</p>
+          <p className="text-sm text-slate-600 mt-1">
+            No delivered loads with miles in this quarter, so there is nothing to file yet. Pick another quarter or year above.
+          </p>
+        </div>
+      ) : noFuel ? (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <p className="font-bold text-amber-800">Not ready yet: no fuel purchases in {quarter} {year}</p>
+          <p className="text-sm text-amber-800 mt-1">
+            There are {report.totalMiles.toLocaleString()} miles but no fuel purchases with gallons, so MPG and tax cannot be worked out. Enter the quarter's fuel (with state and gallons) first.
+          </p>
+        </div>
+      ) : (
+        <div role="status" className="rounded-xl border border-green-300 bg-green-50 p-4">
+          <p className="font-bold text-green-800">Ready to file: {quarter} {year}</p>
+          <p className="text-sm text-green-800 mt-1">
+            Every load has state miles, every fuel purchase has a state and gallons, and every state has a rate.
+            Total {report.totalDue >= 0 ? 'due' : 'credit'}: ${Math.abs(report.totalDue).toFixed(2)}.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-lg font-semibold">IFTA Fuel Tax</h3>
         {!controlledQuarter && <select value={quarter} onChange={e => setQuarter(e.target.value as never)} className="border rounded px-2 py-1">
@@ -69,10 +103,19 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
         <button onClick={() => window.print()} className="px-3 py-1 border rounded">Print</button>
       </div>
       <p className="text-xs text-slate-500">Rates: {report.source} ({report.effectiveDate})</p>
-      <table className="w-full text-sm">
-        <thead><tr className="text-left border-b"><th>State</th><th>Miles</th><th>Taxable Gal</th><th>Tax Paid</th><th>Net</th><th>Rate</th><th>Tax Due</th></tr></thead>
-        <tbody>{report.states.map(s => <tr key={s.state}><td>{s.state}</td><td>{s.taxableMiles}</td><td>{s.taxableGallons}</td><td>{s.taxPaidGallons}</td><td>{s.netGallons}</td><td>{s.rate}</td><td>${s.taxDue.toFixed(2)}</td></tr>)}</tbody>
-      </table>
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <tr><th className="text-left py-2 px-3">State</th><th className="text-right py-2 px-3">Miles</th><th className="text-right py-2 px-3">Taxable Gal</th><th className="text-right py-2 px-3">Tax Paid</th><th className="text-right py-2 px-3">Net</th><th className="text-right py-2 px-3">Rate</th><th className="text-right py-2 px-3">Tax Due</th></tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 tabular-nums">{report.states.map(s => (
+            <tr key={s.state}>
+              <td className="py-1.5 px-3 font-medium">{s.state}</td><td className="py-1.5 px-3 text-right">{s.taxableMiles}</td><td className="py-1.5 px-3 text-right">{s.taxableGallons}</td><td className="py-1.5 px-3 text-right">{s.taxPaidGallons}</td><td className="py-1.5 px-3 text-right">{s.netGallons}</td><td className="py-1.5 px-3 text-right">{s.rate}</td>
+              <td className={`py-1.5 px-3 text-right font-medium ${s.taxDue < 0 ? 'text-green-700' : ''}`}>${s.taxDue.toFixed(2)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
       <div className="font-semibold">Total {report.totalDue >= 0 ? 'due' : 'credit'}: ${Math.abs(report.totalDue).toFixed(2)} (MPG {report.mpg.toFixed(2)})</div>
       {report.excludedMiles.length > 0 && (
         <div className="text-sm text-slate-600 space-y-0.5" data-testid="ifta-excluded">

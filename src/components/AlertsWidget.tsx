@@ -130,9 +130,9 @@ const AlertsWidget: React.FC<AlertsWidgetProps> = ({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <h3 className="text-lg font-semibold text-slate-900">Alerts</h3>
-          {counts.total > 0 && (
+          {counts.actionable > 0 && (
             <span className="bg-red-100 text-red-700 text-xs font-semibold px-2 py-1 rounded-full">
-              {counts.total}
+              {counts.actionable}
             </span>
           )}
         </div>

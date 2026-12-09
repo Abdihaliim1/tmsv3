@@ -6,6 +6,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCompany } from '../context/CompanyContext';
 import ExportMenu from '../components/ExportMenu';
+import { useTenant } from '../context/TenantContext';
+import { auditCreate, auditUpdate } from '../data/audit';
 
 // Lazy load existing pages
 const SettingsPage = lazy(() => import('./Settings'));
@@ -67,6 +69,56 @@ interface MenuItem {
   icon: React.ReactNode;
   category: string;
 }
+
+const ClosedMonthsCard: React.FC = () => {
+  const { companyProfile, updateCompanyProfile } = useCompany();
+  const { user } = useAuth();
+  const { activeTenantId } = useTenant();
+  const [month, setMonth] = React.useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  });
+  const [note, setNote] = React.useState('');
+  const isAdmin = user?.role === 'admin';
+  const closed = companyProfile.closedMonths || {};
+  if (!isAdmin) return null;
+  const closeMonth = async () => {
+    if (!month) return;
+    const entry = { closedAt: new Date().toISOString(), closedBy: user?.uid || 'admin', note: note.trim() || undefined };
+    const next = { ...closed, [month]: entry };
+    await updateCompanyProfile({ closedMonths: next });
+    await auditCreate(activeTenantId || 'default', user?.uid || 'admin', user?.role || 'admin', 'closedMonth', month, entry, `Closed ${month}`);
+    setNote('');
+  };
+  const reopenMonth = async (key: string) => {
+    const reason = window.prompt(`Reason for reopening ${key}:`);
+    if (!reason?.trim()) return;
+    const next = { ...closed };
+    delete next[key];
+    await updateCompanyProfile({ closedMonths: next });
+    await auditUpdate(activeTenantId || 'default', user?.uid || 'admin', user?.role || 'admin', 'closedMonth', key, closed[key] as any, { reopenedReason: reason.trim() }, `Reopened ${key}: ${reason.trim()}`);
+  };
+  return (
+    <div className="mb-6 bg-white rounded-lg border border-slate-200 p-5">
+      <h2 className="text-lg font-semibold text-slate-900">Closed months</h2>
+      <p className="text-sm text-slate-500 mt-1">Money in a closed month cannot be changed until an admin reopens it.</p>
+      <div className="flex flex-wrap items-end gap-3 mt-3">
+        <div><label htmlFor="closed-month" className="block text-xs text-slate-600 mb-1">Month</label><input id="closed-month" type="month" value={month} onChange={e => setMonth(e.target.value)} className="border rounded px-3 py-2" /></div>
+        <div className="flex-1 min-w-[220px]"><label htmlFor="closed-note" className="block text-xs text-slate-600 mb-1">Note</label><input id="closed-note" value={note} onChange={e => setNote(e.target.value)} placeholder="P&L and IFTA checked" className="w-full border rounded px-3 py-2" /></div>
+        <button onClick={closeMonth} className="px-4 py-2 bg-amber-600 text-white rounded">Close month</button>
+      </div>
+      <div className="mt-3 space-y-2">
+        {Object.keys(closed).length === 0 && <p className="text-sm text-slate-500">No closed months.</p>}
+        {Object.entries(closed).sort().map(([key, entry]) => (
+          <div key={key} className="flex items-center justify-between border rounded px-3 py-2 text-sm">
+            <div><span className="font-medium">{key}</span>{entry.note ? <span className="text-slate-500"> - {entry.note}</span> : null}</div>
+            <button onClick={() => reopenMonth(key)} className="text-blue-600 hover:underline">Reopen</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 const SettingsMore: React.FC = () => {
   const [currentSubPage, setCurrentSubPage] = useState<SubPage>('menu');
@@ -336,6 +388,7 @@ const SettingsMore: React.FC = () => {
       </div>
 
       <div className="space-y-6">
+        <ClosedMonthsCard />
         {categories.map((category) => {
           const categoryItems = menuItems.filter((item) => item.category === category);
           if (categoryItems.length === 0) return null;

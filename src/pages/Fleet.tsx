@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useCompany } from '../context/CompanyContext';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
 import { fleetProfitDateDefaults } from '../utils/dateOnly';
 import { useTMS } from '../context/TMSContext';
@@ -6,8 +7,9 @@ import { Truck as TruckType, TruckStatus, TruckOwnership, NewTruckInput, Trailer
 import { useDebounce } from '../utils/debounce';
 import {
   getLoadMiles,
-  getLoadRevenue,
-  isRevenueLoadStatus,
+  isFinancialRevenueLoad,
+  getLoadBusinessDate,
+  getReportingRevenue,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   calculateFactoringAccrual,
@@ -36,6 +38,8 @@ const fmtMoney = (n: number) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const Fleet: React.FC = () => {
+  // Company setting: estimate the factoring fee on loads not factored yet (default on).
+  const factorAllLoads = useCompany()?.companyProfile?.factorAllLoads !== false;
   const {
     trucks, trailers, drivers, loads, employees, settlements, invoices, factoringCompanies,
     addTruck, updateTruck, deleteTruck, addTrailer, updateTrailer, deleteTrailer, addExpense, expenses,
@@ -250,12 +254,13 @@ const Fleet: React.FC = () => {
     const rows: TruckProfitRow[] = companyTrucks.map(truck => {
       const truckNumber = truck.number || truck.truckNumber || truck.id;
       const truckLoads = loads.filter(l => {
-        if (!isRevenueLoadStatus(l.status)) return false;
+        // Same loads as the P&L: TONU counts too.
+        if (!isFinancialRevenueLoad(l)) return false;
         const matchesTruck =
           l.truckId === truck.id ||
           (!!truckNumber && (l.truckNumber === truckNumber || l.truckNumber === truck.number));
         if (!matchesTruck) return false;
-        const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+        const d = getLoadBusinessDate(l);
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
@@ -270,7 +275,8 @@ const Fleet: React.FC = () => {
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
-      const revenue = truckLoads.reduce((sum, l) => sum + getLoadRevenue(l), 0);
+      // Broker-paid lumper is pass-through, as in the P&L.
+      const revenue = truckLoads.reduce((sum, l) => sum + getReportingRevenue(l), 0);
       const operatingExpenses = truckExpenses.reduce((sum, e) => {
         const amount = typeof e.amount === 'number' ? e.amount : parseFloat(String(e.amount ?? ''));
         return sum + (Number.isFinite(amount) ? amount : 0);
@@ -284,7 +290,8 @@ const Fleet: React.FC = () => {
       const factoringFees = calculateFactoringAccrual(
         truckLoads,
         invoices,
-        factoringCompanies
+        factoringCompanies,
+        { accrueUnfactored: factorAllLoads }
       ).total;
       const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =

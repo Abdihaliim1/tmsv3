@@ -1,19 +1,24 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 56 fixes, one commit each. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 92 fixes, one commit each, plus a CI workflow. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
-**Firestore rules: NOT changed.** No rules test found a hole.
+**FIRESTORE RULES CHANGED (T6t-83 d322a2f, T6t-86 5e2f0e8). Rules tests proved three holes:**
+1. A dispatcher could move a Delivered load to Cancelled by writing to the database directly (the app blocked it, the database did not).
+2. A closed month was locked only in the app; direct writes could still create, change or delete loads and expenses in it.
+3. An accountant could write any status (Available straight to Paid, In transit to Delivered, Dispatched to Cancelled) and payment fields on a load never delivered.
 
-## Fresh clone counts (clone of origin/rules/t6t at d333e11, then npm ci)
+The new rules close all three. tests/rules/t6t.rules.test.ts (11 tests, 6 fail on the old rules) and tests/rules/t6tAccountant.rules.test.ts (7 tests, 3 fail on the old rules). The accountant may now only: invoice (Delivered, BOL, Completed, TONU to Invoiced), record payment (Invoiced, Completed to Paid), undo an invoice (Invoiced or Paid back to Delivered), and close a delivered load (BOL, Completed). If your accountant also marks loads delivered or dispatched, tell me and I will add those moves. These rules reach the real system only when you deploy them yourself (step 4 below).
 
-| Check | Result | Baseline |
+## Counts now (rules/t6t at 2b6d5f6)
+
+| Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 523 pass, 2 fail (140 files) | 419 pass, 2 fail |
-| npx tsc --noEmit | 16 errors | 20 errors |
+| npx vitest run | 670 pass, 0 fail (189 files) | 419 pass, 2 fail |
+| npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
-| npm run test:rules | 13/13 pass | 13/13 |
+| npm run test:rules | 31/31 pass | 13/13 |
 
-The 2 failures are the same old ones (alertsService getAlertCounts, logger scoped async measure). Their expected values were not changed. tsc went from 20 to 16 because of T6t-2, 3 and 4.
+The 2 old failures are fixed in the code (T6t-79, T6t-80), not by changing their expected values. The same four checks now run on GitHub for every pull request (.github/workflows/checks.yml; emulators only, no secrets, no deploy).
 
 ## Results per area
 
@@ -101,12 +106,85 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-54 | 6fd7a7f | Factored invoice payments lower the balance and PDF; invoice list Total stays the invoice sum (L10 tester) | invoiceListTotal 2/2 with the tester's numbers, invoicePdfFactoredPartial 1/1 |
 | T6t-55 | 7007920 | Uploading a document in Edit Load keeps the dialog and unsaved edits (L10 tester) | AddLoadModalUpload 1/1 |
 | T6t-56 | 1775196 | IRP and IFTA state rows add up to the total shown (L10 tester) | StateMilesRounding 1/1 |
+| T6t-57 | 4abfad3 | Browser Back works between pages and reports; Back to Reports bar stays on screen | ReportsBack 1/2 |
+| merge | (merge) | rules/owner-driver merged (owner driver: no W-2 tax, optional dispatch fee) | its own tests |
+| T6t-58 | 7ad80d8 | Owner driver option only for company drivers | ownerDriver.t6t 1/1 |
+| T6t-59 | 2018bfa | Customer invoice no longer shows the factoring fee | invoicePdfNoFee 1/1 |
+| T6t-60 | 0331b45 | Warn before saving a load with a PO / broker reference already used for the same broker | AddLoadModalDuplicateRef 1/2 |
+| T6t-61 | b8fe3fd | Leaving a page with an unsaved load asks first (menu, Back, reload) | UnsavedGuard 2/2 |
+| T6t-62 | d819fa2 | Page filters remembered per browser tab | RememberFilters 1/1 |
+| merge | (merge) | rules/big-features merged (month close, profit per load, search everywhere) | its own tests |
+| T6t-63 | 3f527a6 | Month close locks only the month's numbers; funding, billing, payments and settlement links still work; one message | monthCloseScope 1/1 |
+| T6t-64 | a12a097 | Loads RPM is rate per mile (was profit per mile); profit includes a fuel estimate for company loads only | LoadsProfitColumns, loadProfitFix 2/4 |
+| T6t-65 | 2aff28c | Dashboard card: best and worst lanes, brokers and drivers by profit per mile | BestWorstCard 1/1 |
+| T6t-66 | 1e660ee | Search: headings per type, brokers and customers found, role limits fixed (drivers found none of their loads) | GlobalSearchGroups 2/2 |
+| T6t-67 | 15eab4e, 5b3e1af | Closed badge on monthly, quarterly and P&L reports (first version broke 12 report tests; fixed in the next commit) | ClosedBadge 1/2 |
+| T6t-68 | 371cef1 | Cancelled loads show no profit; their miles leave fleet MPG (found live) | LoadsProfitColumns 2/2 |
+| T6t-69 | e3705c2 | P&L redesigned: quick periods, comparison with previous period, cost chart; Print button works | ProfitLossPremium 1/2 |
+| T6t-70 | e621fed | All reports: quick periods and Print, settlement totals, IFTA filing status, find and pin reports | ReportsPremium 3/3, IFTAStatus 3/3 |
+| T6t-71 | 1102711 | Math audit: dispatcher commission now follows load edits (rate change kept the old commission) | mathAudit + commissionEdit 8/51 |
+| T6t-72 | 7afcb6e | Reports agree with P&L: Company Overview averages, Unit Revenue, Customer, Unit Operating Income | ReportsAgree, ReportsAgreeTonu 3/6, unitOperatingTonu 1/1 |
+| T6t-73 | 9925f20 | Unit Miles and MPG use the IRP date rule; Dispatcher Management and Fleet use P&L revenue | ReportsAgreeMiles 2/2, FleetRevenue 1/1 |
+| T6t-74 | bb604ee | Layover is not commissionable, like detention (owner decision) | mathAudit 1/51 |
+| T6t-75 | 933f130 | "We factor every load" setting (on by default) for the estimated factoring fee (owner decision) | mathAudit 1/53, FactorAllLoadsSetting 1/2 |
+| T6t-76 | 3bbb1ea | P&L spreadsheet amounts are whole cents (L10 bug 10) | ProfitLossCsvCents 1/1 |
+| T6t-77 | 298e5bc | Stored driver pay and commission follow the load (driver set, money edits, TONU by status); lifecycle integration test | steps 2, 3, 8 of loadLifecycle.integration |
+| T6t-78 | 60aaae0 | Profit per load agrees with the P&L (lumper paid back to an O/O, estimated factoring); O/O lifecycle integration test | step 7 of loadLifecycleOO.integration |
+| T6t-79 | 2da825b | Alert total counts every open alert; badges use the new actionable count (old failing test) | alertsService old test now passes |
+| T6t-80 | 68aa33b | Scoped logger timing messages keep their [Scope] tag (old failing test) | logger old test now passes |
+| T6t-81 | 6aa80d1 | Zero TypeScript errors (was 16) | TypeFixes.t6t |
+| T6t-82 | 0f61194 | A failed save shows one message with the real reason | saveFailOneMessage.t6t |
+| T6t-83 | d322a2f | RULES CHANGED: admin-only Delivered to Cancelled and closed month lock in the database | t6t.rules.test.ts, 6 of 11 fail on old rules |
+| T6t-84 | 18e0b5c | A save refused by the database shows a plain sentence, not raw rules text (found in the browser) | saveFailPermission.t6t |
+| T6t-85 | 72f8ef3 | Delivered load change log skips blank fields (found in the browser) | adjustmentLogBlanks.t6t |
+| T6t-86 | 5e2f0e8 | RULES CHANGED: accountant status and payment writes follow the billing steps (review finding) | t6tAccountant.rules, 3 of 7 fail on old rules |
+| T6t-87 | 012ee55 | Accountant status list shows only billing moves, same as the rules | accountantStatus.t6t |
+| T6t-88 | 454987d | A new load is factored only when "We factor every load" is on (review finding) | AddLoadModalFactorDefault.t6t |
+| T6t-89 | b10ada1 | Settlement check uses the same net formula as the calculation: taxes, lumper, owner dispatch fee (review finding) | settlementValidateFull.t6t |
+| T6t-90 | 1e06fb7 | Build no longer puts GEMINI_API_KEY into browser code (review finding) | viteConfigNoSecrets.t6t |
+| T6t-91 | a0c220d | Seed script refuses a non-local Auth host (review finding) | seedLocalOnly.t6t |
+| T6t-92 | 5d71ed7 | firebase-tools is a dev dependency, so test:rules works after npm ci (Java still needed) | rulesToolingInstalled.t6t |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
 T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
 
-After T6t-56 (local run, not a fresh clone): vitest 538 pass, 2 old fail; tsc 16; build passes.
+Fresh clone of rules/t6t at 933f130: vitest 648 pass, 2 old fail (176 files); tsc 16; build passes; test:rules 13/13. Live checks of month close, profit columns, best and worst card and search: QA-EVIDENCE/BigFeatures/.
+
+## Math audit (T6t-71 to T6t-73)
+
+`src/services/__tests__/mathAudit.t6t.test.ts` builds one month with every driver pay type, two dispatchers, TONU, an owner operator, the owner driver, broker and company lumper, cancelled and month-edge loads, factoring and expenses. It runs 50 checks against hand arithmetic written in the test. Separate tests render the P&L, Tax, Company Overview, Unit Revenue, Customer, Unit Operating Income, Unit Miles, Dispatcher Management and Fleet profit for the same month and check that they agree.
+
+Owner decisions, now built:
+- Layover is left out of the dispatcher percentage base, like detention (T6t-74). Loads already saved keep their stored commission until their money is edited.
+- Settings > "We factor every load" (on by default): on, reports estimate the factoring fee on loads not factored yet; off, a load costs a fee only when it is actually factored (T6t-75).
+
+## System integration tests (T6t-77, T6t-78)
+
+Two stories run through the real TMSContext functions the screens use (database replaced by a stand-in that records writes):
+- Company driver (`loadLifecycle.integration.t6t.test.tsx`, 15 steps): booking, driver and truck, dispatch, detention added, delivered, invoiced to the factor, funded, a load cancelled after dispatch, a TONU load, approved expenses, driver and dispatcher settlements as the Generate button makes them, no double settling, processed then paid, a late rate edit, then P&L, load profit and IFTA.
+- Owner operator (`loadLifecycleOO.integration.t6t.test.tsx`, 7 steps): lumper paid at the dock, company-paid fuel taken back, invoice paid in two parts, O/O settlement with insurance once a week, a second load added to the pending settlement, P&L and profit per load.
+
+Not covered by these two (covered elsewhere): database rules for each role (t6t.rules.test.ts and the browser role checks below), multi-stop trips from the Load Planner (T6t-47 test), month close (T6t-63 test).
+
+## Each role in a real browser (emulators, real database rules)
+
+Headless Chromium against the dev server and the Firestore emulator with seed:test data. Every result below was read back from the database, not only from the screen.
+
+| Role | What was done | Result |
+|---|---|---|
+| Admin | Full menu, Reports, Generate Settlement | all open |
+| Admin | Cancel delivered load T1012 | asks for a reason; saved as cancelled; reason in the change log |
+| Dispatcher | Status list on delivered load T1003 | no Cancelled option |
+| Dispatcher | Cancel in-transit load T1011 | saved as cancelled |
+| Dispatcher | Reports | open; no Generate Settlement |
+| Accountant | Change the rate of delivered load T1021 | refused by the database; rate unchanged; one message (now plain, T6t-84) |
+| Accountant | Status list on an in-transit load (checked by unit test after T6t-87, not in the browser) | only In transit; dispatch steps are not the accountant's |
+| Accountant | Generate a driver settlement for Walter Wage, week Nov 23 to 29 | ST-2026-1001 created as pending: gross $350.00, W-2 tax $60.03 (17.15%), net $289.97; load T1021 linked |
+| Driver | Loads, Trips, Load Planner, Dispatch Board, Dashboard | sees only own loads (6), no Edit, no Reports or Invoices, no money, no other drivers |
+| Viewer | Same pages | no Edit, no money, no driver names |
+
+No console errors in any role. Two small issues found and fixed (T6t-84, T6t-85).
 
 ## Not tested, and why
 
@@ -141,20 +219,19 @@ How the TONU option works:
 
 ## Open risks (not fixed)
 
-- **Firestore rules are not changed.** The admin-only Delivered to Cancelled rule is enforced in the app, not in the database rules. A dispatcher writing to the database directly is not blocked. Adding it to the rules is a rules change and needs a deploy by you.
+- **Firestore rules are changed in this branch but not deployed.** Until you deploy them, the live database still has all three holes (T6t-83, T6t-86).
 - An accountant cannot mark a load TONU when it has stored driver pay. The database rules refuse the pay fields for that role. Admins and dispatchers can.
-- The invoice PDF prints the factoring fee as a line the customer sees. Not changed; tell me if it should be hidden.
 - An IFTA rate table saved before T6t-49 is used only for its own quarter. Re-enter rates in Settings for other quarters.
 - Generate Settlement stops with no message if the selected payee is not in the employee list (rare).
 
-Known items you said not to fix now: saved settlement dates are load dates; a user's role is one value across companies; rules still let company members read loads, and the rules fix is not deployed.
+Known items you said not to fix now: saved settlement dates are load dates; a user's role is one value across companies; rules still let company members read loads.
 
 Dead code: invoiceGenerator.ts and settlementCalculator.ts are used only by tests. FactoringCompanies.tsx is not routed.
 
 ## Go-live steps for the owner (I did none of these)
 
 1. Review the branch: compare rules/t6t with main on GitHub and read the commits.
-2. Run the checks on your machine: `npm ci`, `npx vitest run`, `npx tsc --noEmit`, `npm run build`, `npm run test:rules`.
+2. Check that the Checks run on the pull request is green (or run on your machine: `npm ci`, `npx vitest run`, `npx tsc --noEmit`, `npm run build`, `npm run test:rules`; rules tests need Java).
 3. Merge rules/t6t into main yourself.
 4. Deploy the Firestore rules: `firebase deploy --only firestore:rules --project somtms-fec81`
 5. Build and deploy hosting: `npm run build`, then `firebase deploy --only hosting --project somtms-fec81`

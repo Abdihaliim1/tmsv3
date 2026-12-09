@@ -401,3 +401,18 @@ export function alertOnce(error: unknown, message: string): void {
   if (error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified) return;
   notifications.error(message);
 }
+
+/**
+ * The text to show when a save fails. A database refusal (permission-denied)
+ * comes back as raw rules text such as "evaluation error at L183"; show a plain
+ * sentence instead. Other errors keep their own message (for example
+ * "This load was changed by someone else").
+ */
+export function saveFailMessage(error: unknown, fallback: string): string {
+  const code = error && typeof error === 'object' ? String((error as { code?: unknown }).code ?? '') : '';
+  const msg = error instanceof Error ? error.message : '';
+  if (/permission-denied|PERMISSION_DENIED/.test(code) || /Missing or insufficient permissions|evaluation error at L\d+/i.test(msg)) {
+    return 'You do not have permission to make this change, or the month is closed. Nothing was saved.';
+  }
+  return msg || fallback;
+}

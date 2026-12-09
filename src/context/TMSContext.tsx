@@ -63,6 +63,8 @@ import {
   computeStoredDriverPayFields,
   isTonuLoad,
   calculateLoadGrandTotal,
+  dispatcherCommissionForUpdate,
+  driverPayForUpdate,
   getDispatcherAssignmentFields,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
@@ -78,6 +80,9 @@ import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles'
 import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
+import { notifications, saveFailMessage } from '../services/notifications';
+import { closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey, loadUpdateIsLocked, loadStatusChangeIsLocked, expenseUpdateIsLocked } from '../services/monthClose';
+import { useOptionalCompany } from './CompanyContext';
 import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
 import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
@@ -328,6 +333,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
 };
 
 const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({ children, tenantId }) => {
+  const companyProfile = useOptionalCompany()?.companyProfile;
   // Get current user from Firebase Auth for tracking changes
   const { user: authUser } = useAuth();
 
@@ -338,6 +344,19 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  // One message per refusal: shown here, and marked so page catches do not show it again.
+  const guardClosedMonth = (key: string | null) => {
+    if (!isMonthClosed(companyProfile, key)) return;
+    const message = closedMonthMessage(key!);
+    notifications.error(message);
+    const error = new Error(message) as Error & { userNotified?: boolean };
+    error.userNotified = true;
+    throw error;
+  };
+  /** For functions that return nothing: true (and the message shown) when the month is closed. */
+  const closedMonthBlocks = (key: string | null): boolean => {
+    try { guardClosedMonth(key); return false; } catch { return true; }
+  };
   const invoicesRef = React.useRef<Invoice[]>([]);
   invoicesRef.current = invoices;
   const [settlements, setSettlements] = useState<Settlement[]>([]);
@@ -654,6 +673,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addLoad = async (input: NewLoadInput) => {
+    guardClosedMonth(monthKeyOf(input.deliveryDate || input.pickupDate));
     const rateCheck = validateLoadRate(input.rate, String(input.status));
     if (!rateCheck.ok) throw new Error(rateCheck.error);
     for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
@@ -812,6 +832,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateLoad = async (id: string, updates: Partial<Load>, reason?: string): Promise<void> => {
+    const guardLoad = loads.find(l => l.id === id);
+    // Billing, payment, funding, settlement links and documents stay allowed in a closed month.
+    if (guardLoad && loadUpdateIsLocked(guardLoad, updates)) {
+      try {
+        guardClosedMonth(loadMonthKey(guardLoad));
+        if (updates.deliveryDate || updates.pickupDate) guardClosedMonth(monthKeyOf(updates.deliveryDate || updates.pickupDate));
+      } catch (error) { return Promise.reject(error); }
+    }
     const oldLoad = loads.find(l => l.id === id);
     if (!oldLoad) return Promise.reject(new Error('Load not found'));
     try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
@@ -953,7 +981,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         const oldValue = (oldLoad as any)[key];
         const newValue = (sanitizedUpdates as any)[key];
 
-        // Only log if value actually changed
+        // Only log if value actually changed. A missing value and an empty
+        // form field ('' or null) are the same, not a change.
+        const isBlank = (v: unknown) => v === undefined || v === null || v === '';
+        if (isBlank(oldValue) && isBlank(newValue)) return;
         if (oldValue !== newValue && JSON.stringify(oldValue) !== JSON.stringify(newValue)) {
           adjustmentEntries.push({
             id: generateStopId(),
@@ -982,13 +1013,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const dispatcher = nextDispatcherId
       ? employees.find(e => e.id === nextDispatcherId)
       : null;
-    const commissionPatch =
-      sanitizedUpdates.dispatcherId ||
-      sanitizedUpdates.dispatcherCommissionType ||
-      sanitizedUpdates.dispatcherCommissionRate !== undefined ||
-      (!oldLoad.dispatcherCommissionAmount && nextDispatcherId)
-        ? withDispatcherCommission({ ...oldLoad, ...sanitizedUpdates }, dispatcher)
-        : {};
+    // Commission follows the load: new money, miles, status or dispatcher means a new amount.
+    const commissionPatch = {
+      ...(sanitizedUpdates.dispatcherId && dispatcher ? { dispatcherName: getDispatcherAssignmentFields(dispatcher).dispatcherName } : {}),
+      ...dispatcherCommissionForUpdate(oldLoad, sanitizedUpdates, dispatcher),
+    };
 
     // Append statusHistory when status changes via generic edit (same trail as updateLoadStatus)
     let statusHistory = oldLoad.statusHistory || [];
@@ -1014,6 +1043,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...commissionPatch,
       ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
       ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
+      // Stored driver pay follows the load (new driver, money, miles or status).
+      ...driverPayForUpdate(oldLoad, sanitizedUpdates, {
+        ...oldLoad, ...sanitizedUpdates, ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
+        ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load), statusHistory,
+      } as Load, drivers.find(d => d.id === (sanitizedUpdates.driverId ?? oldLoad.driverId))),
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
       isLocked: shouldLock
@@ -1201,7 +1235,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (error) {
       // Rollback optimistic update
       setLoads(prev => prev.map(load => load.id === id ? oldLoad : load));
-      alert(error instanceof Error ? error.message : 'Failed to save load.');
+      // One message with the real reason (for example "changed by someone else"),
+      // marked as shown so the page does not show it again.
+      const alreadyShown = !!(error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified);
+      if (!alreadyShown) notifications.error(saveFailMessage(error, 'Failed to save load.'));
+      if (error && typeof error === 'object') (error as { userNotified?: boolean }).userNotified = true;
 
       errorHandler.handle(
         error,
@@ -1211,7 +1249,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           userId: authUser?.uid,
           metadata: { loadId: id, loadNumber: oldLoad.loadNumber },
         },
-        { severity: ErrorSeverity.HIGH }
+        { severity: ErrorSeverity.HIGH, notifyUser: false }
       );
 
       throw error;
@@ -1236,6 +1274,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     newStatus: LoadStatus,
     statusChangeInfo: StatusChangeInfo
   ): Promise<void> => {
+    if (loadStatusChangeIsLocked(newStatus)) {
+      try { guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {})); } catch (error) { return Promise.reject(error); }
+    }
     const load = loads.find(l => l.id === id);
     if (!load) {
       return Promise.reject(new Error('Load not found'));
@@ -1306,6 +1347,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     Object.assign(updates, tonuStoredPayPatch(load, { ...load, ...updates } as Load));
     Object.assign(updates, tonuBillPatch(load, { ...load, ...updates } as Load));
+    // A status change (for example to TONU) can change pay and commission: keep the stored amounts right.
+    Object.assign(updates, driverPayForUpdate(load, { status: newStatus }, { ...load, ...updates } as Load, drivers.find(d => d.id === load.driverId)));
+    Object.assign(updates, dispatcherCommissionForUpdate(load, { status: newStatus, ...(updates.grandTotal !== undefined ? { grandTotal: updates.grandTotal } : {}) }, employees.find(e => e.id === load.dispatcherId)));
 
     // Log the status change
     logger.info('[TMSContext] Load status changed', {
@@ -1404,6 +1448,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteLoad = async (id: string, _force: boolean = false) => {
+    guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {}));
     const load = loads.find(l => l.id === id);
     if (!load) return;
 
@@ -1810,6 +1855,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
+    guardClosedMonth(monthKeyOf(input.date));
     input = inferInvoiceFactoring(input, loads);
     const amountCheck = validateInvoiceAmount(input.amount);
     if (!amountCheck.ok) throw new Error(amountCheck.error);
@@ -2120,6 +2166,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateInvoice = async (id: string, updates: Partial<Invoice>): Promise<boolean> => {
+    guardClosedMonth(monthKeyOf(invoicesRef.current.find(i => i.id === id)?.date));
+    if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
     const currentInvoice = invoicesRef.current.find(i => i.id === id);
     if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return false; }
     const invoice = invoicesRef.current.find(inv => inv.id === id);
@@ -2239,6 +2287,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteInvoice = (id: string, force: boolean = false) => {
+    if (closedMonthBlocks(monthKeyOf(invoices.find(i => i.id === id)?.date))) return;
     const targetInvoice = invoices.find(i => i.id === id);
     if (targetInvoice && !canMutateInvoice(targetInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
@@ -2330,6 +2379,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     input: Omit<Settlement, 'id'>,
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ): Promise<string> => {
+    guardClosedMonth(settlementMonthKey(input));
     const settlementId = generateShortId();
     let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
@@ -2441,6 +2491,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
+    if (updates.periodEnd && closedMonthBlocks(settlementMonthKey({ periodEnd: updates.periodEnd }))) return;
     const settlement = settlements.find(s => s.id === id);
     if (settlement) {
       try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2490,6 +2542,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteSettlement = (id: string, force: boolean = false) => {
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
     try { assertSettlementMutable(settlement.status); } catch (error) {
@@ -2576,6 +2629,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addExpense = async (input: NewExpenseInput): Promise<void> => {
+    guardClosedMonth(monthKeyOf(input.date));
     const amountCheck = validateNonNegative(input.amount, 'Expense amount');
     if (!amountCheck.ok) throw new Error(amountCheck.error);
     const newExpense: Expense = {
@@ -2622,6 +2676,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (!expense) {
       throw new Error('Expense not found');
     }
+    // Linking to a settlement, notes and receipts stay allowed in a closed month.
+    if (expenseUpdateIsLocked(updates as Record<string, unknown>)) {
+      guardClosedMonth(monthKeyOf(expense.date));
+      if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
+    }
 
     const clearFields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'> = [];
     const merged: Expense = { ...expense, updatedAt: new Date().toISOString() };
@@ -2664,6 +2723,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteExpense = async (id: string) => {
+    guardClosedMonth(monthKeyOf(expenses.find(e => e.id === id)?.date));
     const previous = expenses;
     setExpenses(prev => prev.filter(expense => expense.id !== id));
     try {
@@ -4068,7 +4128,7 @@ export const useTMS = () => {
         deleteTaskById: () => { },
         searchTerm: '',
         setSearchTerm: () => { },
-      } as TMSContextType;
+      } as unknown as TMSContextType;
     }
     throw new Error('useTMS must be used within a TMSProvider');
   }

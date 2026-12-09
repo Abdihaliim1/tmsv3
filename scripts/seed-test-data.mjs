@@ -14,6 +14,10 @@ if (!FIRESTORE_HOST.startsWith('127.0.0.1') && !FIRESTORE_HOST.startsWith('local
   console.error('Refusing to seed a non-local Firestore host:', FIRESTORE_HOST);
   process.exit(1);
 }
+if (!AUTH_HOST.startsWith('127.0.0.1') && !AUTH_HOST.startsWith('localhost')) {
+  console.error('Refusing to seed a non-local Auth host:', AUTH_HOST);
+  process.exit(1);
+}
 
 admin.initializeApp({ projectId: PROJECT });
 const db = admin.firestore();

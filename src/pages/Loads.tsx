@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useCompany } from '../context/CompanyContext';
+import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import {
   Calendar, Plus, Search, Eye, Edit, Copy, ChevronLeft, ChevronRight,
@@ -11,9 +13,10 @@ import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
-import { matchesDeliveryFilter, deliveryDateSortKey } from '../services/loadSearch';
+import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
 // ============================================================================
 // Helper Functions
@@ -57,6 +60,9 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
       [LoadStatus.Completed]: 'bg-purple-100 text-purple-700',
       [LoadStatus.Cancelled]: 'bg-red-100 text-red-700',
       [LoadStatus.TONU]: 'bg-orange-100 text-orange-700',
+      [LoadStatus.DeliveredWithBOL]: 'bg-green-100 text-green-700',
+      [LoadStatus.Invoiced]: 'bg-indigo-100 text-indigo-700',
+      [LoadStatus.Paid]: 'bg-emerald-100 text-emerald-700',
     };
     return colors[status] || 'bg-slate-100 text-slate-700';
   };
@@ -723,19 +729,44 @@ interface LoadsProps {
 }
 
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
-  const { loads, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
+  const { loads, drivers, invoices, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
 
   // State
-  const [deliveryFilter, setDeliveryFilter] = useState<'future' | 'today' | 'past' | 'all'>('today');
+  const [deliveryFilter, setDeliveryFilter] = useRememberedState<'future' | 'today' | 'past' | 'all'>('loads.delivery', 'today');
   const [alertLoadIds, setAlertLoadIds] = useState<string[] | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
+
+  // "We factor every load" on: the profit shows the estimated factoring fee, as the P&L does.
+  const companyForProfit = useCompany()?.companyProfile;
+  const estimateFactoringPercent = companyForProfit?.factorAllLoads !== false ? (companyForProfit?.factoringFeePercent || 2.5) : 0;
+  // Profit and rate per mile for each load, worked out once per data change.
+  const profitByLoadId = useMemo(() => {
+    if (limitedRole) return {} as Record<string, ReturnType<typeof calculateLoadProfit>>;
+    const driverById = new Map(drivers.map(d => [d.id, d]));
+    const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
+    const fleetMpg = estimateFleetMpg(loads, fuelExpenses, l => driverById.get(l.driverId || '')?.type !== 'OwnerOperator');
+    const out: Record<string, ReturnType<typeof calculateLoadProfit>> = {};
+    for (const load of loads) {
+      // A cancelled load earns nothing and costs nothing: no profit shown.
+      if (String(load.status) === 'cancelled') continue;
+      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
+    }
+    return out;
+  }, [limitedRole, loads, drivers, invoices, factoringCompanies, expenses, estimateFactoringPercent]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
+  useEffect(() => {
+    const id = sessionStorage.getItem('openLoadId');
+    if (!id) return;
+    sessionStorage.removeItem('openLoadId');
+    const target = loads.find(l => l.id === id);
+    if (target) setViewingLoad(target);
+  }, [loads]);
   const [editingLoad, setEditingLoad] = useState<Load | null>(null);
 
   // Consume Dashboard alert / selected-load navigation keys
@@ -873,6 +904,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       [LoadStatus.Completed]: 'text-purple-600',
       [LoadStatus.Cancelled]: 'text-red-600',
       [LoadStatus.TONU]: 'text-orange-600',
+      [LoadStatus.DeliveredWithBOL]: 'text-green-600',
+      [LoadStatus.Invoiced]: 'text-indigo-600',
+      [LoadStatus.Paid]: 'text-emerald-600',
     };
     return colors[status] || 'text-slate-600';
   };
@@ -1010,7 +1044,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <div key={load.id} className="p-4 space-y-2" data-testid="load-card">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-blue-600">{load.loadNumber}</span>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>{isLateNotDelivered(load) && <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Late: not delivered</span>}
               </div>
               <p className="text-sm text-slate-600">{load.customerName || '—'} · {load.driverName || 'Unassigned'}</p>
               <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
@@ -1037,6 +1071,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">From</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">To</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">BOL</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Profit</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">RPM</th>
                 <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Total</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Actions</th>
               </tr>
@@ -1044,7 +1080,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <tbody className="divide-y divide-slate-200">
               {paginatedLoads.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={15} className="px-4 py-12 text-center text-slate-500">
                     <Box size={40} className="mx-auto mb-2 text-slate-300" />
                     <p>No loads found for this filter.</p>
                     <p className="text-sm mt-1">Loads are created when trips are dispatched from the Load Planner.</p>
@@ -1073,6 +1109,11 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       <span className={`font-medium ${getStatusColor(load.status)}`}>
                         {load.status.replace('_', ' ').charAt(0).toUpperCase() + load.status.replace('_', ' ').slice(1)}
                       </span>
+                      {isLateNotDelivered(load) && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700" title="Delivery date has passed but the load is not marked delivered">
+                          Late: not delivered
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {formatDate(load.pickupDate)}
@@ -1097,6 +1138,19 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {load.bolNumber || '-'}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-right font-medium">
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : (
+                        <span
+                          className={profitByLoadId[load.id].profit >= 0 ? 'text-green-700' : 'text-red-700'}
+                          title={`Profit per mile ${formatCurrency(profitByLoadId[load.id].profitPerMile)}${profitByLoadId[load.id].fuelEstimate != null ? `, includes fuel estimate ${formatCurrency(profitByLoadId[load.id].fuelEstimate || 0)}` : ', no fuel estimate (no fuel data)'}`}
+                        >
+                          {formatCurrency(profitByLoadId[load.id].profit)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-600 text-right">
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : formatCurrency(profitByLoadId[load.id].ratePerMile)}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
                       {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}

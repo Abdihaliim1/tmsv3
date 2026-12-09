@@ -78,7 +78,8 @@ export function getDispatcherCommissionBaseAmount(
   if (base === 'linehaul') {
     return { base, amount: roundMoney(coerceMoney(load.rate)) };
   }
-  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount)) };
+  // Detention and layover go 100% to the driver and lumper is pass-through: none earn the dispatcher commission.
+  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount) - coerceMoney(load.layoverAmount)) };
 }
 
 /**
@@ -463,6 +464,8 @@ export function calculatePeriodFinancials(input: {
   periodEnd: Date;
   trucks?: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>;
   defaultFactoringFeePercent?: number;
+  /** Company setting: estimate the factoring fee on loads not factored yet (default true). */
+  accrueUnfactoredFactoring?: boolean;
   today?: Date;
 }): PeriodFinancials {
   const {
@@ -504,6 +507,7 @@ export function calculatePeriodFinancials(input: {
   const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
   const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
     defaultFeePercent: defaultFactoringFeePercent,
+    accrueUnfactored: input.accrueUnfactoredFactoring,
   });
   const accruedDispatcher = calculateAccruedDispatcherCommission(
     revenueLoads,
@@ -680,7 +684,7 @@ export function calculateFactoringAccrual(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = [],
-  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number }
+  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number; accrueUnfactored?: boolean }
 ): FactoringAccrualResult {
   const defaultFeePercent =
     opts?.defaultFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies);
@@ -738,9 +742,12 @@ export function calculateFactoringAccrual(
   });
   orphanLoads.forEach(load => { byLoadId[load.id] = roundMoney(resolveLoadFactoringFee(load, null, factoringCompanies)); });
   let accruedFees = 0;
+  // Company setting "factor every load" (default on): loads not factored yet carry the
+  // default fee as an estimate. Off: a load not factored costs no factoring fee.
+  const accrueUnfactored = opts?.accrueUnfactored !== false;
   unfactoredLoads.forEach(load => {
     const revenue = roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
-    const fee = roundMoney(revenue * (defaultFeePercent / 100));
+    const fee = accrueUnfactored ? roundMoney(revenue * (defaultFeePercent / 100)) : 0;
     byLoadId[load.id] = fee;
     accruedFees = roundMoney(accruedFees + fee);
   });
@@ -1355,6 +1362,7 @@ export function calculateAccruedDriverPay(
 /**
  * Calculate period driver pay (settled lines + estimates for unsettled loads).
  */
+/** @deprecated Not used by any screen; the P&L uses calculatePeriodFinancials. */
 export function calculatePeriodDriverPay(
   loads: Load[],
   settlements: Settlement[],
@@ -1362,17 +1370,8 @@ export function calculatePeriodDriverPay(
   periodEnd: Date,
   drivers: Driver[]
 ): number {
-  const periodLoads = loads.filter(load => {
-    const isDelivered =
-      load.status === 'delivered' ||
-      load.status === 'completed' ||
-      load.status === LoadStatus.Delivered ||
-      load.status === LoadStatus.Completed;
-    if (!isDelivered || !load.driverId) return false;
-    const deliveryDate = new Date(load.deliveryDate || load.pickupDate || '');
-    if (isNaN(deliveryDate.getTime())) return false;
-    return deliveryDate >= periodStart && deliveryDate <= periodEnd;
-  });
+  // Same loads and local dates as the P&L (older copy counted only delivered and completed).
+  const periodLoads = filterRevenueLoadsInPeriod(loads, periodStart, periodEnd).filter(load => !!load.driverId);
 
   return calculateAccruedDriverPay(periodLoads, settlements, drivers).total;
 }
@@ -1451,6 +1450,7 @@ export function calculateAccruedDispatcherCommission(
 /**
  * Calculate period profit (revenue - driver pay - expenses)
  */
+/** @deprecated Not used by any screen; use calculatePeriodFinancials (the P&L). */
 export function calculatePeriodProfit(
   loads: Load[],
   expenses: Expense[],
@@ -1483,5 +1483,67 @@ export function calculatePeriodProfit(
 /** Dispatcher commission for display: no dispatcher pay on TONU, else stored amount. */
 export function getLoadDispatcherCommissionAmount(load: Load): number {
   if (isTonuLoad(load)) return 0;
-  return Number(load.dispatcherCommissionAmount) || 0;
+  const stored = Number(load.dispatcherCommissionAmount) || 0;
+  if (stored > 0) return stored;
+  // Not stored yet: work it out from the load's own commission type and rate.
+  return resolveDispatcherCommission(load).amount;
+}
+
+const DRIVER_PAY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status', 'driverId'] as const;
+
+/**
+ * Stored driver pay for a load edit. Pay follows the load: it is worked out
+ * when a driver is set and again when the money, miles, status or driver
+ * change, so a settlement never uses an old amount. Pay set in the edit
+ * itself (the Edit Load form works it out) is kept as sent.
+ */
+export function driverPayForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  nextLoad: Load,
+  driver: Driver | undefined | null
+): Partial<Load> {
+  if (updates.driverTotalGross !== undefined || updates.driverBasePay !== undefined) return {};
+  if (!nextLoad.driverId || !driver) return {};
+  const changed = DRIVER_PAY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !(Number(oldLoad.driverTotalGross) > 0);
+  if (!changed && !missing) return {};
+  return computeStoredDriverPayFields(nextLoad, driver);
+}
+
+const COMMISSION_MONEY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'lumperAmount', 'lumperFee', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status'] as const;
+
+/**
+ * Commission fields for a load edit. The stored amount follows the load: it is
+ * worked out again when the money (or miles, or status) changes, and a new
+ * dispatcher brings his own type and rate unless the edit sets them. An amount
+ * set in the edit itself is kept as typed.
+ */
+export function dispatcherCommissionForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  dispatcher: Employee | undefined | null
+): Partial<Load> {
+  if (updates.dispatcherCommissionAmount !== undefined) return {};
+  const nextDispatcherId = updates.dispatcherId !== undefined ? updates.dispatcherId : oldLoad.dispatcherId;
+  const dispatcherChanged = updates.dispatcherId !== undefined && updates.dispatcherId !== oldLoad.dispatcherId;
+  const termsChanged = updates.dispatcherCommissionType !== undefined || updates.dispatcherCommissionRate !== undefined;
+  const moneyChanged = COMMISSION_MONEY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !oldLoad.dispatcherCommissionAmount && !!nextDispatcherId;
+  if (!dispatcherChanged && !termsChanged && !moneyChanged && !missing) return {};
+  if (!nextDispatcherId) return dispatcherChanged ? { dispatcherCommissionAmount: 0 } : {};
+  const merged = { ...oldLoad, ...updates, dispatcherCommissionAmount: undefined } as Load;
+  // New money without a new total in the edit: use the new total, not the stored old one.
+  if (moneyChanged && updates.grandTotal === undefined) merged.grandTotal = calculateLoadGrandTotal(merged);
+  if (dispatcherChanged && !termsChanged) {
+    merged.dispatcherCommissionType = undefined;
+    merged.dispatcherCommissionRate = undefined;
+  }
+  const resolved = resolveDispatcherCommission(merged, dispatcher, { ignoreStored: true });
+  if (!resolved.type) return {};
+  return {
+    dispatcherCommissionType: resolved.type,
+    dispatcherCommissionRate: resolved.rate,
+    dispatcherCommissionAmount: resolved.amount,
+  };
 }

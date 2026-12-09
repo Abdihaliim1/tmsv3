@@ -1,7 +1,7 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
-import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
+import { isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
   calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
-  isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
+  isCompanyRecognizedExpense } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -11,11 +11,12 @@ export type UnitOperatingRow = { id:string; label:string; revenue:number; expens
 export function buildUnitOperatingRows(input: {
   loads:Load[]; trucks:Truck[]; expenses:Expense[]; drivers:Driver[]; employees:Employee[];
   settlements:Settlement[]; invoices:Invoice[]; factoringCompanies:Array<{id:string;feePercentage?:number}>;
-  periodStart:Date; periodEnd:Date;
+  periodStart:Date; periodEnd:Date; accrueUnfactoredFactoring?: boolean;
 }): { rows: UnitOperatingRow[]; totals: {revenue:number;expenses:number;driver:number;dispatcher:number;factoring:number;net:number} } {
   const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
   const periodLoads = loads.filter(l => {
-    if (!isRevenueLoadStatus(l.status)) return false;
+    // Same loads as the P&L: TONU loads count too.
+    if (!isFinancialRevenueLoad(l)) return false;
     const d = getLoadBusinessDate(l);
     return !!d && d >= periodStart && d <= periodEnd;
   });
@@ -24,7 +25,7 @@ export function buildUnitOperatingRows(input: {
     const d = tryParseDateOnlyLocal(String(e.date || e.createdAt || ''));
     return !!d && d >= periodStart && d <= periodEnd;
   });
-  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies);
+  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, { accrueUnfactored: input.accrueUnfactoredFactoring });
   const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
   const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
   const by = new Map<string, UnitOperatingRow>();

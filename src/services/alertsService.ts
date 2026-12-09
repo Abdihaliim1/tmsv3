@@ -350,17 +350,20 @@ export function getAlertCounts(alerts: Alert[]): {
   critical: number;
   warning: number;
   info: number;
+  /** Every open alert (the All tab). */
   total: number;
+  /** Critical + warning only: what needs action (dashboard badges). */
+  actionable: number;
 } {
   const critical = alerts.filter(a => a.severity === 'critical' && !a.acknowledged).length;
   const warning = alerts.filter(a => a.severity === 'warning' && !a.acknowledged).length;
   const info = alerts.filter(a => a.severity === 'info' && !a.acknowledged).length;
-  // Dashboard badge = actionable alerts only (exclude info noise)
   return {
     critical,
     warning,
     info,
-    total: critical + warning,
+    total: critical + warning + info,
+    actionable: critical + warning,
   };
 }
 

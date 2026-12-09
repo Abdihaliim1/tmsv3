@@ -16,7 +16,7 @@ interface MobileBottomNavProps {
 const items: Array<{
   page: PageType;
   label: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: number | string; className?: string }>;
   match?: PageType[];
 }> = [
   { page: 'Dashboard', label: 'Home', icon: LayoutDashboard },

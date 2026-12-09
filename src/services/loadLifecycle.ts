@@ -44,13 +44,28 @@ export function isAdminOnlyTransition(from: LoadStatus | string, to: LoadStatus 
 }
 
 /**
+ * The accountant moves a load only along the billing steps (same list as
+ * accountantStatusOk in firestore.rules). Dispatch steps and cancelling are not theirs.
+ */
+const ACCOUNTANT_MOVES = new Set([
+  'delivered>invoiced', 'delivered_with_bol>invoiced', 'completed>invoiced', 'tonu>invoiced',
+  'invoiced>paid', 'completed>paid',
+  'invoiced>delivered', 'paid>delivered',
+  'delivered>delivered_with_bol', 'delivered>completed', 'delivered_with_bol>completed',
+]);
+export function isAccountantMove(from: LoadStatus | string, to: LoadStatus | string): boolean {
+  return from === to || ACCOUNTANT_MOVES.has(`${from}>${to}`);
+}
+
+/**
  * Current status plus legally allowed next statuses (for status dropdowns).
  * Pass the user's role to hide admin-only moves from other roles.
  */
 export function getAllowedLoadStatusOptions(from: LoadStatus | string, role?: string): LoadStatus[] {
   const fromStatus = from as LoadStatus;
   const next = (ALLOWED_TRANSITIONS[fromStatus] || []).filter(
-    to => role === undefined || role === 'admin' || !isAdminOnlyTransition(fromStatus, to)
+    to => (role === undefined || role === 'admin' || !isAdminOnlyTransition(fromStatus, to)) &&
+      (role !== 'accountant' || isAccountantMove(fromStatus, to))
   );
   const options = [fromStatus, ...next];
   return Array.from(new Set(options));
@@ -64,6 +79,9 @@ export function canTransitionLoadStatus(
   if (from === to) return { ok: true };
   if (role !== undefined && role !== 'admin' && isAdminOnlyTransition(from, to)) {
     return { ok: false, reason: 'Only an admin can cancel a delivered load.' };
+  }
+  if (role === 'accountant' && !isAccountantMove(from, to)) {
+    return { ok: false, reason: 'An accountant can only invoice, record payment or close a delivered load.' };
   }
 
   const fromStatus = from as LoadStatus;

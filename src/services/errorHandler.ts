@@ -62,6 +62,11 @@ class ErrorHandlerService {
     if (notifyUser) {
       this.notifyUser(appError);
       appError.userNotified = true;
+      // Callers often rethrow the original error: mark it too, so a page's
+      // catch (alertOnce) does not show the same failure a second time.
+      if (error && typeof error === 'object') {
+        try { (error as { userNotified?: boolean }).userNotified = true; } catch { /* frozen object */ }
+      }
     }
 
     // Report to external service in production
