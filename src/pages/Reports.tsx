@@ -458,6 +458,7 @@ const Reports: React.FC = () => {
       calculatedPay: number;
       settledPay: number;
       unsettledPay: number;
+      loadsSettled: number;
       deductions: number;
       netPay: number;
       driverName: string;
@@ -472,6 +473,7 @@ const Reports: React.FC = () => {
             calculatedPay: 0,
             settledPay: 0,
             unsettledPay: 0,
+            loadsSettled: 0,
             deductions: 0,
             netPay: 0,
             driverName: load.driverName,
@@ -486,6 +488,7 @@ const Reports: React.FC = () => {
         driverReports[load.driverId].calculatedPay += pay;
         if (settled) {
           driverReports[load.driverId].settledPay += pay;
+          driverReports[load.driverId].loadsSettled += 1;
         } else {
           driverReports[load.driverId].unsettledPay += pay;
         }
@@ -1229,26 +1232,23 @@ const Reports: React.FC = () => {
       {currentTab === 'drivers' && (
         <div className="space-y-6">
           <div className="bg-white rounded-lg p-6 border border-slate-200 shadow-sm">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Driver Performance Metrics</h3>
+            <h3 className="text-lg font-semibold text-slate-900 mb-1">Driver Performance Metrics</h3>
+            <p className="text-sm text-slate-500 mb-4">Revenue and driver pay earned per driver, in dollars.</p>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
+                {/* Dollars only, on one scale. Miles and loads are in the table below. */}
                 <BarChart data={Object.values(reportData.driverReports || {}).map((report: any) => ({
                   name: report.driverName,
-                  miles: report.milesCompleted,
-                  revenue: report.revenue,
-                  loads: report.loadsCompleted,
-                  pay: report.calculatedPay,
+                  revenue: Math.round(report.revenue * 100) / 100,
+                  pay: Math.round(report.calculatedPay * 100) / 100,
                 }))}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} tick={{ fill: '#64748b', fontSize: 10 }} />
-                  <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <Tooltip />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`} />
+                  <Tooltip formatter={(v: number) => formatCurrency(v)} />
                   <Legend />
-                  <Bar yAxisId="left" dataKey="miles" fill="#3b82f6" name="Miles" />
-                  <Bar yAxisId="left" dataKey="loads" fill="#f59e0b" name="Loads" />
-                  <Bar yAxisId="right" dataKey="revenue" fill="#10b981" name="Revenue" />
-                  <Bar yAxisId="right" dataKey="pay" fill="#8b5cf6" name="Driver Pay" />
+                  <Bar dataKey="revenue" fill="#10b981" name="Revenue" />
+                  <Bar dataKey="pay" fill="#8b5cf6" name="Driver pay earned" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1257,6 +1257,17 @@ const Reports: React.FC = () => {
           {/* Driver Rankings Table */}
           <div className="bg-white rounded-lg p-6 border border-slate-200 shadow-sm">
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Driver Rankings</h3>
+            {(() => {
+              const rows = Object.values(reportData.driverReports || {}) as any[];
+              const waiting = rows.reduce((s2, r) => s2 + (r.unsettledPay || 0), 0);
+              const waitingLoads = rows.reduce((s2, r) => s2 + (r.loadsCompleted - r.loadsSettled), 0);
+              return waiting > 0.005 ? (
+                <p role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                  {formatCurrency(waiting)} of driver pay ({waitingLoads} loads) has not been put on a settlement yet, so it is not in "Net paid so far".
+                  Use Generate Settlement for each week to pay it.
+                </p>
+              ) : null;
+            })()}
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-slate-50">
@@ -1265,11 +1276,13 @@ const Reports: React.FC = () => {
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Loads</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Miles</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Revenue</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Calc. Pay</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Settled</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Unsettled</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Earned</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Pay % of revenue</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Loads settled</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Settled so far</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Not settled yet</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Deductions</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Net Pay</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Net paid so far</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -1280,9 +1293,11 @@ const Reports: React.FC = () => {
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{report.milesCompleted.toLocaleString()}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.revenue)}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.calculatedPay)}</td>
+                        <td className="px-3 py-3 text-sm text-slate-900 text-right">{report.revenue > 0 ? `${((report.calculatedPay / report.revenue) * 100).toFixed(1)}%` : '-'}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.loadsSettled < report.loadsCompleted ? 'text-amber-700 font-medium' : 'text-slate-900'}`}>{report.loadsSettled} of {report.loadsCompleted}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.settledPay)}</td>
-                        <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.unsettledPay)}</td>
-                        <td className="px-3 py-3 text-sm text-red-600 text-right">-{formatCurrency(report.deductions)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.unsettledPay > 0.005 ? 'text-amber-700' : 'text-slate-900'}`}>{formatCurrency(report.unsettledPay)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.deductions > 0.005 ? 'text-red-600' : 'text-slate-900'}`}>{report.deductions > 0.005 ? `-${formatCurrency(report.deductions)}` : formatCurrency(0)}</td>
                         <td className="px-3 py-3 text-sm font-semibold text-green-700 text-right">{formatCurrency(report.netPay)}</td>
                       </tr>
                   ))}
