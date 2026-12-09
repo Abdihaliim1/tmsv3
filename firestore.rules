@@ -74,6 +74,27 @@ service cloud.firestore {
         (!loadMonthClosed(tenantId, resource.data) && !loadMonthClosed(tenantId, request.resource.data));
     }
 
+    // Accountant: status moves only along the billing steps of the lifecycle
+    // (invoice, payment, invoice deleted), and payment fields only on a load
+    // that has been delivered. Matches src/services/loadLifecycle.ts.
+    function accountantStatusOk() {
+      let from = resource.data.get('status', 'available');
+      let to = request.resource.data.get('status', 'available');
+      return from == to || (from + '>' + to) in [
+        'delivered>invoiced', 'delivered_with_bol>invoiced', 'completed>invoiced', 'tonu>invoiced',
+        'invoiced>paid', 'completed>paid',
+        'invoiced>delivered', 'paid>delivered',
+        'delivered>delivered_with_bol', 'delivered>completed', 'delivered_with_bol>completed'
+      ];
+    }
+    function accountantPaymentOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'paymentReceived','paymentAmount','paymentReceivedDate','actualReceived','paidAt','paidAmount',
+        'fundedAt','fundingStatus','paymentStatus','factoredAmount','factoringPaymentReference'
+      ]) || request.resource.data.get('status', 'available') in
+        ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed', 'tonu'];
+    }
+
     // Users collection (global)
     match /users/{userId} {
       // Users can read their own document; admins can read all (for email→role sync)
@@ -196,7 +217,8 @@ service cloud.firestore {
             'fundingStatus','paymentStatus','paidAt','paidAmount',
             'settlementId','settlementNumber','dispatcherSettlementId','dispatcherSettlementNumber','settledAt',
             'updatedAt','version'
-          ])));
+          ]) &&
+          accountantStatusOk() && accountantPaymentOk()));
       
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
