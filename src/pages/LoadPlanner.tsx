@@ -1795,6 +1795,9 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     if (event.key === 'Escape') { event.preventDefault(); closePlanner(); }
   };
   const [searchTerm, setSearchTerm] = useState('');
+  // Off: only loads waiting to be dispatched (the staging list). On: every planned load.
+  const [showDispatched, setShowDispatched] = useState(false);
+  const dispatchedPlannedCount = useMemo(() => plannedLoads.filter(l => l.status !== 'planned').length, [plannedLoads]);
   const [selectedLoad, setSelectedLoad] = useState<PlannedLoad | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [selectedTruckId, setSelectedTruckId] = useState<string>('');
@@ -1807,7 +1810,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   const filteredLoads = useMemo(() => {
     return plannedLoads.filter(load => {
       // Only show loads in 'planned' status (Step 1 of the workflow)
-      if (load.status !== 'planned') return false;
+      if (!showDispatched && load.status !== 'planned') return false;
 
       // Apply search filter
       const searchLower = searchTerm.toLowerCase();
@@ -1821,7 +1824,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
         load.deliveries[0]?.consignee?.city?.toLowerCase().includes(searchLower)
       );
     });
-  }, [plannedLoads, searchTerm]);
+  }, [plannedLoads, searchTerm, showDispatched]);
 
   const handleSaveLoad = useCallback(async (loadData: Partial<PlannedLoad>) => {
     if (viewMode === 'edit' && selectedLoad) {
@@ -2239,6 +2242,15 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
             Search
           </button>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={showDispatched}
+              onChange={(e) => setShowDispatched(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300"
+            />
+            Show dispatched ({dispatchedPlannedCount})
+          </label>
         </div>
       </div>
 
@@ -2264,8 +2276,14 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                   <td colSpan={8} className="px-4 py-12 text-center">
                     <div className="flex flex-col items-center">
                       <ClipboardList className="w-12 h-12 text-slate-300 mb-4" />
-                      <p className="text-slate-600 font-medium">No planned loads found</p>
-                      <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>
+                      <p className="text-slate-600 font-medium">{showDispatched ? 'No planned loads found' : 'No loads waiting to be dispatched'}</p>
+                      {!showDispatched && dispatchedPlannedCount > 0 && (
+                        <p className="text-slate-500 text-sm mt-1">
+                          {dispatchedPlannedCount} planned {dispatchedPlannedCount === 1 ? 'load was' : 'loads were'} already dispatched.{' '}
+                          <button type="button" className="text-blue-600 underline" onClick={() => setShowDispatched(true)}>Show them</button>
+                        </p>
+                      )}
+                      {canPlanLoads && dispatchedPlannedCount === 0 && <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>}
                       {canPlanLoads && <button
                         data-planner-opener="add" onClick={() => openPlannerView('add')}
                         className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
@@ -2281,6 +2299,9 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                   <tr key={load.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 text-sm font-medium text-slate-900">
                       {load.customLoadNumber || load.systemLoadNumber}
+                      {load.status !== 'planned' && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 capitalize">{String(load.status).replace('_', ' ')}</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">{load.pickups[0]?.pickupDate || '-'}</td>
                     <td className="px-4 py-3 text-sm text-slate-600">{load.deliveries[0]?.deliveryDate || '-'}</td>
@@ -2300,7 +2321,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                         >
                           View
                         </button>
-                        {canPlanLoads && <>
+                        {canPlanLoads && load.status === 'planned' && <>
                         <button
                           onClick={() => { setSelectedLoad(load); openPlannerView('edit'); }}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
