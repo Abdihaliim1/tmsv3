@@ -82,3 +82,23 @@ const EXPENSE_FREE_FIELDS = new Set(['settlementId', 'settlementNumber', 'notes'
 export function expenseUpdateIsLocked(updates: Record<string, unknown>): boolean {
   return Object.keys(updates).some(key => !EXPENSE_FREE_FIELDS.has(key));
 }
+
+/** Closed months among the given month keys, as display names ("January 2026"). */
+export function closedMonthNames(profile: CompanyProfile | null | undefined, keys: string[]): string[] {
+  return keys.filter(k => isMonthClosed(profile, k)).map(monthDisplayName);
+}
+
+/** Month keys ("2026-01") from the month of `begin` to the month of `end`, both local date-only strings. */
+export function monthKeysBetween(begin: string, end: string): string[] {
+  const a = monthKeyOf(begin); const b = monthKeyOf(end);
+  if (!a || !b || a > b) return [];
+  const out: string[] = [];
+  let [y, m] = a.split('-').map(Number);
+  for (let guard = 0; guard < 120; guard++) {
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    out.push(key);
+    if (key === b) break;
+    m += 1; if (m > 12) { m = 1; y += 1; }
+  }
+  return out;
+}

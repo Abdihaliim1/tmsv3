@@ -1,4 +1,6 @@
 import React, { useState, Suspense, lazy, useMemo } from 'react';
+import ClosedMonthBadge from '../components/ClosedMonthBadge';
+import { monthKeysBetween } from '../services/monthClose';
 import { useHistoryNav, historyValue } from '../hooks/useHistoryNav';
 import {
   BarChart3, DollarSign, Users, Truck, FileText, Calculator, Fuel, MapPin,
@@ -99,12 +101,15 @@ const MonthScopedReportShell: React.FC<{
           <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
           <p className="text-slate-500 text-sm">{subtitle}</p>
         </div>
-        <input
-          type="month"
-          value={month}
-          onChange={e => setMonth(e.target.value)}
-          className="px-3 py-2 border rounded-lg"
-        />
+        <div className="flex items-center gap-2">
+          <ClosedMonthBadge monthKeys={[month]} />
+          <input
+            type="month"
+            value={month}
+            onChange={e => setMonth(e.target.value)}
+            className="px-3 py-2 border rounded-lg"
+          />
+        </div>
       </div>
       {children({ periodStart, periodEnd, month })}
     </div>
@@ -134,6 +139,7 @@ const QuarterScopedReportShell: React.FC<{
           <p className="text-slate-500 text-sm">{subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
+          <ClosedMonthBadge monthKeys={[0, 1, 2].map(i => `${year}-${String((quarter - 1) * 3 + i + 1).padStart(2, '0')}`)} />
           <select
             value={quarter}
             onChange={e => setQuarter(Number(e.target.value))}
@@ -1818,7 +1824,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
 
           {/* Report Title and Period */}
           <div className="mb-6">
-            <h2 className="text-xl font-bold text-white">Profit & Loss Statement</h2>
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">Profit & Loss Statement <ClosedMonthBadge monthKeys={monthKeysBetween(beginDate, endDate)} /></h2>
             <p className="text-slate-400">
               Period: {formatDateDisplay(reportData!.periodStart)} - {formatDateDisplay(reportData!.periodEnd)}
             </p>
