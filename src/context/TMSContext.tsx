@@ -981,7 +981,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         const oldValue = (oldLoad as any)[key];
         const newValue = (sanitizedUpdates as any)[key];
 
-        // Only log if value actually changed
+        // Only log if value actually changed. A missing value and an empty
+        // form field ('' or null) are the same, not a change.
+        const isBlank = (v: unknown) => v === undefined || v === null || v === '';
+        if (isBlank(oldValue) && isBlank(newValue)) return;
         if (oldValue !== newValue && JSON.stringify(oldValue) !== JSON.stringify(newValue)) {
           adjustmentEntries.push({
             id: generateStopId(),
