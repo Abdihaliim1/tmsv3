@@ -66,9 +66,15 @@ export function estimateFleetMpg(loads: Load[], fuelExpenses: Expense[], isCompa
   return gallons > 0 && miles > 0 ? Math.round((miles / gallons) * 100) / 100 : 0;
 }
 
+/** Plausible ranges for a truck. Outside them the fuel data is wrong, so no estimate is shown. */
+export const TRUCK_MPG_RANGE = { min: 3, max: 15 } as const;
+export const DIESEL_PRICE_RANGE = { min: 1, max: 10 } as const;
+
 export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost: number; mpg: number; pricePerGallon: number } | null {
   const mpg = Number(context.fleetMpg) || 0;
-  if (mpg <= 0) return null;
+  // A fleet MPG like 0.2 (bad gallons, fuel not tied to trucks) would turn a 1,000-mile
+  // load into thousands of dollars of fuel. No estimate rather than a wrong one.
+  if (mpg < TRUCK_MPG_RANGE.min || mpg > TRUCK_MPG_RANGE.max) return null;
   const month = String(load.deliveryDate || load.pickupDate || '').slice(0, 7);
   if (!month) return null;
   const fuelRows = (context.fuelExpenses || []).filter(e => String(e.date || '').startsWith(month) && (e.type === 'fuel' || e.category === 'fuel'));
@@ -77,6 +83,7 @@ export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost
   if (gallons <= 0 || amount <= 0) return null;
   const miles = Number(load.miles) || 0;
   const pricePerGallon = amount / gallons;
+  if (pricePerGallon < DIESEL_PRICE_RANGE.min || pricePerGallon > DIESEL_PRICE_RANGE.max) return null;
   return { cost: cents((miles / mpg) * pricePerGallon), mpg, pricePerGallon };
 }
 
