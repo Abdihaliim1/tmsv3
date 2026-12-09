@@ -183,3 +183,27 @@ export function importedLoadBroker(
   const match = brokers.find(b => String(b.name || '').trim().toLowerCase() === name.toLowerCase());
   return match ? { brokerId: match.id, brokerName: match.name } : {};
 }
+
+/**
+ * Optional expense import columns: Truck (matched by truck number), Status
+ * (approved, pending or rejected; pending when blank or unknown), Paid by
+ * (company, owner_operator or tracked_only; company when blank) and Vendor.
+ */
+export function importedExpenseExtras(
+  row: Record<string, unknown>,
+  trucks: Array<{ id: string; number?: string; truckNumber?: string }>
+): { status: 'pending' | 'approved' | 'rejected'; paidBy: 'company' | 'owner_operator' | 'tracked_only'; truckId?: string; truckNumber?: string; vendor?: string } {
+  const st = String(row.status ?? '').trim().toLowerCase();
+  const status = st === 'approved' || st === 'rejected' ? st : 'pending';
+  const pb = String(row.paidBy ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const paidBy = pb === 'owner_operator' || pb === 'tracked_only' ? pb : 'company';
+  const tn = String(row.truck ?? '').trim().toLowerCase();
+  const truck = tn ? trucks.find(t => String(t.number || t.truckNumber || '').trim().toLowerCase() === tn) : undefined;
+  const vendor = String(row.vendor ?? '').trim();
+  return {
+    status,
+    paidBy,
+    ...(truck ? { truckId: truck.id, truckNumber: truck.number || truck.truckNumber } : tn ? { truckNumber: String(row.truck).trim() } : {}),
+    ...(vendor ? { vendor } : {}),
+  };
+}
