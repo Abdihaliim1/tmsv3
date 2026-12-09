@@ -2069,7 +2069,15 @@ const Trips: React.FC = () => {
 
   // A trip's status follows its loads (completed only when every load is delivered).
   const tripsView = useMemo(
-    () => trips.map(t => ({ ...t, status: effectiveTripStatus(t, loads.filter(l => l.tripId === t.id)) })),
+    () => trips.map(t => {
+      const tripLoads = loads.filter(l => l.tripId === t.id);
+      return {
+        ...t,
+        status: effectiveTripStatus(t, tripLoads),
+        // Same revenue as the trip detail: the linked loads' totals (rate + FSC + accessorials).
+        revenue: tripLoads.length > 0 ? tripRevenueForLoads(t, tripLoads) : (t.revenue || 0),
+      };
+    }),
     [trips, loads]
   );
 
@@ -2112,7 +2120,7 @@ const Trips: React.FC = () => {
       total: trips.length,
       inProgress: tripsView.filter((t) => t.status === 'today' || t.status === 'in_progress' || t.status === 'late').length,
       totalMiles: trips.reduce((sum, t) => sum + t.totalMiles, 0),
-      revenue: trips.reduce((sum, t) => sum + t.revenue, 0),
+      revenue: tripsView.reduce((sum, t) => sum + (t.revenue || 0), 0),
     };
   }, [trips, tripsView]);
 
