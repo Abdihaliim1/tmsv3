@@ -794,8 +794,8 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(shownStatus)}`}>
                 {tripStatusLabel(shownStatus)}
               </span>
-              <span title={trip.type === 'company' ? 'Hauled by our own truck and driver' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                {tripTypeLabel(trip.type)}
+              <span title={trip.type === 'company' ? 'Hauled by our driver: a company truck, or an owner operator on their own truck' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
+                {tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
@@ -2559,7 +2559,7 @@ const Trips: React.FC = () => {
                       <span
                         className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.isEmptyMove ? 'bg-amber-100 text-amber-700' : getTypeBadge(trip.type)}`}
                       >
-                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type)}
+                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
                       </span>
                     </td>
                     <td className="px-4 py-3">

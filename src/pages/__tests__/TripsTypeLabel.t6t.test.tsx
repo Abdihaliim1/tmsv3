@@ -18,12 +18,12 @@ vi.mock('../../context/CompanyContext', () => ({ useCompany: () => ({ companyPro
 import Trips from '../Trips';
 
 describe('T6t trip type in plain words (bug 7)', () => {
-  it('a company trip says Own truck, not Company, in the list and the view', () => {
+  it('a company trip with a company driver says Company truck, not Company, in the list and the view', () => {
     render(<Trips />);
-    expect(screen.getAllByText('Own truck').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Company truck').length).toBeGreaterThan(0);
     expect(screen.queryByText(/^company$/i)).toBeNull();
     const row = screen.getAllByRole('row').find(r => (r.textContent || '').includes('OPEN-TRIP'))!;
     fireEvent.click(within(row).getAllByText('View')[0]);
-    expect(screen.getAllByTitle('Hauled by our own truck and driver').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle(/Hauled by our driver/).length).toBeGreaterThan(0);
   });
 });

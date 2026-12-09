@@ -37,9 +37,15 @@ export function tripDriverPay(trip: { driverPay?: number }, tripLoads: LoadLike[
   return Math.round(tripLoads.reduce((s, l) => s + (Number(l.driverTotalGross) || 0) + (Number(l.driver2Earnings) || 0), 0) * 100) / 100;
 }
 
-/** Trip type in plain words: our own truck, or a load given to another carrier. */
-export function tripTypeLabel(type?: string): string {
-  if (type === 'company') return 'Own truck';
+/**
+ * Trip type in plain words: a company truck, an owner operator's truck, or a
+ * load given to another carrier. A 'company' trip driven by an owner operator
+ * is on the O/O's own truck, not the company's.
+ */
+export function tripTypeLabel(type?: string, driverType?: string): string {
+  if (type === 'company') {
+    return driverType === 'OwnerOperator' || driverType === 'owner_operator' ? 'Owner operator truck' : 'Company truck';
+  }
   if (type === 'broker') return 'Brokered out';
   return String(type || '');
 }
