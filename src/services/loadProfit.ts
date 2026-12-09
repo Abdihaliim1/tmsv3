@@ -1,5 +1,5 @@
 import { Driver, Expense, FactoringCompany, Invoice, Load, LoadStatus } from '../types';
-import { getLoadDispatcherCommissionAmount, getLoadRevenue, getLumperCostForLoad, getLoadFsc, getLoadAccessorials, resolveLoadFactoringFee } from './businessLogic';
+import { getLoadDispatcherCommissionAmount, getLoadRevenue, getLumperCostForLoad, isTonuLoad } from './businessLogic';
 import { driverLoadPay } from './settlementRulesT2';
 import { getLoadAllocatedFee } from './factoringFunding';
 
@@ -15,7 +15,8 @@ export type LoadProfitContext = {
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export function calculateLoadProfit(load: Load, context: LoadProfitContext = {}) {
-  const isTonu = load.status === LoadStatus.TONU;
+  // An invoiced or paid TONU load is still TONU (status history).
+  const isTonu = isTonuLoad(load);
   const revenue = isTonu
     ? cents((Number(load.tonuFee) || 0) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0))
     : getLoadRevenue(load);
@@ -31,7 +32,8 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
   const loadedMiles = Number(load.miles) || 0;
   const emptyMiles = Number(context.emptyMilesByLoadId?.[load.id]) || 0;
   const totalMiles = loadedMiles + emptyMiles;
-  const fuel = estimateFuelCost(load, context);
+  // An owner operator buys his own fuel: no company fuel cost on his loads.
+  const fuel = isOwnerOperator ? null : estimateFuelCost(load, context);
   return {
     revenue: cents(revenue),
     driverPay: cents(driverPay),
@@ -48,6 +50,13 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
     ratePerMile: totalMiles > 0 ? cents(revenue / totalMiles) : 0,
     profitPerMile: totalMiles > 0 ? cents((revenue - cost - (fuel?.cost || 0)) / totalMiles) : 0,
   };
+}
+
+/** Fleet MPG from company fuel purchases: company loaded miles / gallons. 0 when there is no fuel data. */
+export function estimateFleetMpg(loads: Load[], fuelExpenses: Expense[], isCompanyLoad: (l: Load) => boolean): number {
+  const gallons = fuelExpenses.filter(e => e.type === 'fuel' || e.category === 'fuel').reduce((s, e) => s + (Number(e.gallons) || 0), 0);
+  const miles = loads.filter(isCompanyLoad).reduce((s, l) => s + (Number(l.miles) || 0), 0);
+  return gallons > 0 && miles > 0 ? Math.round((miles / gallons) * 100) / 100 : 0;
 }
 
 export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost: number; mpg: number; pricePerGallon: number } | null {

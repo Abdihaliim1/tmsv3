@@ -15,7 +15,7 @@ import { formatDateOnly } from '../utils/dateOnly';
 import { matchesDeliveryFilter, deliveryDateSortKey } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
-import { calculateLoadProfit } from '../services/loadProfit';
+import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
 // ============================================================================
 // Helper Functions
@@ -725,7 +725,7 @@ interface LoadsProps {
 }
 
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
-  const { loads, drivers, invoices, factoringCompanies, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
+  const { loads, drivers, invoices, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
 
@@ -735,6 +735,19 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
+
+  // Profit and rate per mile for each load, worked out once per data change.
+  const profitByLoadId = useMemo(() => {
+    if (limitedRole) return {} as Record<string, ReturnType<typeof calculateLoadProfit>>;
+    const driverById = new Map(drivers.map(d => [d.id, d]));
+    const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
+    const fleetMpg = estimateFleetMpg(loads, fuelExpenses, l => driverById.get(l.driverId || '')?.type !== 'OwnerOperator');
+    const out: Record<string, ReturnType<typeof calculateLoadProfit>> = {};
+    for (const load of loads) {
+      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg });
+    }
+    return out;
+  }, [limitedRole, loads, drivers, invoices, factoringCompanies, expenses]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
@@ -1110,13 +1123,17 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       {load.bolNumber || '-'}
                     </td>
                     <td className="px-4 py-3 text-sm text-right font-medium">
-                      {limitedRole ? '-' : (() => {
-                        const profit = calculateLoadProfit(load, { driver: drivers.find(d => d.id === load.driverId), invoices, factoringCompanies });
-                        return <span className={profit.profit >= 0 ? 'text-green-700' : 'text-red-700'}>{formatCurrency(profit.profit)}</span>;
-                      })()}
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : (
+                        <span
+                          className={profitByLoadId[load.id].profit >= 0 ? 'text-green-700' : 'text-red-700'}
+                          title={`Profit per mile ${formatCurrency(profitByLoadId[load.id].profitPerMile)}${profitByLoadId[load.id].fuelEstimate != null ? `, includes fuel estimate ${formatCurrency(profitByLoadId[load.id].fuelEstimate || 0)}` : ', no fuel estimate (no fuel data)'}`}
+                        >
+                          {formatCurrency(profitByLoadId[load.id].profit)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600 text-right">
-                      {limitedRole ? '-' : formatCurrency(calculateLoadProfit(load, { driver: drivers.find(d => d.id === load.driverId), invoices, factoringCompanies }).profitPerMile)}
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : formatCurrency(profitByLoadId[load.id].ratePerMile)}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
                       {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}
