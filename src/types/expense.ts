@@ -25,6 +25,10 @@ export interface Expense {
   /** Fuel quantity in gallons when recorded on the expense */
   gallons?: number;
   status: 'pending' | 'approved' | 'rejected';
+  /** Reported by the driver from the app; counts in IFTA and the P&L only once approved. */
+  submittedByDriver?: boolean;
+  /** Set on fuel card imports so the same statement line is never added twice. */
+  importKey?: string;
   receipt?: string;
   vendor?: string;
   paidBy?: 'company' | 'owner_operator' | 'tracked_only';

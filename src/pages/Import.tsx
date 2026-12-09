@@ -1,3 +1,4 @@
+import { importedExpenseExtras } from '../services/importCsv';
 import { stripCsvGuard } from '../services/dataSafety';
 import { isDuplicateLoadNumber, duplicateSkipResult } from '../services/importDuplicates';
 import { defaultExpenseDate } from '../utils/dateOnly';
@@ -181,7 +182,11 @@ const Import: React.FC = () => {
         date: ['date', 'expensedate', 'transactiondate'],
         description: ['description', 'desc', 'notes', 'memo'],
         state: ['state', 'fuelstate'],
-        gallons: ['gallons', 'gal', 'fuelgallons']
+        gallons: ['gallons', 'gal', 'fuelgallons'],
+        truck: ['truck', 'trucknumber', 'unit', 'unitnumber'],
+        status: ['status', 'approval'],
+        paidBy: ['paidby', 'payer'],
+        vendor: ['vendor', 'shop', 'merchant']
       },
       customers: {
         name: ['name', 'customername', 'companyname', 'brokername'],
@@ -405,8 +410,7 @@ const Import: React.FC = () => {
           })(),
           date: normalizeImportDate(row.date) || defaultExpenseDate(),
           description: row.description || '',
-          paidBy: 'company',
-          status: 'pending',
+          ...importedExpenseExtras(row, trucks),
           state: row.state ? String(row.state).toUpperCase() : undefined,
           gallons: row.gallons ? Number(row.gallons) : undefined,
         };

@@ -32,7 +32,8 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
       })
       .concat(buildEmptyMoveIftaRows(trips || [], drivers, trucks))
       .filter(r => r.date);
-    const fuelPurchases = expenses.filter(e => e.type === 'fuel').map(e => ({
+    // Rejected fuel never counts; a driver's own report counts once approved.
+    const fuelPurchases = expenses.filter(e => e.type === 'fuel' && e.status !== 'rejected' && !(e.submittedByDriver && e.status !== 'approved')).map(e => ({
       date: e.date, state: (e as unknown as { state?: string }).state, gallons: e.gallons,
       cost: e.amount, paidBy: e.paidBy === 'owner_operator' ? 'owner_operator' as const : 'company' as const,
       // Fuel for an O/O driver goes with the O/O's miles (not company IFTA), even if the company paid it.

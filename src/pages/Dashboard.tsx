@@ -28,6 +28,7 @@ import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
 import BestWorstCard from '../components/BestWorstCard';
+import DriverFuelReport from '../components/DriverFuelReport';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
@@ -335,6 +336,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           </div>
         </div>
       </div>
+
+      {user?.role === 'driver' && <DriverFuelReport />}
 
       {/* Row 3: Alerts + Tasks (SMALL, CONTROLLED) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
