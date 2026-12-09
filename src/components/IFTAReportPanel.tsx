@@ -69,6 +69,13 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
             {report.warnings.length} {report.warnings.length === 1 ? 'item needs' : 'items need'} fixing before {quarter} {year} can be filed. See "Missing IFTA data" below.
           </p>
         </div>
+      ) : !(report.totalMiles > 0) ? (
+        <div role="status" className="rounded-xl border border-slate-300 bg-slate-50 p-4">
+          <p className="font-bold text-slate-700">No miles in {quarter} {year}</p>
+          <p className="text-sm text-slate-600 mt-1">
+            No delivered loads with miles in this quarter, so there is nothing to file yet. Pick another quarter or year above.
+          </p>
+        </div>
       ) : noFuel ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
           <p className="font-bold text-amber-800">Not ready yet: no fuel purchases in {quarter} {year}</p>
