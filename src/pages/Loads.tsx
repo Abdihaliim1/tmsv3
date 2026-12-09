@@ -14,7 +14,7 @@ import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
-import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered } from '../services/loadSearch';
+import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
@@ -881,6 +881,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
   const handleUpdateLoad = useCallback(async (updates: Partial<Load>) => {
     if (editingLoad) {
+      if (updates.status === LoadStatus.Dispatched && editingLoad.status !== LoadStatus.Dispatched) {
+        const pastWarning = pastDeliveryDispatchWarning([updates.deliveryDate ?? editingLoad.deliveryDate]);
+        if (pastWarning && !window.confirm(pastWarning)) return;
+      }
       try {
         const reason = editRequiresReason(editingLoad, updates)
           ? window.prompt('Changes to a delivered load require a reason:') || ''

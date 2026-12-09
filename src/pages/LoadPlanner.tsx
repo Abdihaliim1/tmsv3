@@ -8,6 +8,7 @@ import { PlannedLoad, PlannedLoadStatus, NewPlannedLoadInput, FeeType } from '..
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
+import { pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { hasPermission } from '../services/rbac';
 import { uploadEntityDocument } from '../services/documentService';
 
@@ -1406,6 +1407,8 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
       alert('Please select a truck');
       return;
     }
+    const pastWarning = pastDeliveryDispatchWarning((load.deliveries || []).map(d => d.deliveryDate));
+    if (pastWarning && !window.confirm(pastWarning)) return;
     onDispatch(selectedDriverId, selectedDispatcherId || undefined, selectedTruckId);
   };
 

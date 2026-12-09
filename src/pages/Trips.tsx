@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
 import { getLoadRevenue } from '../services/businessLogic';
 import { tripRevenueForLoads } from '../services/tripRevenue';
+import { pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { calculateLoadProfit } from '../services/loadProfit';
 import { useCompany } from '../context/CompanyContext';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
@@ -727,6 +728,8 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
     if (undispatchedPlannedLoads.length === 0 || isDispatching) return;
+    const pastWarning = pastDeliveryDispatchWarning(undispatchedPlannedLoads.flatMap(pl => (pl.deliveries || []).map(d => d.deliveryDate)));
+    if (pastWarning && !window.confirm(pastWarning)) return;
 
     setIsDispatching(true);
     try {
@@ -1685,6 +1688,9 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
         ? `Beginning odometer: ${beginningOdometer}`
         : undefined,
     };
+
+    const pastWarning = pastDeliveryDispatchWarning(selectedLoads.flatMap(l => (l.deliveries || []).map(d => d.deliveryDate)).concat([tripData.deliveryDate]));
+    if (pastWarning && !window.confirm(pastWarning)) return;
 
     setIsSaving(true);
     try {
