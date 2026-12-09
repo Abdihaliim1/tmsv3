@@ -1,6 +1,7 @@
 import React, { useState, Suspense, lazy, useMemo } from 'react';
 import ClosedMonthBadge from '../components/ClosedMonthBadge';
 import { monthKeysBetween } from '../services/monthClose';
+import { periodPresets, previousPeriod, periodDays, formatPeriodLong, percentChange } from '../services/reportPeriods';
 import { useHistoryNav, historyValue } from '../hooks/useHistoryNav';
 import {
   BarChart3, DollarSign, Users, Truck, FileText, Calculator, Fuel, MapPin,
@@ -1615,8 +1616,10 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
     };
   }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices]);
 
+  // A loss reads -$583.53 (sign before the dollar sign).
   const formatCurrency = (amount: number): string => {
-    return `$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const text = `$${Math.abs(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return amount < 0 ? `-${text}` : text;
   };
 
   const formatDateDisplay = (date: Date): string => {
@@ -1643,101 +1646,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
     setDateError(null);
   };
 
-  // Chart data for Revenue vs Expenses
-  const chartData = reportData ? [
-    { name: 'Revenue', value: reportData.income.totalRevenue, color: '#60A5FA' },
-    { name: 'Expenses', value: reportData.expenses.total, color: '#93C5FD' }
-  ] : [];
-
-  if (!reportGenerated) {
-    // Dark themed date picker form - TruckingOffice style
-    return (
-      <div className="bg-slate-900 rounded-lg shadow-lg border border-slate-700 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-700">
-          <h2 className="text-lg font-semibold text-white">Report: Profit & Loss</h2>
-        </div>
-        <div className="p-8 space-y-6">
-          {/* Begin Date */}
-          <div className="flex items-center justify-center gap-6">
-            <label className="text-slate-300 w-28 text-right font-medium">Begin Date <span className="text-red-400">*</span></label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-              <input
-                type="date"
-                value={beginDate}
-                onChange={(e) => {
-                  setBeginDate(e.target.value);
-                  setDateError(null);
-                }}
-                className="bg-slate-800 border border-slate-600 text-white rounded-md pl-10 pr-4 py-3 w-64 focus:ring-2 focus:ring-blue-500 focus:border-transparent [color-scheme:dark]"
-              />
-            </div>
-          </div>
-
-          {/* End Date */}
-          <div className="flex items-center justify-center gap-6">
-            <label className="text-slate-300 w-28 text-right font-medium">End Date <span className="text-red-400">*</span></label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  setDateError(null);
-                }}
-                className="bg-slate-800 border border-slate-600 text-white rounded-md pl-10 pr-4 py-3 w-64 focus:ring-2 focus:ring-blue-500 focus:border-transparent [color-scheme:dark]"
-              />
-            </div>
-          </div>
-
-          {dateError && (
-            <p className="text-center text-red-400 text-sm">{dateError}</p>
-          )}
-
-          {/* Buttons */}
-          <div className="flex items-center justify-center gap-4 pt-6">
-            <button
-              onClick={handleGenerateReport}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-md font-medium flex items-center gap-2 transition-colors"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Generate Report
-            </button>
-            <span className="text-slate-400">or</span>
-            <button
-              onClick={onCancel}
-              className="text-red-400 hover:text-red-300 font-medium transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Report Generated - Show Results (TruckingOffice Style)
-  return (
-    <div className="bg-slate-900 min-h-full -m-6 p-6">
-      {/* Action Buttons */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={handleRunAgain}
-          className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors border border-slate-600"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Run Report Again
-        </button>
-        <button
-          className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors border border-slate-600"
-        >
-          <Printer className="w-4 h-4" />
-          Print
-        </button>
-        <button
-          type="button"
-          onClick={() => {
+  const exportSpreadsheet = () => {
             if (!reportData) return;
             // Money stays numeric so a loss exports as -842.1, not guarded text.
             const rows: Array<Array<string | number>> = [
@@ -1787,218 +1696,275 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
             a.download = `pnl-${beginDate}-to-${endDate}.csv`;
             a.click();
             URL.revokeObjectURL(url);
-          }}
-          className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors border border-slate-600"
+          };
+
+  // Same-length period just before, for the "vs previous period" figures.
+  const previous = useMemo(() => {
+    if (!reportGenerated) return null;
+    const prev = previousPeriod(beginDate, endDate);
+    if (!prev) return null;
+    const ps = tryParseDateOnlyLocal(prev.begin);
+    const pe = tryParseDateOnlyLocal(prev.end);
+    if (!ps || !pe) return null;
+    pe.setHours(23, 59, 59, 999);
+    const prevLoads = loads.filter(load => {
+      const date = getLoadBusinessDate(load);
+      return !!date && isFinancialRevenueLoad(load) && date >= ps && date <= pe;
+    });
+    const f = calculatePeriodFinancials({
+      loads: prevLoads, expenses, settlements, invoices, factoringCompanies,
+      drivers, employees, trucks: trucks || [], periodStart: ps, periodEnd: pe,
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+    });
+    return { ...prev, revenue: f.revenue, costs: f.operatingExpenses + f.factoringFees + f.dispatcherCost + f.driverPay, profit: f.netProfit };
+  }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent]);
+
+  const presets = periodPresets();
+  const activePreset = presets.find(pr => pr.begin === beginDate && pr.end === endDate)?.id;
+  const days = periodDays(beginDate, endDate);
+
+  if (!reportGenerated) {
+    return (
+      <div className="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><FileSpreadsheet className="w-5 h-5" /></div>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Profit & Loss</h2>
+            <p className="text-sm text-slate-500">Revenue, costs and profit for the period you pick, compared with the period before.</p>
+          </div>
+        </div>
+        <form
+          className="p-6 space-y-6"
+          onSubmit={(e) => { e.preventDefault(); handleGenerateReport(); }}
         >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Quick periods</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Quick periods">
+              {presets.map(pr => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  aria-pressed={activePreset === pr.id}
+                  onClick={() => { setBeginDate(pr.begin); setEndDate(pr.end); setDateError(null); }}
+                  className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${activePreset === pr.id ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}
+                >
+                  {pr.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="pnl-begin" className="block text-sm font-medium text-slate-700 mb-1">Begin date <span className="text-red-500">*</span></label>
+              <div className="relative">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                <input id="pnl-begin" type="date" value={beginDate} onChange={(e) => { setBeginDate(e.target.value); setDateError(null); }}
+                  className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2.5 text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="pnl-end" className="block text-sm font-medium text-slate-700 mb-1">End date <span className="text-red-500">*</span></label>
+              <div className="relative">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                <input id="pnl-end" type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setDateError(null); }}
+                  className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2.5 text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-sm text-slate-600">
+            {days > 0 ? <span>{formatPeriodLong(beginDate, endDate)} <span className="text-slate-400">({days} {days === 1 ? 'day' : 'days'})</span></span> : <span>Pick a begin and end date.</span>}
+            <ClosedMonthBadge monthKeys={monthKeysBetween(beginDate, endDate)} />
+          </div>
+          {dateError && <p role="alert" className="text-sm text-red-600">{dateError}</p>}
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+            <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Cancel</button>
+            <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm">
+              <FileSpreadsheet className="w-4 h-4" />
+              Generate Report
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  const r = reportData!;
+  const revenueBase = r.income.totalRevenue || 0;
+  const pct = (amount: number) => (revenueBase > 0 ? `${((amount / revenueBase) * 100).toFixed(1)}%` : '');
+  const margin = revenueBase > 0 ? (r.profitLoss / revenueBase) * 100 : null;
+  const prevMargin = previous && previous.revenue > 0 ? (previous.profit / previous.revenue) * 100 : null;
+  const costLines: Array<{ name: string; value: number }> = [
+    { name: 'Drivers', value: r.expenses.drivers },
+    { name: 'Dispatcher', value: r.expenses.dispatcher },
+    { name: 'Factoring', value: r.expenses.factoring },
+    { name: 'Truck payments', value: r.expenses.truckPayments || 0 },
+    { name: 'Lumper', value: r.expenses.lumper || 0 },
+    ...Object.entries(r.expenses.byCategory).map(([name, value]) => ({ name, value: Number(value) })),
+  ].filter(c => c.value > 0).sort((a, b) => b.value - a.value);
+
+  const Change: React.FC<{ current: number; prev: number | null | undefined; invert?: boolean; points?: boolean }> = ({ current, prev, invert, points }) => {
+    if (prev == null) return <span className="text-xs text-slate-400">No earlier data</span>;
+    const change = points ? Math.round((current - prev) * 10) / 10 : percentChange(current, prev);
+    if (change == null) return <span className="text-xs text-slate-400">No earlier data</span>;
+    const good = invert ? change <= 0 : change >= 0;
+    return (
+      <span className={`text-xs font-medium ${good ? 'text-green-700' : 'text-red-700'}`}>
+        {change >= 0 ? '+' : ''}{change}{points ? ' pts' : '%'} vs previous period
+      </span>
+    );
+  };
+  const Tile: React.FC<{ label: string; value: string; tone?: string; children?: React.ReactNode }> = ({ label, value, tone, children }) => (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className={`mt-1 text-2xl font-bold ${tone || 'text-slate-900'}`}>{value}</p>
+      <div className="mt-1">{children}</div>
+    </div>
+  );
+  const Row: React.FC<{ label: React.ReactNode; amount: number; negative?: boolean; strong?: boolean; sub?: boolean }> = ({ label, amount, negative, strong, sub }) => (
+    <tr className={`border-b border-slate-100 ${strong ? 'bg-slate-50' : ''}`}>
+      <td className={`py-2 ${sub ? 'pl-8 text-sm text-slate-500' : 'pl-4'} pr-4 ${strong ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>{label}</td>
+      <td className={`py-2 px-4 text-right tabular-nums ${strong ? 'font-semibold text-slate-900' : sub ? 'text-sm text-slate-500' : 'text-slate-900'}`}>{negative ? '-' : ''}{formatCurrency(amount)}</td>
+      <td className="py-2 px-4 text-right text-xs text-slate-400 tabular-nums w-20">{sub ? '' : pct(negative ? -amount : amount)}</td>
+    </tr>
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <button onClick={handleRunAgain} className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          <RefreshCw className="w-4 h-4" />
+          Change period
+        </button>
+        <button type="button" onClick={() => window.print()} className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          <Printer className="w-4 h-4" />
+          Print
+        </button>
+        <button type="button" onClick={exportSpreadsheet} className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 bg-blue-600 text-white hover:bg-blue-700 shadow-sm">
           <Download className="w-4 h-4" />
           Export Spreadsheet
         </button>
       </div>
 
-      <div className="flex gap-8">
-        {/* Left Side - Company Info and Tables */}
-        <div className="flex-1">
-          {/* Company Header */}
-          <div className="mb-6">
-            <div className="flex items-start gap-3 mb-2">
-              <Building2 className="w-6 h-6 text-slate-400 mt-1" />
-              <div>
-                <h1 className="text-2xl font-bold text-white">{companyProfile?.companyName || 'Your Company'}</h1>
-                {companyProfile?.address1 && (
-                  <p className="text-slate-400">{[companyProfile.address1, companyProfile.address2].filter(Boolean).join(', ')}</p>
-                )}
-                {(companyProfile?.city || companyProfile?.state || companyProfile?.zip) && (
-                  <p className="text-slate-400">
-                    {[companyProfile.city, companyProfile.state, companyProfile.zip].filter(Boolean).join(', ')}
-                  </p>
-                )}
-                {companyProfile?.phone && (
-                  <p className="text-slate-400 flex items-center gap-1">
-                    <Phone className="w-4 h-4" />
-                    {companyProfile.phone}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Report Title and Period */}
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">Profit & Loss Statement <ClosedMonthBadge monthKeys={monthKeysBetween(beginDate, endDate)} /></h2>
-            <p className="text-slate-400">
-              Period: {formatDateDisplay(reportData!.periodStart)} - {formatDateDisplay(reportData!.periodEnd)}
-            </p>
-          </div>
-
-          {/* Income Section */}
-          <div className="mb-6">
-            <h3 className="text-lg font-bold text-white mb-3">Income</h3>
-            <table className="w-full max-w-2xl">
-              <tbody className="text-white">
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">Primary Fees</td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.income.primaryFees)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4">Fuel Surcharge</td>
-                  <td className="py-2 px-4 text-right">{formatCurrency(reportData!.income.fuelSurcharge)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">Accessory Fees</td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.income.accessoryFees)}</td>
-                </tr>
-                {(reportData!.income.brokerLumper || 0) > 0 && (
-                  <tr className="border-b border-slate-700">
-                    <td className="py-2 px-4">Less broker-paid lumper (pass-through)</td>
-                    <td className="py-2 px-4 text-right">-{formatCurrency(reportData!.income.brokerLumper)}</td>
-                  </tr>
-                )}
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4">Revenue</td>
-                  <td className="py-2 px-4 text-right">{formatCurrency(reportData!.income.totalRevenue)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">Other Revenue</td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.income.otherRevenue)}</td>
-                </tr>
-                <tr className="border-b border-slate-600 bg-slate-800">
-                  <td className="py-2 px-4 font-bold">Total Income</td>
-                  <td className="py-2 px-4 text-right font-bold">{formatCurrency(reportData!.income.totalIncome)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Expenses Section */}
-          <div className="mb-6">
-            <h3 className="text-lg font-bold text-white mb-3">Expenses</h3>
-            {reportData!.expenses.factoringBelowCoverageTarget && (
-              <div className="mb-3 rounded border border-amber-500/50 bg-amber-900/30 px-3 py-2 text-sm text-amber-100">
-                Factoring coverage {(reportData!.expenses.factoringCoveragePercent ?? 0).toFixed(2)}%
-                (target 100%). Accruing {(reportData!.expenses.factoringDefaultPercent ?? 2.5).toFixed(1)}% on{' '}
-                {formatCurrency(reportData!.expenses.unfactoredRevenue || 0)} unfactored revenue.
-                Actual {formatCurrency(reportData!.expenses.factoringActual || 0)} + accrued{' '}
-                {formatCurrency(reportData!.expenses.factoringAccrued || 0)} ={' '}
-                {formatCurrency(reportData!.expenses.factoring)}.
-              </div>
+      {/* Header */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center"><Building2 className="w-5 h-5 text-slate-500" /></div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">{companyProfile?.companyName || 'Your Company'}</h1>
+            {companyProfile?.address1 && (
+              <p className="text-sm text-slate-500">{[companyProfile.address1, companyProfile.address2].filter(Boolean).join(', ')}</p>
             )}
-            <table className="w-full max-w-2xl">
-              <tbody className="text-white">
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">
-                    Drivers {reportData!.expenses.isEstimated && <span className="text-yellow-400 text-xs">(Est.)</span>}
-                  </td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.expenses.drivers)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4">
-                    Dispatcher Commission
-                    {reportData!.expenses.dispatcherEstimated && (
-                      <span className="text-yellow-400 text-xs"> (Estimated)</span>
-                    )}
-                  </td>
-                  <td className="py-2 px-4 text-right">{formatCurrency(reportData!.expenses.dispatcher)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">
-                    Factoring Fees
-                    {(reportData!.expenses.factoringAccrued || 0) > 0 ? ' (actual + accrued)' : ''}
-                  </td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.expenses.factoring)}</td>
-                </tr>
-                {(reportData!.expenses.factoringActual || 0) > 0 || (reportData!.expenses.factoringAccrued || 0) > 0 ? (
-                  <>
-                    <tr className="border-b border-slate-700 text-sm text-slate-300">
-                      <td className="py-1 px-4 pl-8">Actual (factored)</td>
-                      <td className="py-1 px-4 text-right">{formatCurrency(reportData!.expenses.factoringActual || 0)}</td>
-                    </tr>
-                    <tr className="border-b border-slate-700 text-sm text-slate-300">
-                      <td className="py-1 px-4 pl-8">
-                        Accrued ({(reportData!.expenses.factoringDefaultPercent ?? 2.5).toFixed(1)}% unfactored)
-                      </td>
-                      <td className="py-1 px-4 text-right">{formatCurrency(reportData!.expenses.factoringAccrued || 0)}</td>
-                    </tr>
-                  </>
-                ) : null}
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4 bg-slate-800">Truck Payments (lease/loan)</td>
-                  <td className="py-2 px-4 bg-slate-800 text-right">{formatCurrency(reportData!.expenses.truckPayments || 0)}</td>
-                </tr>
-                <tr className="border-b border-slate-700">
-                  <td className="py-2 px-4">{LUMPER_LABEL}</td>
-                  <td className="py-2 px-4 text-right">{formatCurrency(reportData!.expenses.lumper || 0)}</td>
-                </tr>
-                {Object.entries(reportData!.expenses.byCategory).map(([category, amount], index) => (
-                  <tr key={category} className="border-b border-slate-700">
-                    <td className={`py-2 px-4 ${index % 2 === 0 ? 'bg-slate-800' : ''}`}>{category}</td>
-                    <td className={`py-2 px-4 text-right ${index % 2 === 0 ? 'bg-slate-800' : ''}`}>{formatCurrency(amount)}</td>
-                  </tr>
-                ))}
-                {reportData!.expenses.ooInsuranceRecovered > 0 && (
-                  <tr className="border-b border-slate-700">
-                    <td className="py-2 px-4">Less O/O insurance recovered in settlements</td>
-                    <td className="py-2 px-4 text-right">-{formatCurrency(reportData!.expenses.ooInsuranceRecovered)}</td>
-                  </tr>
-                )}
-                <tr className="border-b border-slate-600 bg-slate-800">
-                  <td className="py-2 px-4 font-bold">Total Expenses</td>
-                  <td className="py-2 px-4 text-right font-bold">{formatCurrency(reportData!.expenses.total)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Profit / Loss */}
-          <div className="mb-6">
-            <table className="w-full max-w-2xl">
-              <tbody className="text-white">
-                <tr className={`border-2 ${reportData!.profitLoss >= 0 ? 'border-green-600 bg-green-900/20' : 'border-red-600 bg-red-900/20'}`}>
-                  <td className="py-3 px-4 font-bold text-lg">Profit / (Loss)</td>
-                  <td className={`py-3 px-4 text-right font-bold text-lg ${reportData!.profitLoss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {formatCurrency(reportData!.profitLoss)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            {(companyProfile?.city || companyProfile?.state || companyProfile?.zip) && (
+              <p className="text-sm text-slate-500">{[companyProfile.city, companyProfile.state, companyProfile.zip].filter(Boolean).join(', ')}</p>
+            )}
+            {companyProfile?.phone && (
+              <p className="text-sm text-slate-500 flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{companyProfile.phone}</p>
+            )}
           </div>
         </div>
+        <div className="text-right">
+          <h2 className="text-lg font-semibold text-slate-900 flex items-center justify-end gap-2">Profit & Loss Statement <ClosedMonthBadge monthKeys={monthKeysBetween(beginDate, endDate)} /></h2>
+          <p className="text-sm text-slate-500">Period: {formatDateDisplay(r.periodStart)} - {formatDateDisplay(r.periodEnd)}</p>
+          {previous && <p className="text-xs text-slate-400">Compared with {formatPeriodLong(previous.begin, previous.end)}</p>}
+        </div>
+      </div>
 
-        {/* Right Side - Chart */}
-        <div className="w-96">
-          <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={chartData} layout="vertical" margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#475569" horizontal={true} vertical={false} />
-                <XAxis
-                  type="number"
-                  tickFormatter={(value) => `${(value / 1000).toFixed(0)}K`}
-                  stroke="#94a3b8"
-                  fontSize={12}
-                  axisLine={{ stroke: '#475569' }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  stroke="#94a3b8"
-                  fontSize={12}
-                  axisLine={{ stroke: '#475569' }}
-                  width={80}
-                />
-                <Tooltip
-                  formatter={(value: number) => formatCurrency(value)}
-                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569', borderRadius: '8px' }}
-                  labelStyle={{ color: '#f1f5f9' }}
-                />
+      {/* Key figures */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Total revenue" value={formatCurrency(r.income.totalRevenue)}><Change current={r.income.totalRevenue} prev={previous?.revenue} /></Tile>
+        <Tile label="Total costs" value={formatCurrency(r.expenses.total)}><Change current={r.expenses.total} prev={previous?.costs} invert /></Tile>
+        <Tile label="Net profit" value={formatCurrency(r.profitLoss)} tone={r.profitLoss >= 0 ? 'text-green-700' : 'text-red-700'}><Change current={r.profitLoss} prev={previous?.profit} /></Tile>
+        <Tile label="Profit margin" value={margin == null ? '-' : `${margin.toFixed(1)}%`} tone={margin != null && margin < 0 ? 'text-red-700' : 'text-slate-900'}>
+          {margin != null ? <Change current={Math.round(margin * 10) / 10} prev={prevMargin == null ? null : Math.round(prevMargin * 10) / 10} points /> : <span className="text-xs text-slate-400">No revenue</span>}
+        </Tile>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Statement */}
+        <div className="xl:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <th className="text-left py-2.5 px-4 font-semibold">Income</th>
+                <th className="text-right py-2.5 px-4 font-semibold">Amount</th>
+                <th className="text-right py-2.5 px-4 font-semibold">% of revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              <Row label="Primary Fees" amount={r.income.primaryFees} />
+              <Row label="Fuel Surcharge" amount={r.income.fuelSurcharge} />
+              <Row label="Accessory Fees" amount={r.income.accessoryFees} />
+              {(r.income.brokerLumper || 0) > 0 && <Row label="Less broker-paid lumper (pass-through)" amount={r.income.brokerLumper} negative />}
+              <Row label="Revenue" amount={r.income.totalRevenue} strong />
+              <Row label="Other Revenue" amount={r.income.otherRevenue} />
+              <Row label="Total Income" amount={r.income.totalIncome} strong />
+            </tbody>
+            <thead>
+              <tr className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 border-t border-slate-200">
+                <th className="text-left py-2.5 px-4 font-semibold">Expenses</th>
+                <th className="text-right py-2.5 px-4 font-semibold">Amount</th>
+                <th className="text-right py-2.5 px-4 font-semibold">% of revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              <Row label={<>Drivers {r.expenses.isEstimated && <span className="text-amber-600 text-xs">(Est.)</span>}</>} amount={r.expenses.drivers} />
+              <Row label={<>Dispatcher Commission{r.expenses.dispatcherEstimated && <span className="text-amber-600 text-xs"> (Estimated)</span>}</>} amount={r.expenses.dispatcher} />
+              <Row label={`Factoring Fees${(r.expenses.factoringAccrued || 0) > 0 ? ' (actual + accrued)' : ''}`} amount={r.expenses.factoring} />
+              {((r.expenses.factoringActual || 0) > 0 || (r.expenses.factoringAccrued || 0) > 0) && (
+                <>
+                  <Row label="Actual (factored)" amount={r.expenses.factoringActual || 0} sub />
+                  <Row label={`Accrued (${(r.expenses.factoringDefaultPercent ?? 2.5).toFixed(1)}% unfactored)`} amount={r.expenses.factoringAccrued || 0} sub />
+                </>
+              )}
+              <Row label="Truck Payments (lease/loan)" amount={r.expenses.truckPayments || 0} />
+              <Row label={LUMPER_LABEL} amount={r.expenses.lumper || 0} />
+              {Object.entries(r.expenses.byCategory).map(([category, amount]) => (
+                <Row key={category} label={category} amount={Number(amount)} />
+              ))}
+              {r.expenses.ooInsuranceRecovered > 0 && <Row label="Less O/O insurance recovered in settlements" amount={r.expenses.ooInsuranceRecovered} negative />}
+              <Row label="Total Expenses" amount={r.expenses.total} strong />
+            </tbody>
+            <tbody>
+              <tr className={r.profitLoss >= 0 ? 'bg-green-50' : 'bg-red-50'}>
+                <td className="py-3 px-4 font-bold text-lg text-slate-900">Profit / (Loss)</td>
+                <td className={`py-3 px-4 text-right font-bold text-lg tabular-nums ${r.profitLoss >= 0 ? 'text-green-700' : 'text-red-700'}`}>{formatCurrency(r.profitLoss)}</td>
+                <td className="py-3 px-4 text-right text-xs text-slate-500 tabular-nums">{pct(r.profitLoss)}</td>
+              </tr>
+            </tbody>
+          </table>
+          {r.expenses.factoringBelowCoverageTarget && (
+            <div className="m-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Factoring coverage {(r.expenses.factoringCoveragePercent ?? 0).toFixed(2)}% (target 100%). Accruing {(r.expenses.factoringDefaultPercent ?? 2.5).toFixed(1)}% on{' '}
+              {formatCurrency(r.expenses.unfactoredRevenue || 0)} unfactored revenue. Actual {formatCurrency(r.expenses.factoringActual || 0)} + accrued{' '}
+              {formatCurrency(r.expenses.factoringAccrued || 0)} = {formatCurrency(r.expenses.factoring)}.
+            </div>
+          )}
+        </div>
+
+        {/* Where the money went */}
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5">
+          <h3 className="text-sm font-semibold text-slate-900">Where the money went</h3>
+          <p className="text-xs text-slate-500 mb-3">Costs as a share of revenue</p>
+          {costLines.length === 0 ? (
+            <p className="text-sm text-slate-500">No costs in this period.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={Math.max(160, costLines.length * 36 + 30)}>
+              <BarChart data={costLines} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                <XAxis type="number" tickFormatter={(v) => `${(v / 1000).toFixed(0)}K`} stroke="#94a3b8" fontSize={11} />
+                <YAxis type="category" dataKey="name" stroke="#64748b" fontSize={11} width={96} />
+                <Tooltip formatter={(value: number) => `${formatCurrency(value)}${revenueBase > 0 ? ` (${((value / revenueBase) * 100).toFixed(1)}%)` : ''}`} />
                 <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
+                  {costLines.map((c, i) => <Cell key={c.name} fill={['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe'][Math.min(i, 4)]} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-            <div className="text-center mt-2">
-              <span className="text-slate-400 text-sm">Category</span>
-            </div>
+          )}
+          <div className="mt-4 space-y-1.5 text-sm">
+            <div className="flex justify-between"><span className="text-slate-500">Money in</span><span className="font-medium tabular-nums">{formatCurrency(revenueBase)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Costs</span><span className="font-medium tabular-nums">-{formatCurrency(r.expenses.total)}</span></div>
+            <div className="flex justify-between border-t border-slate-100 pt-1.5"><span className="font-semibold">Profit</span><span className={`font-semibold tabular-nums ${r.profitLoss >= 0 ? 'text-green-700' : 'text-red-700'}`}>{formatCurrency(r.profitLoss)}</span></div>
           </div>
         </div>
       </div>
