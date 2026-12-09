@@ -1,5 +1,5 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
-import { calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
+import { isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
   calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
   isCompanyRecognizedExpense, isRevenueLoadStatus } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
@@ -15,7 +15,8 @@ export function buildUnitOperatingRows(input: {
 }): { rows: UnitOperatingRow[]; totals: {revenue:number;expenses:number;driver:number;dispatcher:number;factoring:number;net:number} } {
   const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
   const periodLoads = loads.filter(l => {
-    if (!isRevenueLoadStatus(l.status)) return false;
+    // Same loads as the P&L: TONU loads count too.
+    if (!isFinancialRevenueLoad(l)) return false;
     const d = getLoadBusinessDate(l);
     return !!d && d >= periodStart && d <= periodEnd;
   });

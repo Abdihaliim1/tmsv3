@@ -358,8 +358,9 @@ const CustomerAnalyticsReport: React.FC<{ onBack: () => void }> = ({ onBack }) =
     >
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
-          if (!isRevenueLoadStatus(l.status)) return false;
-          const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+          // Same loads and dates as the P&L (TONU counts; in transit by pickup date).
+          if (!isFinancialRevenueLoad(l)) return false;
+          const d = getLoadBusinessDate(l);
           if (!d) return false;
           return d >= periodStart && d <= periodEnd;
         });
@@ -367,7 +368,7 @@ const CustomerAnalyticsReport: React.FC<{ onBack: () => void }> = ({ onBack }) =
         periodLoads.forEach(l => {
           const key = (l.customerName || l.brokerName || 'Unknown').trim() || 'Unknown';
           if (!byCustomer[key]) byCustomer[key] = { revenue: 0, loads: 0, miles: 0 };
-          byCustomer[key].revenue += getLoadRevenue(l);
+          byCustomer[key].revenue += getReportingRevenue(l); // broker-paid lumper is pass-through
           byCustomer[key].loads += 1;
           byCustomer[key].miles += getLoadMiles(l);
         });
@@ -420,8 +421,9 @@ const UnitRevenueReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     >
       {({ periodStart, periodEnd }) => {
         const periodLoads = loads.filter(l => {
-          if (!isRevenueLoadStatus(l.status)) return false;
-          const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+          // Same loads and dates as the P&L (TONU counts; in transit by pickup date).
+          if (!isFinancialRevenueLoad(l)) return false;
+          const d = getLoadBusinessDate(l);
           if (!d) return false;
           return d >= periodStart && d <= periodEnd;
         });
@@ -429,7 +431,7 @@ const UnitRevenueReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         periodLoads.forEach(l => {
           const { id, label } = truckUnitGroup(l.truckId, trucks, l.truckNumber);
           if (!byUnit[id]) byUnit[id] = { label, revenue: 0, loads: 0, miles: 0 };
-          byUnit[id].revenue += getLoadRevenue(l);
+          byUnit[id].revenue += getReportingRevenue(l); // broker-paid lumper is pass-through
           byUnit[id].loads += 1;
           byUnit[id].miles += getLoadMiles(l);
         });
@@ -1323,9 +1325,10 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
       factoring,
       uniqueCustomers: uniqueCustomers.size,
       activeDrivers: uniqueDrivers.size,
-      avgRevenuePerLoad: loadsCompleted > 0 ? totalRevenue / loadsCompleted : 0,
+      // Same revenue as the total above and the P&L (broker-paid lumper is pass-through).
+      avgRevenuePerLoad: loadsCompleted > 0 ? sharedRevenue / loadsCompleted : 0,
       avgMilesPerLoad: loadsCompleted > 0 ? totalMiles / loadsCompleted : 0,
-      revenuePerMile: totalMiles > 0 ? totalRevenue / totalMiles : 0,
+      revenuePerMile: totalMiles > 0 ? sharedRevenue / totalMiles : 0,
     };
   }, [reportGenerated, startMonth, startYear, endMonth, endYear, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices]);
 
