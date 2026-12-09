@@ -20,7 +20,7 @@ const TRACKED_KEYS: Array<keyof Employee | string> = [
 ];
 
 function snapshotValue(emp: Employee, key: string): unknown {
-  return (emp as Record<string, unknown>)[key];
+  return (emp as unknown as Record<string, unknown>)[key];
 }
 
 function valuesEqual(a: unknown, b: unknown): boolean {

@@ -400,6 +400,10 @@ const DispatchBoard: React.FC = () => {
       [LoadStatus.Completed]: [],
       [LoadStatus.Cancelled]: [],
       [LoadStatus.TONU]: [],
+      // Billing statuses have no board column; listed so every status has a group.
+      [LoadStatus.DeliveredWithBOL]: [],
+      [LoadStatus.Invoiced]: [],
+      [LoadStatus.Paid]: [],
     };
 
     loads.forEach(load => {

@@ -60,6 +60,9 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
       [LoadStatus.Completed]: 'bg-purple-100 text-purple-700',
       [LoadStatus.Cancelled]: 'bg-red-100 text-red-700',
       [LoadStatus.TONU]: 'bg-orange-100 text-orange-700',
+      [LoadStatus.DeliveredWithBOL]: 'bg-green-100 text-green-700',
+      [LoadStatus.Invoiced]: 'bg-indigo-100 text-indigo-700',
+      [LoadStatus.Paid]: 'bg-emerald-100 text-emerald-700',
     };
     return colors[status] || 'bg-slate-100 text-slate-700';
   };
@@ -901,6 +904,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       [LoadStatus.Completed]: 'text-purple-600',
       [LoadStatus.Cancelled]: 'text-red-600',
       [LoadStatus.TONU]: 'text-orange-600',
+      [LoadStatus.DeliveredWithBOL]: 'text-green-600',
+      [LoadStatus.Invoiced]: 'text-indigo-600',
+      [LoadStatus.Paid]: 'text-emerald-600',
     };
     return colors[status] || 'text-slate-600';
   };

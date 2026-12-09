@@ -4121,7 +4121,7 @@ export const useTMS = () => {
         deleteTaskById: () => { },
         searchTerm: '',
         setSearchTerm: () => { },
-      } as TMSContextType;
+      } as unknown as TMSContextType;
     }
     throw new Error('useTMS must be used within a TMSProvider');
   }

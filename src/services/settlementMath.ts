@@ -117,7 +117,7 @@ function requireMoney(
   errors: string[]
 ): number {
   const parsed = parseMoneyAmount(raw);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     errors.push(`${label}: ${parsed.error}`);
     return 0;
   }
@@ -259,7 +259,7 @@ export function validateSettlementPay(
   for (const [label, raw, required] of fields) {
     if (!required) continue;
     const parsed = parseMoneyAmount(raw);
-    if (!parsed.ok) errors.push(`${label}: ${parsed.error}`);
+    if (parsed.ok === false) errors.push(`${label}: ${parsed.error}`);
   }
 
   const breakdownSum = roundCents(

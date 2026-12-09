@@ -1362,6 +1362,7 @@ export function calculateAccruedDriverPay(
 /**
  * Calculate period driver pay (settled lines + estimates for unsettled loads).
  */
+/** @deprecated Not used by any screen; the P&L uses calculatePeriodFinancials. */
 export function calculatePeriodDriverPay(
   loads: Load[],
   settlements: Settlement[],
@@ -1369,17 +1370,8 @@ export function calculatePeriodDriverPay(
   periodEnd: Date,
   drivers: Driver[]
 ): number {
-  const periodLoads = loads.filter(load => {
-    const isDelivered =
-      load.status === 'delivered' ||
-      load.status === 'completed' ||
-      load.status === LoadStatus.Delivered ||
-      load.status === LoadStatus.Completed;
-    if (!isDelivered || !load.driverId) return false;
-    const deliveryDate = new Date(load.deliveryDate || load.pickupDate || '');
-    if (isNaN(deliveryDate.getTime())) return false;
-    return deliveryDate >= periodStart && deliveryDate <= periodEnd;
-  });
+  // Same loads and local dates as the P&L (older copy counted only delivered and completed).
+  const periodLoads = filterRevenueLoadsInPeriod(loads, periodStart, periodEnd).filter(load => !!load.driverId);
 
   return calculateAccruedDriverPay(periodLoads, settlements, drivers).total;
 }
@@ -1458,6 +1450,7 @@ export function calculateAccruedDispatcherCommission(
 /**
  * Calculate period profit (revenue - driver pay - expenses)
  */
+/** @deprecated Not used by any screen; use calculatePeriodFinancials (the P&L). */
 export function calculatePeriodProfit(
   loads: Load[],
   expenses: Expense[],
