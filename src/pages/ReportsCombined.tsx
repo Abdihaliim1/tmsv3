@@ -1645,6 +1645,8 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
       );
       expensesByCategory[category] = (expensesByCategory[category] || 0) + (expense.amount || 0);
     });
+    // Whole cents: adding many amounts in binary leaves 249.99999999999994 instead of 250.
+    Object.keys(expensesByCategory).forEach(k => { expensesByCategory[k] = Math.round(expensesByCategory[k] * 100) / 100; });
 
     const accruedDispatcher = calculateAccruedDispatcherCommission(
       filteredLoads,
@@ -1778,7 +1780,8 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
       [LUMPER_LABEL, '', Number(reportData.expenses.lumper ?? 0)],
       ['Profit', 'Profit / (Loss)', Number(reportData.profitLoss)],
             ];
-            const csv = rowsToCsv(rows);
+            const cents = (v: string | number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : v);
+            const csv = rowsToCsv(rows.map(r => r.map(cents)));
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
