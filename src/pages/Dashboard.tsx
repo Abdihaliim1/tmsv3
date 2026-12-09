@@ -134,8 +134,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       periodEnd: end,
       trucks,
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
     });
-  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent]);
+  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">

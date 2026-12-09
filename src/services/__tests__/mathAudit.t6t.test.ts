@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * MATH AUDIT (owner request): one month of realistic data, every number worked
  * out by hand from the owner's business rules, then compared with the app.
@@ -258,5 +259,16 @@ describe('MATH AUDIT 10: layover is not commissionable (owner decision, like det
   it('10% dispatcher on 2,000 + 200 FSC + 150 layover + 100 detention: 10% x 2,200 = 220', () => {
     const load = L('LX', C1, D1, { rate: 2000, fscAmount: 200, layoverAmount: 150, detentionAmount: 100, miles: 800 });
     expect(resolveDispatcherCommission(load, D1).amount).toBe(220);
+  });
+});
+
+describe('MATH AUDIT 11: "We factor every load" setting', () => {
+  // March: only L3 (3,300) is factored: 82.50 actual. The other 11,050 of revenue is not factored yet.
+  const invoices = [{ id: 'i3', invoiceNumber: 'INV-3', loadIds: ['L3'], amount: 3300, isFactored: true, factoringFeePercent: 2.5, factoringFee: 82.5, date: '2026-03-11', dueDate: '2026-04-10', status: 'pending' }] as any[];
+  const run = (accrue: boolean) => calculatePeriodFinancials({ loads, expenses: [], settlements: [], invoices, factoringCompanies: [], drivers, employees, periodStart: MARCH.start, periodEnd: MARCH.end, trucks: [], defaultFactoringFeePercent: 2.5, accrueUnfactoredFactoring: accrue });
+  it('on (default): 82.50 actual + 276.25 estimated = 358.75', () => expect(run(true).factoringFees).toBe(358.75));
+  it('off: only the 82.50 actually charged; profit is 276.25 higher', () => {
+    expect(run(false).factoringFees).toBe(82.5);
+    expect(run(false).netProfit - run(true).netProfit).toBe(276.25);
   });
 });

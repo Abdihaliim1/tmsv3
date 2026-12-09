@@ -464,6 +464,8 @@ export function calculatePeriodFinancials(input: {
   periodEnd: Date;
   trucks?: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>;
   defaultFactoringFeePercent?: number;
+  /** Company setting: estimate the factoring fee on loads not factored yet (default true). */
+  accrueUnfactoredFactoring?: boolean;
   today?: Date;
 }): PeriodFinancials {
   const {
@@ -505,6 +507,7 @@ export function calculatePeriodFinancials(input: {
   const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
   const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
     defaultFeePercent: defaultFactoringFeePercent,
+    accrueUnfactored: input.accrueUnfactoredFactoring,
   });
   const accruedDispatcher = calculateAccruedDispatcherCommission(
     revenueLoads,
@@ -681,7 +684,7 @@ export function calculateFactoringAccrual(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = [],
-  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number }
+  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number; accrueUnfactored?: boolean }
 ): FactoringAccrualResult {
   const defaultFeePercent =
     opts?.defaultFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies);
@@ -739,9 +742,12 @@ export function calculateFactoringAccrual(
   });
   orphanLoads.forEach(load => { byLoadId[load.id] = roundMoney(resolveLoadFactoringFee(load, null, factoringCompanies)); });
   let accruedFees = 0;
+  // Company setting "factor every load" (default on): loads not factored yet carry the
+  // default fee as an estimate. Off: a load not factored costs no factoring fee.
+  const accrueUnfactored = opts?.accrueUnfactored !== false;
   unfactoredLoads.forEach(load => {
     const revenue = roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
-    const fee = roundMoney(revenue * (defaultFeePercent / 100));
+    const fee = accrueUnfactored ? roundMoney(revenue * (defaultFeePercent / 100)) : 0;
     byLoadId[load.id] = fee;
     accruedFees = roundMoney(accruedFees + fee);
   });

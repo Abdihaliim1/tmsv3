@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useCompany } from '../context/CompanyContext';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
 import { fleetProfitDateDefaults } from '../utils/dateOnly';
 import { useTMS } from '../context/TMSContext';
@@ -6,8 +7,6 @@ import { Truck as TruckType, TruckStatus, TruckOwnership, NewTruckInput, Trailer
 import { useDebounce } from '../utils/debounce';
 import {
   getLoadMiles,
-  getLoadRevenue,
-  isRevenueLoadStatus,
   isFinancialRevenueLoad,
   getLoadBusinessDate,
   getReportingRevenue,
@@ -39,6 +38,8 @@ const fmtMoney = (n: number) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const Fleet: React.FC = () => {
+  // Company setting: estimate the factoring fee on loads not factored yet (default on).
+  const factorAllLoads = useCompany()?.companyProfile?.factorAllLoads !== false;
   const {
     trucks, trailers, drivers, loads, employees, settlements, invoices, factoringCompanies,
     addTruck, updateTruck, deleteTruck, addTrailer, updateTrailer, deleteTrailer, addExpense, expenses,
@@ -289,7 +290,8 @@ const Fleet: React.FC = () => {
       const factoringFees = calculateFactoringAccrual(
         truckLoads,
         invoices,
-        factoringCompanies
+        factoringCompanies,
+        { accrueUnfactored: factorAllLoads }
       ).total;
       const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =
