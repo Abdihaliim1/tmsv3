@@ -211,24 +211,38 @@ class ScopedLogger {
     );
   }
 
+  // Timed operations log through this scoped logger, so their messages carry
+  // the [Scope] tag like every other message from it.
   async measureAsync<T>(
     operation: string,
     fn: () => Promise<T>,
     context?: LogContext
   ): Promise<T> {
-    return this.logger.measureAsync(
-      `${this.scope}.${operation}`,
-      fn,
-      this.mergeContext(context)
-    );
+    const name = `${this.scope}.${operation}`;
+    const startTime = performance.now();
+    this.debug(`Starting: ${name}`, context);
+    try {
+      const result = await fn();
+      this.debug(`Completed: ${name}`, { ...context, durationMs: (performance.now() - startTime).toFixed(2) });
+      return result;
+    } catch (error) {
+      this.error(`Failed: ${name}`, error, { ...context, durationMs: (performance.now() - startTime).toFixed(2) });
+      throw error;
+    }
   }
 
   measure<T>(operation: string, fn: () => T, context?: LogContext): T {
-    return this.logger.measure(
-      `${this.scope}.${operation}`,
-      fn,
-      this.mergeContext(context)
-    );
+    const name = `${this.scope}.${operation}`;
+    const startTime = performance.now();
+    this.debug(`Starting: ${name}`, context);
+    try {
+      const result = fn();
+      this.debug(`Completed: ${name}`, { ...context, durationMs: (performance.now() - startTime).toFixed(2) });
+      return result;
+    } catch (error) {
+      this.error(`Failed: ${name}`, error, { ...context, durationMs: (performance.now() - startTime).toFixed(2) });
+      throw error;
+    }
   }
 }
 
