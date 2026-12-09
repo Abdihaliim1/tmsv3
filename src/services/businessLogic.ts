@@ -78,7 +78,8 @@ export function getDispatcherCommissionBaseAmount(
   if (base === 'linehaul') {
     return { base, amount: roundMoney(coerceMoney(load.rate)) };
   }
-  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount)) };
+  // Detention and layover go 100% to the driver and lumper is pass-through: none earn the dispatcher commission.
+  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount) - coerceMoney(load.layoverAmount)) };
 }
 
 /**

@@ -253,3 +253,10 @@ describe('MATH AUDIT 9: commission follows load edits (bug found by this audit)'
     expect(dispatcherCommissionForUpdate(stored, { notes: 'x' } as any, D1)).toEqual({});
   });
 });
+
+describe('MATH AUDIT 10: layover is not commissionable (owner decision, like detention)', () => {
+  it('10% dispatcher on 2,000 + 200 FSC + 150 layover + 100 detention: 10% x 2,200 = 220', () => {
+    const load = L('LX', C1, D1, { rate: 2000, fscAmount: 200, layoverAmount: 150, detentionAmount: 100, miles: 800 });
+    expect(resolveDispatcherCommission(load, D1).amount).toBe(220);
+  });
+});
