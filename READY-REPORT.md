@@ -1,19 +1,23 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 78 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 85 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
-**Firestore rules: NOT changed.** No rules test found a hole.
+**FIRESTORE RULES CHANGED (T6t-83, d322a2f). A rules test proved two holes:**
+1. A dispatcher could move a Delivered load to Cancelled by writing to the database directly (the app blocked it, the database did not).
+2. A closed month was locked only in the app; direct writes could still create, change or delete loads and expenses in it.
 
-## Fresh clone counts (clone of origin/rules/t6t at d333e11, then npm ci)
+The new rules close both. tests/rules/t6t.rules.test.ts has 11 tests; with the old rules 6 of them fail. These rules reach the real system only when you deploy them yourself (step 4 below).
 
-| Check | Result | Baseline |
+## Counts now (rules/t6t at 72f8ef3)
+
+| Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 523 pass, 2 fail (140 files) | 419 pass, 2 fail |
-| npx tsc --noEmit | 16 errors | 20 errors |
+| npx vitest run | 658 pass, 0 fail (183 files) | 419 pass, 2 fail |
+| npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
-| npm run test:rules | 13/13 pass | 13/13 |
+| npm run test:rules | 24/24 pass | 13/13 |
 
-The 2 failures are the same old ones (alertsService getAlertCounts, logger scoped async measure). Their expected values were not changed. tsc went from 20 to 16 because of T6t-2, 3 and 4.
+The 2 old failures are fixed in the code (T6t-79, T6t-80), not by changing their expected values.
 
 ## Results per area
 
@@ -125,6 +129,13 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-76 | 3bbb1ea | P&L spreadsheet amounts are whole cents (L10 bug 10) | ProfitLossCsvCents 1/1 |
 | T6t-77 | 298e5bc | Stored driver pay and commission follow the load (driver set, money edits, TONU by status); lifecycle integration test | steps 2, 3, 8 of loadLifecycle.integration |
 | T6t-78 | 60aaae0 | Profit per load agrees with the P&L (lumper paid back to an O/O, estimated factoring); O/O lifecycle integration test | step 7 of loadLifecycleOO.integration |
+| T6t-79 | 2da825b | Alert total counts every open alert; badges use the new actionable count (old failing test) | alertsService old test now passes |
+| T6t-80 | 68aa33b | Scoped logger timing messages keep their [Scope] tag (old failing test) | logger old test now passes |
+| T6t-81 | 6aa80d1 | Zero TypeScript errors (was 16) | TypeFixes.t6t |
+| T6t-82 | 0f61194 | A failed save shows one message with the real reason | saveFailOneMessage.t6t |
+| T6t-83 | d322a2f | RULES CHANGED: admin-only Delivered to Cancelled and closed month lock in the database | t6t.rules.test.ts, 6 of 11 fail on old rules |
+| T6t-84 | 18e0b5c | A save refused by the database shows a plain sentence, not raw rules text (found in the browser) | saveFailPermission.t6t |
+| T6t-85 | 72f8ef3 | Delivered load change log skips blank fields (found in the browser) | adjustmentLogBlanks.t6t |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
@@ -146,7 +157,25 @@ Two stories run through the real TMSContext functions the screens use (database 
 - Company driver (`loadLifecycle.integration.t6t.test.tsx`, 15 steps): booking, driver and truck, dispatch, detention added, delivered, invoiced to the factor, funded, a load cancelled after dispatch, a TONU load, approved expenses, driver and dispatcher settlements as the Generate button makes them, no double settling, processed then paid, a late rate edit, then P&L, load profit and IFTA.
 - Owner operator (`loadLifecycleOO.integration.t6t.test.tsx`, 7 steps): lumper paid at the dock, company-paid fuel taken back, invoice paid in two parts, O/O settlement with insurance once a week, a second load added to the pending settlement, P&L and profit per load.
 
-Not covered by these two (covered elsewhere or by the L10 tester on the emulators): database rules for each role along the lifecycle, the screens themselves, multi-stop trips from the Load Planner (T6t-47 test), month close (T6t-63 test).
+Not covered by these two (covered elsewhere): database rules for each role (t6t.rules.test.ts and the browser role checks below), multi-stop trips from the Load Planner (T6t-47 test), month close (T6t-63 test).
+
+## Each role in a real browser (emulators, real database rules)
+
+Headless Chromium against the dev server and the Firestore emulator with seed:test data. Every result below was read back from the database, not only from the screen.
+
+| Role | What was done | Result |
+|---|---|---|
+| Admin | Full menu, Reports, Generate Settlement | all open |
+| Admin | Cancel delivered load T1012 | asks for a reason; saved as cancelled; reason in the change log |
+| Dispatcher | Status list on delivered load T1003 | no Cancelled option |
+| Dispatcher | Cancel in-transit load T1011 | saved as cancelled |
+| Dispatcher | Reports | open; no Generate Settlement |
+| Accountant | Change the rate of delivered load T1021 | refused by the database; rate unchanged; one message (now plain, T6t-84) |
+| Accountant | Generate a driver settlement for Walter Wage, week Nov 23 to 29 | ST-2026-1001 created as pending: gross $350.00, W-2 tax $60.03 (17.15%), net $289.97; load T1021 linked |
+| Driver | Loads, Trips, Load Planner, Dispatch Board, Dashboard | sees only own loads (6), no Edit, no Reports or Invoices, no money, no other drivers |
+| Viewer | Same pages | no Edit, no money, no driver names |
+
+No console errors in any role. Two small issues found and fixed (T6t-84, T6t-85).
 
 ## Not tested, and why
 
@@ -181,13 +210,12 @@ How the TONU option works:
 
 ## Open risks (not fixed)
 
-- **Firestore rules are not changed.** The admin-only Delivered to Cancelled rule is enforced in the app, not in the database rules. A dispatcher writing to the database directly is not blocked. Adding it to the rules is a rules change and needs a deploy by you.
+- **Firestore rules are changed in this branch but not deployed.** Until you deploy them, the live database still has both holes (T6t-83).
 - An accountant cannot mark a load TONU when it has stored driver pay. The database rules refuse the pay fields for that role. Admins and dispatchers can.
-- The invoice PDF prints the factoring fee as a line the customer sees. Not changed; tell me if it should be hidden.
 - An IFTA rate table saved before T6t-49 is used only for its own quarter. Re-enter rates in Settings for other quarters.
 - Generate Settlement stops with no message if the selected payee is not in the employee list (rare).
 
-Known items you said not to fix now: saved settlement dates are load dates; a user's role is one value across companies; rules still let company members read loads, and the rules fix is not deployed.
+Known items you said not to fix now: saved settlement dates are load dates; a user's role is one value across companies; rules still let company members read loads.
 
 Dead code: invoiceGenerator.ts and settlementCalculator.ts are used only by tests. FactoringCompanies.tsx is not routed.
 
