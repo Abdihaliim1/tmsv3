@@ -1,6 +1,6 @@
 # READY REPORT: branch rules/t6t
 
-Base: origin/rules/t6s at f6c96e5. 62 fixes, one commit each. The owner driver branch (rules/owner-driver) is merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
+Base: origin/rules/t6s at f6c96e5. 68 fixes, one commit each. The owner driver branch (rules/owner-driver) and the big features branch (rules/big-features: month close, profit per load, search) are merged in. Nothing deployed, nothing merged, no pull request. The real project somtms-fec81 was never touched. All testing used the local emulators (demo-tms-test, demo-tmsv3-rules).
 
 **Firestore rules: NOT changed.** No rules test found a hole.
 
@@ -108,12 +108,19 @@ Every fix has a new test. For each, I reverted the source change, saw the new te
 | T6t-60 | 0331b45 | Warn before saving a load with a PO / broker reference already used for the same broker | AddLoadModalDuplicateRef 1/2 |
 | T6t-61 | b8fe3fd | Leaving a page with an unsaved load asks first (menu, Back, reload) | UnsavedGuard 2/2 |
 | T6t-62 | d819fa2 | Page filters remembered per browser tab | RememberFilters 1/1 |
+| merge | (merge) | rules/big-features merged (month close, profit per load, search everywhere) | its own tests |
+| T6t-63 | 3f527a6 | Month close locks only the month's numbers; funding, billing, payments and settlement links still work; one message | monthCloseScope 1/1 |
+| T6t-64 | a12a097 | Loads RPM is rate per mile (was profit per mile); profit includes a fuel estimate for company loads only | LoadsProfitColumns, loadProfitFix 2/4 |
+| T6t-65 | 2aff28c | Dashboard card: best and worst lanes, brokers and drivers by profit per mile | BestWorstCard 1/1 |
+| T6t-66 | 1e660ee | Search: headings per type, brokers and customers found, role limits fixed (drivers found none of their loads) | GlobalSearchGroups 2/2 |
+| T6t-67 | 15eab4e, 5b3e1af | Closed badge on monthly, quarterly and P&L reports (first version broke 12 report tests; fixed in the next commit) | ClosedBadge 1/2 |
+| T6t-68 | 371cef1 | Cancelled loads show no profit; their miles leave fleet MPG (found live) | LoadsProfitColumns 2/2 |
 
 Evidence screenshots and PDFs are in QA-EVIDENCE/T6t/. New: add-load-field-errors.png (live app, empty Create Load).
 
 T6t-50 is one commit for both field errors and linked labels, because the error messages read the linked label text.
 
-After T6t-62 (local run, not a fresh clone): vitest 554 pass, 2 old fail; tsc 16; build passes.
+Fresh clone of rules/t6t at 371cef1: vitest 574 pass, 2 old fail (165 files); tsc 16; build passes; test:rules 13/13. Live checks of month close, profit columns, best and worst card and search: QA-EVIDENCE/BigFeatures/.
 
 ## Not tested, and why
 
