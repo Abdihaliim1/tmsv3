@@ -6,7 +6,7 @@ import { useHistoryNav, historyValue } from '../hooks/useHistoryNav';
 import {
   BarChart3, DollarSign, Users, Truck, FileText, Calculator, Fuel, MapPin,
   TrendingUp, PieChart, ChevronRight, Building2, ClipboardList, Wrench, FileSpreadsheet,
-  Printer, Download, Calendar, RefreshCw, Phone
+  Printer, Download, Calendar, RefreshCw, Phone, Star
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { roundMilesToTotal } from '../services/stateMiles';
@@ -79,40 +79,83 @@ const truckUnitGroup = (
 };
 
 /** Shared month picker shell for newly implemented reports */
+/** Shared top of a period report: back, title, quick periods, picker, Closed badge and Print. */
+const ReportPeriodHeader: React.FC<{
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  quick: Array<{ label: string; active: boolean; onClick: () => void }>;
+  closedKeys: string[];
+  children: React.ReactNode;
+}> = ({ title, subtitle, onBack, quick, closedKeys, children }) => (
+  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <button type="button" onClick={onBack} className="text-sm text-blue-600 hover:underline mb-1 print:hidden">
+          ← Back to reports
+        </button>
+        <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">{title} <ClosedMonthBadge monthKeys={closedKeys} /></h2>
+        <p className="text-slate-500 text-sm">{subtitle}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex gap-1.5" role="group" aria-label="Quick periods">
+          {quick.map(q => (
+            <button key={q.label} type="button" aria-pressed={q.active} onClick={q.onClick}
+              className={`px-3 py-1.5 rounded-full text-sm border ${q.active ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+              {q.label}
+            </button>
+          ))}
+        </div>
+        {children}
+        <button type="button" onClick={() => window.print()} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+          <Printer className="w-4 h-4" />
+          Print
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
+type MonthCtx = { periodStart: Date; periodEnd: Date; month: string; previousStart: Date; previousEnd: Date };
+
 const MonthScopedReportShell: React.FC<{
   title: string;
   subtitle: string;
   onBack: () => void;
-  children: (ctx: { periodStart: Date; periodEnd: Date; month: string }) => React.ReactNode;
+  children: (ctx: MonthCtx) => React.ReactNode;
 }> = ({ title, subtitle, onBack, children }) => {
   const now = new Date();
-  const [month, setMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  );
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const thisMonth = key(now);
+  const lastMonth = key(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const [month, setMonth] = useState(thisMonth);
   const [y, m] = month.split('-').map(Number);
   const periodStart = new Date(y, m - 1, 1);
   const periodEnd = new Date(y, m, 0, 23, 59, 59, 999);
+  const previousStart = new Date(y, m - 2, 1);
+  const previousEnd = new Date(y, m - 1, 0, 23, 59, 59, 999);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <button type="button" onClick={onBack} className="text-sm text-blue-600 hover:underline mb-1">
-            ← Back to reports
-          </button>
-          <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
-          <p className="text-slate-500 text-sm">{subtitle}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ClosedMonthBadge monthKeys={[month]} />
-          <input
-            type="month"
-            value={month}
-            onChange={e => setMonth(e.target.value)}
-            className="px-3 py-2 border rounded-lg"
-          />
-        </div>
-      </div>
-      {children({ periodStart, periodEnd, month })}
+      <ReportPeriodHeader
+        title={title}
+        subtitle={subtitle}
+        onBack={onBack}
+        closedKeys={[month]}
+        quick={[
+          { label: 'This month', active: month === thisMonth, onClick: () => setMonth(thisMonth) },
+          { label: 'Last month', active: month === lastMonth, onClick: () => setMonth(lastMonth) },
+        ]}
+      >
+        <label htmlFor={`month-${title}`} className="sr-only">Month</label>
+        <input
+          id={`month-${title}`}
+          type="month"
+          value={month}
+          onChange={e => e.target.value && setMonth(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-lg"
+        />
+      </ReportPeriodHeader>
+      {children({ periodStart, periodEnd, month, previousStart, previousEnd })}
     </div>
   );
 };
@@ -125,43 +168,48 @@ const QuarterScopedReportShell: React.FC<{
   children: (ctx: { periodStart: Date; periodEnd: Date; quarter: number; year: number }) => React.ReactNode;
 }> = ({ title, subtitle, onBack, children }) => {
   const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [quarter, setQuarter] = useState(Math.floor(now.getMonth() / 3) + 1);
+  const thisQ = { year: now.getFullYear(), quarter: Math.floor(now.getMonth() / 3) + 1 };
+  const lastQ = thisQ.quarter === 1 ? { year: thisQ.year - 1, quarter: 4 } : { year: thisQ.year, quarter: thisQ.quarter - 1 };
+  const [year, setYear] = useState(thisQ.year);
+  const [quarter, setQuarter] = useState(thisQ.quarter);
   const periodStart = new Date(year, (quarter - 1) * 3, 1);
   const periodEnd = new Date(year, quarter * 3, 0, 23, 59, 59, 999);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <button type="button" onClick={onBack} className="text-sm text-blue-600 hover:underline mb-1">
-            ← Back to reports
-          </button>
-          <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
-          <p className="text-slate-500 text-sm">{subtitle}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ClosedMonthBadge monthKeys={[0, 1, 2].map(i => `${year}-${String((quarter - 1) * 3 + i + 1).padStart(2, '0')}`)} />
-          <select
-            value={quarter}
-            onChange={e => setQuarter(Number(e.target.value))}
-            className="px-3 py-2 border rounded-lg"
-          >
-            <option value={1}>Q1 (Jan–Mar)</option>
-            <option value={2}>Q2 (Apr–Jun)</option>
-            <option value={3}>Q3 (Jul–Sep)</option>
-            <option value={4}>Q4 (Oct–Dec)</option>
-          </select>
-          <select
-            value={year}
-            onChange={e => setYear(Number(e.target.value))}
-            className="px-3 py-2 border rounded-lg"
-          >
-            {Array.from({ length: 8 }, (_, i) => now.getFullYear() - 5 + i).map(y => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <ReportPeriodHeader
+        title={title}
+        subtitle={subtitle}
+        onBack={onBack}
+        closedKeys={[0, 1, 2].map(i => `${year}-${String((quarter - 1) * 3 + i + 1).padStart(2, '0')}`)}
+        quick={[
+          { label: 'This quarter', active: year === thisQ.year && quarter === thisQ.quarter, onClick: () => { setYear(thisQ.year); setQuarter(thisQ.quarter); } },
+          { label: 'Last quarter', active: year === lastQ.year && quarter === lastQ.quarter, onClick: () => { setYear(lastQ.year); setQuarter(lastQ.quarter); } },
+        ]}
+      >
+        <label htmlFor={`quarter-${title}`} className="sr-only">Quarter</label>
+        <select
+          id={`quarter-${title}`}
+          value={quarter}
+          onChange={e => setQuarter(Number(e.target.value))}
+          className="px-3 py-2 border border-slate-300 rounded-lg"
+        >
+          <option value={1}>Q1 (Jan–Mar)</option>
+          <option value={2}>Q2 (Apr–Jun)</option>
+          <option value={3}>Q3 (Jul–Sep)</option>
+          <option value={4}>Q4 (Oct–Dec)</option>
+        </select>
+        <label htmlFor={`year-${title}`} className="sr-only">Year</label>
+        <select
+          id={`year-${title}`}
+          value={year}
+          onChange={e => setYear(Number(e.target.value))}
+          className="px-3 py-2 border border-slate-300 rounded-lg"
+        >
+          {Array.from({ length: 8 }, (_, i) => now.getFullYear() - 5 + i).map(y => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+      </ReportPeriodHeader>
       {children({ periodStart, periodEnd, quarter, year })}
     </div>
   );
@@ -761,12 +809,23 @@ const SettlementPayeeReport: React.FC<{
   const { settlements, drivers, loads } = useTMS();
   return (
     <MonthScopedReportShell title={title} subtitle={subtitle} onBack={onBack}>
-      {({ periodStart, periodEnd }) => {
+      {({ periodStart, periodEnd, previousStart, previousEnd }) => {
         // Allocate by load delivery dates — never count full multi-month net in every month
-        const allocated = settlements
-          .filter(s => filterSettlements(s, drivers))
-          .map(s => ({ s, alloc: allocateSettlementToPeriod(s, loads, periodStart, periodEnd) }))
-          .filter(row => row.alloc.inPeriod);
+        const summarize = (start: Date, end: Date) => {
+          const rows = settlements
+            .filter(s => filterSettlements(s, drivers))
+            .map(s => ({ s, alloc: allocateSettlementToPeriod(s, loads, start, end) }))
+            .filter(row => row.alloc.inPeriod);
+          const totals = rows.reduce((t, { s, alloc }) => ({
+            gross: t.gross + alloc.grossShare,
+            net: t.net + alloc.netShare,
+            paid: t.paid + (s.status === 'paid' ? alloc.netShare : 0),
+          }), { gross: 0, net: 0, paid: 0 });
+          return { rows, ...totals, unpaid: totals.net - totals.paid };
+        };
+        const current = summarize(periodStart, periodEnd);
+        const prior = summarize(previousStart, previousEnd);
+        const allocated = current.rows;
         const byPayee: Record<string, { label: string; count: number; gross: number; net: number; paid: number }> = {};
         allocated.forEach(({ s, alloc }) => {
           const id = payeeId(s);
@@ -777,7 +836,27 @@ const SettlementPayeeReport: React.FC<{
           if (s.status === 'paid') byPayee[id].paid += alloc.netShare;
         });
         const sorted = Object.entries(byPayee).sort((a, b) => b[1].gross - a[1].gross);
+        const change = (now: number, before: number) => {
+          const c = percentChange(now, before);
+          return c == null ? 'No earlier data' : `${c >= 0 ? '+' : ''}${c}% vs last month`;
+        };
+        const tiles = [
+          { label: 'Gross pay', value: current.gross, before: prior.gross },
+          { label: 'Net pay', value: current.net, before: prior.net },
+          { label: 'Paid', value: current.paid, before: prior.paid },
+          { label: 'Still to pay', value: current.unpaid, before: prior.unpaid },
+        ];
         return (
+          <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Settlement totals">
+            {tiles.map(t => (
+              <div key={t.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.label}</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{fmtMoney(t.value)}</p>
+                <p className="mt-1 text-xs text-slate-500">{change(t.value, t.before)}</p>
+              </div>
+            ))}
+          </div>
           <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
             <div className="px-6 py-4 border-b">
               <span className="font-medium text-slate-700">{allocated.length} settlements (load-date allocated)</span>
@@ -808,6 +887,7 @@ const SettlementPayeeReport: React.FC<{
                 )}
               </tbody>
             </table>
+          </div>
           </div>
         );
       }}
@@ -2011,6 +2091,16 @@ const ReportsCombined: React.FC = () => {
   // The open report is kept in browser history: Back returns to the report list.
   const [currentReport, setCurrentReport] = useState<ReportCategory>(() => historyValue('report', 'menu') as ReportCategory);
   useHistoryNav<string>('report', currentReport, setCurrentReport as (r: string) => void, 'menu', { merge: true });
+  // Find a report by name, and pin the ones you use most (kept in this browser).
+  const [reportFilter, setReportFilter] = useState('');
+  const [pinned, setPinned] = useState<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('tms-pinned-reports') || '[]'); } catch { return []; }
+  });
+  const togglePin = (id: string) => setPinned(prev => {
+    const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+    try { window.localStorage.setItem('tms-pinned-reports', JSON.stringify(next)); } catch { /* storage blocked */ }
+    return next;
+  });
 
   const reportItems: ReportItem[] = [
     // Financial Reports
@@ -2194,6 +2284,35 @@ const ReportsCombined: React.FC = () => {
     },
   ];
 
+  const filterText = reportFilter.trim().toLowerCase();
+  const visibleItems = filterText
+    ? reportItems.filter(i => `${i.label} ${i.description} ${i.category}`.toLowerCase().includes(filterText))
+    : reportItems;
+  const pinnedItems = pinned.map(id => reportItems.find(i => i.id === id)).filter((i): i is ReportItem => !!i);
+  const renderReportCard = (item: ReportItem, where: string) => (
+    <div key={`${where}-${item.id}`} className="relative bg-white">
+      <button
+        onClick={() => setCurrentReport(item.id)}
+        className="w-full px-4 py-4 pr-12 flex items-center gap-4 hover:bg-slate-50 transition-colors text-left"
+      >
+        <div className="p-2 bg-blue-100 rounded-lg text-blue-600 flex-shrink-0">{item.icon}</div>
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900 truncate">{item.label}</p>
+          <p className="text-sm text-slate-500 truncate">{item.description}</p>
+        </div>
+      </button>
+      <button
+        type="button"
+        onClick={() => togglePin(item.id)}
+        aria-pressed={pinned.includes(item.id)}
+        aria-label={`${pinned.includes(item.id) ? 'Unpin' : 'Pin'} ${item.label}`}
+        title={pinned.includes(item.id) ? 'Unpin' : 'Pin to the top'}
+        className={`absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-md hover:bg-slate-100 ${pinned.includes(item.id) ? 'text-amber-500' : 'text-slate-300'}`}
+      >
+        <Star className="w-4 h-4" fill={pinned.includes(item.id) ? 'currentColor' : 'none'} />
+      </button>
+    </div>
+  );
   const categories = [
     'Financial Reports',
     'Settlement Reports',
@@ -2202,6 +2321,7 @@ const ReportsCombined: React.FC = () => {
     'Maintenance Reports',
     'Performance Reports',
   ];
+  const filteredCategories = categories.filter(c => visibleItems.some(i => i.category === c));
 
   const renderReport = () => {
     switch (currentReport) {
@@ -2311,10 +2431,37 @@ const ReportsCombined: React.FC = () => {
         <p className="text-gray-600 mt-1">Access all reports and analytics in one place</p>
       </div>
 
+      {/* Find and pin reports */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <label htmlFor="report-filter" className="sr-only">Find a report</label>
+          <input
+            id="report-filter"
+            value={reportFilter}
+            onChange={e => setReportFilter(e.target.value)}
+            placeholder="Find a report (for example IFTA, driver, fuel)"
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          />
+        </div>
+        <p className="text-xs text-slate-500">Click the star on a report to pin it at the top.</p>
+      </div>
+
+      {pinnedItems.length > 0 && !reportFilter && (
+        <div className="bg-white rounded-lg shadow-sm border border-amber-200 overflow-hidden">
+          <div className="px-4 py-3 bg-amber-50 border-b border-amber-200">
+            <h2 className="text-sm font-semibold text-amber-800 uppercase tracking-wide">Pinned</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-px bg-slate-100">
+            {pinnedItems.map(item => renderReportCard(item, 'pinned'))}
+          </div>
+        </div>
+      )}
+
       {/* Report Categories */}
       <div className="space-y-6">
+        {filteredCategories.length === 0 && <p className="text-sm text-slate-500">No report matches "{reportFilter}".</p>}
         {categories.map((category) => {
-          const categoryItems = reportItems.filter((item) => item.category === category);
+          const categoryItems = visibleItems.filter((item) => item.category === category);
           if (categoryItems.length === 0) return null;
 
           return (
@@ -2323,19 +2470,7 @@ const ReportsCombined: React.FC = () => {
                 <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">{category}</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-px bg-slate-100">
-                {categoryItems.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setCurrentReport(item.id)}
-                    className="bg-white px-4 py-4 flex items-center gap-4 hover:bg-slate-50 transition-colors text-left"
-                  >
-                    <div className="p-2 bg-blue-100 rounded-lg text-blue-600 flex-shrink-0">{item.icon}</div>
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">{item.label}</p>
-                      <p className="text-sm text-slate-500 truncate">{item.description}</p>
-                    </div>
-                  </button>
-                ))}
+                {categoryItems.map((item) => renderReportCard(item, 'cat'))}
               </div>
             </div>
           );
