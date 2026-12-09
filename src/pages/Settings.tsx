@@ -892,6 +892,20 @@ const Settings: React.FC = () => {
                   <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-1">
                     <input
                       type="checkbox"
+                      name="dispatchersSeeDriverPay"
+                      checked={formData.dispatchersSeeDriverPay !== false}
+                      onChange={(e) => { const on = e.target.checked; setFormData(prev => ({ ...prev, dispatchersSeeDriverPay: on })); setSaved(false); }}
+                      className="h-4 w-4 text-blue-600 border-slate-300 rounded"
+                    />
+                    Dispatchers can see driver pay
+                  </label>
+                  <p className="text-xs text-slate-500 mt-1">On: dispatchers see driver settlements (read only). Off: they see only their own commission settlements.</p>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-1">
+                    <input
+                      type="checkbox"
                       name="tonuToDriverDefault"
                       checked={formData.tonuToDriverDefault !== false}
                       onChange={(e) => { const on = e.target.checked; setFormData(prev => ({ ...prev, tonuToDriverDefault: on })); setSaved(false); }}

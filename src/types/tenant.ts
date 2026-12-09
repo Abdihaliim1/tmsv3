@@ -71,6 +71,8 @@ export interface CompanyProfile {
   factoringFeePercent?: number;
   /** We factor every load: estimate the fee on loads not factored yet (default true). */
   factorAllLoads?: boolean;
+  /** Dispatchers can see driver settlements (driver pay). On unless set to false. */
+  dispatchersSeeDriverPay?: boolean;
   /** Default for new drivers: the driver gets the TONU fee (true unless set to false). */
   tonuToDriverDefault?: boolean;
   /** Months closed for money changes, keyed YYYY-MM. */

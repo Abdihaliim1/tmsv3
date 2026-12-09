@@ -364,7 +364,20 @@ export async function loadEmployeesForUser(tenantId: string, role?: string, uid?
 export async function loadSettlementsForUser(tenantId: string, role?: string, uid?: string): Promise<Settlement[]> {
   if (!uid || role === 'admin' || role === 'accountant') return loadSettlements(tenantId);
   const snap = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where('userId', '==', uid)));
-  return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement)));
+  const own = snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
+  if (role !== 'dispatcher') return sortByCreatedAtDesc(own);
+  // Dispatchers also see driver settlements when the company allows it
+  // (Settings > Dispatchers can see driver pay). Refused by the rules when off.
+  let driverSettlements: Settlement[] = [];
+  try {
+    const ds = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where('type', '==', 'driver')));
+    driverSettlements = ds.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
+  } catch {
+    driverSettlements = [];
+  }
+  const byId = new Map<string, Settlement>();
+  for (const s of [...own, ...driverSettlements]) byId.set(s.id, s);
+  return sortByCreatedAtDesc([...byId.values()]);
 }
 export const loadTrucks = (tenantId: string) => loadCollection<Truck>(tenantId, 'trucks');
 export const loadTrailers = (tenantId: string) => loadCollection<Trailer>(tenantId, 'trailers');

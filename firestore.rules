@@ -42,6 +42,12 @@ service cloud.firestore {
     function profilePath(tenantId) {
       return /databases/$(database)/documents/tenants/$(tenantId)/settings/companyProfile;
     }
+    // Owner setting: dispatchers may read driver settlements unless the company
+    // profile sets dispatchersSeeDriverPay to false (on by default).
+    function dispatchersSeeDriverPay(tenantId) {
+      return !exists(profilePath(tenantId)) ||
+        get(profilePath(tenantId)).data.get('dispatchersSeeDriverPay', true) != false;
+    }
     // A month is closed when the company profile lists it in closedMonths.
     function monthClosed(tenantId, dateStr) {
       return monthOf(dateStr) != '' &&
@@ -255,7 +261,9 @@ service cloud.firestore {
     match /tenants/{tenantId}/settlements/{settlementId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
-         resource.data.get('userId', '') == request.auth.uid);
+         resource.data.get('userId', '') == request.auth.uid ||
+         (getUserRole(request.auth.uid) == 'dispatcher' && resource.data.get('type', '') == 'driver' &&
+          dispatchersSeeDriverPay(tenantId)));
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
