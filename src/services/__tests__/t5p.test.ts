@@ -45,11 +45,12 @@ import { calculateIFTAReturn } from '../iftaService';
 import { defaultIFTARates } from '../iftaRates';
 import { LoadStatus } from '../../types';
 describe('T5p unit date rule', () => {
-  it('In Transit pick Nov 30 delivery Dec 2 belongs to November', () => {
+  // Owner decision (Dec 2026): an in-transit load earns no revenue until delivered.
+  it('In Transit pick Nov 30 delivery Dec 2: no revenue in November or December until delivered', () => {
     const base = { loads:[{ id:'l1', loadNumber:'L1', status:LoadStatus.InTransit, rate:1000, grandTotal:1000, pickupDate:'2026-11-30', deliveryDate:'2026-12-02', truckId:'t1' }] as never[],
       trucks:[{id:'t1',number:'101',ownership:'owned'}] as never[], expenses:[], drivers:[], employees:[], settlements:[], invoices:[], factoringCompanies:[],
       periodStart:new Date(2026,10,1), periodEnd:new Date(2026,10,30,23,59,59) };
-    expect(buildUnitOperatingRows(base).totals.revenue).toBe(1000);
+    expect(buildUnitOperatingRows(base).totals.revenue).toBe(0);
     expect(buildUnitOperatingRows({ ...base, periodStart:new Date(2026,11,1), periodEnd:new Date(2026,11,31) }).totals.revenue).toBe(0);
   });
 });

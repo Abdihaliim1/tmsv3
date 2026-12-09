@@ -44,6 +44,16 @@ interface DashboardProps {
   onNavigate?: (page: PageType) => void;
 }
 
+/** Load statuses behind each Dashboard status line (used to open a filtered Loads list). */
+const STATUS_GROUPS: Record<string, string[]> = {
+  'Available': ['available'],
+  'Dispatched': ['dispatched'],
+  'In Transit': ['in_transit'],
+  'Delivered': ['delivered', 'delivered_with_bol'],
+  'Invoiced / Paid / Completed': ['invoiced', 'paid', 'completed'],
+  'Cancelled': ['cancelled'],
+};
+
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
   const { companyProfile } = useCompany();
@@ -86,7 +96,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       'Dispatched': 0,
       'In Transit': 0,
       'Delivered': 0,
-      'Completed': 0,
+      'Invoiced / Paid / Completed': 0,
       'Cancelled': 0
     };
 
@@ -96,7 +106,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       else if (status === LoadStatus.Dispatched) statusCounts['Dispatched']++;
       else if (status === LoadStatus.InTransit) statusCounts['In Transit']++;
       else if (status === LoadStatus.Delivered || status === LoadStatus.DeliveredWithBOL) statusCounts['Delivered']++;
-      else if (status === LoadStatus.Completed || status === LoadStatus.Invoiced || status === LoadStatus.Paid) statusCounts['Completed']++;
+      else if (status === LoadStatus.Completed || status === LoadStatus.Invoiced || status === LoadStatus.Paid) statusCounts['Invoiced / Paid / Completed']++;
       else if (status === LoadStatus.Cancelled) statusCounts['Cancelled']++;
     });
 
@@ -305,13 +315,22 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           </div>
           <div className="mt-6 space-y-3">
             {loadStatusData.map((item, index) => (
-              <div key={index} className="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                key={index}
+                title={`Open the ${item.name} loads`}
+                onClick={() => {
+                  sessionStorage.setItem('loadsStatusFilter', JSON.stringify({ label: item.name, statuses: STATUS_GROUPS[item.name] || [] }));
+                  onNavigate?.('Loads' as PageType);
+                }}
+                className="w-full flex items-center justify-between text-sm rounded px-1 -mx-1 hover:bg-slate-50"
+              >
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
                   <span className="text-slate-600">{item.name}</span>
                 </div>
                 <span className="font-semibold text-slate-900">{item.value}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>

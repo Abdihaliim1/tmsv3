@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   REVENUE_LOAD_STATUSES,
-  isRevenueLoadStatus,
+  isRevenueLoadStatus, isMilesLoadStatus,
   getLoadBusinessDate,
   getDispatcherCommissionBaseAmount,
   computeStoredDriverPayFields,
@@ -29,9 +29,11 @@ const makeLoad = (patch: Partial<Load> = {}) => ({
 } as unknown as Load);
 
 describe('T1 revenue and business dates', () => {
-  it('counts in-transit as revenue', () => {
-    expect(REVENUE_LOAD_STATUSES).toContain(LoadStatus.InTransit);
-    expect(isRevenueLoadStatus(LoadStatus.InTransit)).toBe(true);
+  // Owner decision (Dec 2026): revenue counts from Delivered. In transit counts for miles only.
+  it('does not count in-transit as revenue (owner changed the rule); in-transit miles still count', () => {
+    expect(REVENUE_LOAD_STATUSES).not.toContain(LoadStatus.InTransit);
+    expect(isRevenueLoadStatus(LoadStatus.InTransit)).toBe(false);
+    expect(isMilesLoadStatus(LoadStatus.InTransit)).toBe(true);
   });
 
   it('uses pickup for in-transit and delivery for delivered', () => {

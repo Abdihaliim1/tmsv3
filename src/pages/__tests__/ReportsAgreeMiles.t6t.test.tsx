@@ -34,10 +34,11 @@ describe('T6t miles and dispatcher reports follow the IRP and P&L rules', () => 
     open('Unit Miles');
     expect(screen.getByText(/2,300 mi/)).toBeTruthy();
   });
-  it('Dispatcher Management revenue: 2,000 + 1,000 + 250 TONU + 2,500 = 5,750 (broker lumper left out)', () => {
+  // Owner decision (Dec 2026): the in-transit L2 ($1,000) is not revenue until delivered.
+  it('Dispatcher Management revenue: 2,000 + 250 TONU + 2,500 = 4,750 (in-transit L2 and broker lumper left out)', () => {
     open('Dispatcher Management Report');
     const row = screen.getByText('Disp One').closest('tr')!;
     const headers = Array.from(document.querySelectorAll('thead th')).map(t => t.textContent?.trim());
-    expect(money(row.querySelectorAll('td')[headers.indexOf('Revenue')].textContent)).toBe(5750);
+    expect(money(row.querySelectorAll('td')[headers.indexOf('Revenue')].textContent)).toBe(4750);
   });
 });

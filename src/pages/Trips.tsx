@@ -1,4 +1,4 @@
-import { effectiveTripStatus, tripStatusLabel, tripDriverPay } from '../services/tripStatus';
+import { effectiveTripStatus, tripStatusLabel, tripDriverPay, tripTypeLabel } from '../services/tripStatus';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { alertOnce } from '../services/notifications';
 import {
@@ -12,6 +12,9 @@ import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
 import { getLoadRevenue } from '../services/businessLogic';
 import { tripRevenueForLoads } from '../services/tripRevenue';
+import { pastDeliveryDispatchWarning } from '../services/loadSearch';
+import { calculateLoadProfit } from '../services/loadProfit';
+import { useCompany } from '../context/CompanyContext';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
 import { getActiveEmptyMoveOptions } from '../services/emptyMoveOptions';
 
@@ -685,7 +688,10 @@ interface ViewTripModalProps {
 }
 
 const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, onEdit }) => {
-  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip } = useTMS();
+  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip, invoices, factoringCompanies, expenses } = useTMS();
+  const { companyProfile: tripCompany } = useCompany();
+  const { user: tripViewer } = useAuth();
+  const showTripProfit = tripViewer?.role !== 'driver' && tripViewer?.role !== 'viewer';
   const [isDispatching, setIsDispatching] = React.useState(false);
 
   if (!isOpen || !trip) return null;
@@ -701,11 +707,29 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
   // Get associated loads (from Loads page) - linked by tripId
   const associatedLoads = loads.filter(l => l.tripId === trip.id);
   const tripRevenue = tripRevenueForLoads(trip, associatedLoads);
+  // Same profit math as the Loads list Profit column (commission, factoring, lumper, fuel estimate).
+  const tripMoney = (() => {
+    const estimateFactoringPercent = tripCompany?.factorAllLoads !== false ? (tripCompany?.factoringFeePercent || 2.5) : 0;
+    const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
+    const sum = { commission: 0, factoring: 0, fuel: 0, lumper: 0, profit: 0, hasFuel: false };
+    for (const l of associatedLoads) {
+      if (String(l.status) === 'cancelled') continue;
+      const p = calculateLoadProfit(l, { driver: drivers.find(d => d.id === l.driverId), invoices, factoringCompanies, fuelExpenses, estimateFactoringPercent });
+      sum.commission += p.dispatcherCommission; sum.factoring += p.factoringFee; sum.lumper += p.lumperCost;
+      if (p.fuelEstimate != null) { sum.fuel += p.fuelEstimate; sum.hasFuel = true; }
+      sum.profit += p.profit;
+    }
+    const r = (n: number) => Math.round(n * 100) / 100;
+    return { commission: r(sum.commission), factoring: r(sum.factoring), fuel: r(sum.fuel), lumper: r(sum.lumper), profit: r(sum.profit), hasFuel: sum.hasFuel, estimated: estimateFactoringPercent > 0 };
+  })();
+  const fmtMoney = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shownStatus = effectiveTripStatus(trip, associatedLoads);
 
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
     if (undispatchedPlannedLoads.length === 0 || isDispatching) return;
+    const pastWarning = pastDeliveryDispatchWarning(undispatchedPlannedLoads.flatMap(pl => (pl.deliveries || []).map(d => d.deliveryDate)));
+    if (pastWarning && !window.confirm(pastWarning)) return;
 
     setIsDispatching(true);
     try {
@@ -770,8 +794,8 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(shownStatus)}`}>
                 {tripStatusLabel(shownStatus)}
               </span>
-              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                {trip.type}
+              <span title={trip.type === 'company' ? 'Hauled by our own truck and driver' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
+                {tripTypeLabel(trip.type)}
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
@@ -846,6 +870,32 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
                   <span className="text-slate-600">Driver Pay:</span>
                   <span className="font-medium">${tripDriverPay(trip, associatedLoads).toLocaleString()}</span>
                 </div>
+                {showTripProfit && associatedLoads.length > 0 && (<>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Dispatcher Commission:</span>
+                    <span className="font-medium">{fmtMoney(tripMoney.commission)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Factoring{tripMoney.estimated ? ' (est.)' : ''}:</span>
+                    <span className="font-medium">{fmtMoney(tripMoney.factoring)}</span>
+                  </div>
+                  {tripMoney.lumper > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Lumper:</span>
+                      <span className="font-medium">{fmtMoney(tripMoney.lumper)}</span>
+                    </div>
+                  )}
+                  {tripMoney.hasFuel && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Fuel (est.):</span>
+                      <span className="font-medium">{fmtMoney(tripMoney.fuel)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-slate-200 pt-2">
+                    <span className="text-slate-700 font-semibold">Profit:</span>
+                    <span className={`font-semibold ${tripMoney.profit < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmtMoney(tripMoney.profit)}</span>
+                  </div>
+                </>)}
                 <div className="flex justify-between">
                   <span className="text-slate-600">Rate/Mile:</span>
                   <span className="font-medium">
@@ -1638,6 +1688,9 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
         ? `Beginning odometer: ${beginningOdometer}`
         : undefined,
     };
+
+    const pastWarning = pastDeliveryDispatchWarning(selectedLoads.flatMap(l => (l.deliveries || []).map(d => d.deliveryDate)).concat([tripData.deliveryDate]));
+    if (pastWarning && !window.confirm(pastWarning)) return;
 
     setIsSaving(true);
     try {
@@ -2506,7 +2559,7 @@ const Trips: React.FC = () => {
                       <span
                         className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.isEmptyMove ? 'bg-amber-100 text-amber-700' : getTypeBadge(trip.type)}`}
                       >
-                        {trip.isEmptyMove ? 'Empty' : trip.type}
+                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type)}
                       </span>
                     </td>
                     <td className="px-4 py-3">

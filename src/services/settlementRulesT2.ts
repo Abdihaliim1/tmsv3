@@ -39,10 +39,18 @@ export function calculateSettlementTaxes(
   const federal = w2 ? taxCents(W2_TAX_RATES.federal) / 100 : 0;
   const state = w2 ? taxCents(W2_TAX_RATES.state) / 100 : 0;
   const socialSecurity = w2 ? taxCents(W2_TAX_RATES.socialSecurity) / 100 : 0;
-  const medicare = w2 ? taxCents(W2_TAX_RATES.medicare) / 100 : 0;
+  // The total is 17.15% of gross rounded once (owner rule). Medicare takes the
+  // leftover cent, so the four lines always add up to the total.
+  const totalRate = W2_TAX_RATES.federal + W2_TAX_RATES.state + W2_TAX_RATES.socialSecurity + W2_TAX_RATES.medicare;
+  // Whole-number math in basis points (17.15% = 1715): 17.15 is not exact in binary.
+  const totalBp = Math.round(totalRate * 100);
+  const totalCents = w2 ? Math.round(grossCents * totalBp / 10000) : 0;
+  const medicare = w2
+    ? (totalCents - Math.round(federal * 100) - Math.round(state * 100) - Math.round(socialSecurity * 100)) / 100
+    : 0;
   return {
     federal, state, socialSecurity, medicare,
-    total: cents(federal + state + socialSecurity + medicare),
+    total: totalCents / 100,
   };
 }
 

@@ -1597,7 +1597,13 @@ const Settlements: React.FC = () => {
               {filteredSettlements.length === 0 ? (
                 <tr>
                   <td colSpan={settlementType === 'driver' ? 10 : 9} className="px-6 py-8 text-center text-slate-500">
-                    <p>No {settlementType} settlements found. Click "Generate Settlement" to create one.</p>
+                    {effectiveRole === 'dispatcher' && settlementType === 'driver' && companyProfile.dispatchersSeeDriverPay === false ? (
+                      <p>Driver pay is hidden for dispatchers. An admin can turn it on in Settings: "Dispatchers can see driver pay".</p>
+                    ) : canCreateSettlement ? (
+                      <p>No {settlementType} settlements found. Click "Generate Settlement" to create one.</p>
+                    ) : (
+                      <p>No {settlementType} settlements found for this filter.</p>
+                    )}
                   </td>
                 </tr>
               ) : (

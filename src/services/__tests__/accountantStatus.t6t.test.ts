@@ -15,9 +15,9 @@ describe('T6t the accountant status list matches the database rules', () => {
     expect(canTransitionLoadStatus(LoadStatus.InTransit, LoadStatus.Delivered, 'accountant').ok).toBe(false);
     expect(canTransitionLoadStatus(LoadStatus.Delivered, LoadStatus.Invoiced, 'accountant').ok).toBe(true);
   });
-  it('dispatcher and admin lists are unchanged', () => {
+  it('dispatcher and admin lists are unchanged (TONU no longer from In transit: owner rule, T6t-104)', () => {
     expect(getAllowedLoadStatusOptions(LoadStatus.InTransit, 'dispatcher')).toEqual(
-      [LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Cancelled, LoadStatus.TONU]);
+      [LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Cancelled]);
     expect(getAllowedLoadStatusOptions(LoadStatus.Delivered, 'admin')).toContain(LoadStatus.Cancelled);
   });
 });

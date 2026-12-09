@@ -36,3 +36,10 @@ export function tripDriverPay(trip: { driverPay?: number }, tripLoads: LoadLike[
   if ((trip.driverPay || 0) > 0) return trip.driverPay as number;
   return Math.round(tripLoads.reduce((s, l) => s + (Number(l.driverTotalGross) || 0) + (Number(l.driver2Earnings) || 0), 0) * 100) / 100;
 }
+
+/** Trip type in plain words: our own truck, or a load given to another carrier. */
+export function tripTypeLabel(type?: string): string {
+  if (type === 'company') return 'Own truck';
+  if (type === 'broker') return 'Brokered out';
+  return String(type || '');
+}

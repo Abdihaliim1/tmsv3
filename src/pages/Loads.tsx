@@ -14,7 +14,7 @@ import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
-import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered } from '../services/loadSearch';
+import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
@@ -742,6 +742,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   // State
   const [deliveryFilter, setDeliveryFilter] = useRememberedState<'future' | 'today' | 'past' | 'all'>('loads.delivery', 'today');
   const [alertLoadIds, setAlertLoadIds] = useState<string[] | null>(null);
+  // Status filter opened from the Dashboard Load Status list.
+  const [statusOnly, setStatusOnly] = useState<{ label: string; statuses: string[] } | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
@@ -783,6 +785,15 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         setDeliveryFilter(filterOverride);
         sessionStorage.removeItem('loadsDeliveryFilter');
       }
+      const rawStatus = sessionStorage.getItem('loadsStatusFilter');
+      if (rawStatus) {
+        sessionStorage.removeItem('loadsStatusFilter');
+        const parsed = JSON.parse(rawStatus);
+        if (parsed && Array.isArray(parsed.statuses)) {
+          setStatusOnly({ label: String(parsed.label || ''), statuses: parsed.statuses.map(String) });
+          setDeliveryFilter('all');
+        }
+      }
       const rawAlertIds = sessionStorage.getItem('alertLoadIds');
       if (rawAlertIds) {
         const ids = JSON.parse(rawAlertIds);
@@ -818,6 +829,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       if (!load) return false;
 
       if (alertSet && !alertSet.has(load.id)) return false;
+      if (statusOnly && !statusOnly.statuses.includes(String(load.status))) return false;
 
       // Date filter
       if (!matchesDeliveryFilter(load.deliveryDate, deliveryFilter, today)) return false;
@@ -843,7 +855,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       const dateB = deliveryDateSortKey(b.deliveryDate);
       return dateB - dateA;
     });
-  }, [loads, deliveryFilter, searchTerm, alertLoadIds]);
+  }, [loads, deliveryFilter, searchTerm, alertLoadIds, statusOnly]);
 
   // Pagination
   const totalPages = Math.ceil(filteredLoads.length / itemsPerPage);
@@ -869,6 +881,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
   const handleUpdateLoad = useCallback(async (updates: Partial<Load>) => {
     if (editingLoad) {
+      if (updates.status === LoadStatus.Dispatched && editingLoad.status !== LoadStatus.Dispatched) {
+        const pastWarning = pastDeliveryDispatchWarning([updates.deliveryDate ?? editingLoad.deliveryDate]);
+        if (pastWarning && !window.confirm(pastWarning)) return;
+      }
       try {
         const reason = editRequiresReason(editingLoad, updates)
           ? window.prompt('Changes to a delivered load require a reason:') || ''
@@ -946,6 +962,15 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
           </button>}
         </div>
       </div>
+
+      {statusOnly && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">
+          <span>Showing only <strong>{statusOnly.label}</strong> loads (from the Dashboard): {filteredLoads.length}</span>
+          <button type="button" onClick={() => { setStatusOnly(null); setCurrentPage(1); }} className="px-2 py-1 rounded border border-blue-300 bg-white hover:bg-blue-100">
+            Show all statuses
+          </button>
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2">

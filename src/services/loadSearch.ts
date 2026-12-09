@@ -44,3 +44,19 @@ export function isLateNotDelivered(
   if (!['available', 'dispatched', 'in_transit'].includes(String(load.status || ''))) return false;
   return matchesDeliveryFilter(load.deliveryDate, 'past', now) && !!tryParseDateOnlyLocal(load.deliveryDate || '');
 }
+
+/**
+ * Warning text when a load is about to be dispatched although its delivery
+ * date has already passed (for example a January load dispatched in December).
+ * Returns null when every date is today or later, or missing.
+ */
+export function pastDeliveryDispatchWarning(
+  deliveryDates: Array<string | undefined | null>,
+  now: Date = new Date()
+): string | null {
+  const past = deliveryDates
+    .filter((d): d is string => !!d && matchesDeliveryFilter(d, 'past', now) && !!tryParseDateOnlyLocal(d))
+    .sort();
+  if (past.length === 0) return null;
+  return `The delivery date (${past[0]}) has already passed. Dispatch this load anyway?`;
+}

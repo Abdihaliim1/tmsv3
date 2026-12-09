@@ -183,14 +183,23 @@ export function withDispatcherCommission(
 }
 
 /** Statuses that count as completed revenue loads in reports. */
+// Owner rule: revenue counts from Delivered, not while the load is in transit.
 export const REVENUE_LOAD_STATUSES: LoadStatus[] = [
   LoadStatus.Delivered,
   LoadStatus.DeliveredWithBOL,
-  LoadStatus.InTransit,
   LoadStatus.Invoiced,
   LoadStatus.Paid,
   LoadStatus.Completed,
 ];
+
+/**
+ * Loads whose miles count (IRP state miles, unit miles, MPG): the revenue
+ * statuses plus In transit, which files by pickup date (owner rule).
+ */
+export const MILES_LOAD_STATUSES: LoadStatus[] = [...REVENUE_LOAD_STATUSES, LoadStatus.InTransit];
+export function isMilesLoadStatus(status?: string): boolean {
+  return !!status && MILES_LOAD_STATUSES.includes(status as LoadStatus);
+}
 
 export function isRevenueLoadStatus(status?: string): boolean {
   return !!status && REVENUE_LOAD_STATUSES.includes(status as LoadStatus);
