@@ -268,7 +268,8 @@ export function validateSettlementPay(
       result.deductions.dispatch +
       result.deductions.cashAdvance +
       result.deductions.other +
-      result.deductions.escrow
+      result.deductions.escrow +
+      (result.deductions.ownerDispatchFee || 0)
   );
 
   if (breakdownSum !== result.totalDeductions) {
@@ -277,10 +278,13 @@ export function validateSettlementPay(
     );
   }
 
-  const expectedNet = roundCents(result.grossPay - result.totalDeductions);
+  // Same formula as computeSettlementPay: lumper paid back is added, taxes are taken out.
+  const taxTotal = result.taxes?.total || 0;
+  const lumper = result.lumperReimbursement || 0;
+  const expectedNet = roundCents(result.grossPay + lumper - result.totalDeductions - taxTotal);
   if (expectedNet !== result.netPay) {
     errors.push(
-      `grossPay - deductions ($${expectedNet.toFixed(2)}) does not equal netPay ($${result.netPay.toFixed(2)})`
+      `grossPay + lumper - deductions - taxes ($${expectedNet.toFixed(2)}) does not equal netPay ($${result.netPay.toFixed(2)})`
     );
   }
 
