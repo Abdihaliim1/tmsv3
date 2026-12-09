@@ -25,7 +25,8 @@ export type AlertType =
   | 'MISSING_ACCESSORIAL_RECEIPT'
   | 'BROKER_RESTRICTED'
   | 'DOCUMENT_EXPIRING'
-  | 'DOCUMENT_EXPIRED';
+  | 'DOCUMENT_EXPIRED'
+  | 'LOAD_LATE';
 
 export interface Alert {
   id: string;
@@ -50,6 +51,28 @@ export function generateLoadAlerts(load: Load): Alert[] {
   const alerts: Alert[] = [];
   const documents = load.documents || [];
   const now = new Date();
+
+  // Late: on the road (Dispatched or In transit) but the delivery date has passed.
+  // Available loads are left out: no truck was sent, so they are not late deliveries.
+  if ((load.status === LoadStatus.Dispatched || load.status === LoadStatus.InTransit) && load.deliveryDate) {
+    const due = parseDateOnlyLocal(load.deliveryDate);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (!Number.isNaN(due.getTime()) && due < today) {
+      const days = Math.round((today.getTime() - due.getTime()) / 86400000);
+      alerts.push({
+        id: `alert-${load.id}-late`,
+        type: 'LOAD_LATE',
+        severity: 'critical',
+        title: `Late: ${load.loadNumber} not delivered`,
+        message: `Load ${load.loadNumber} was due ${load.deliveryDate} (${days} ${days === 1 ? 'day' : 'days'} ago) but is still ${load.status === LoadStatus.InTransit ? 'In transit' : 'Dispatched'}.`,
+        entityType: 'load',
+        entityId: load.id,
+        entityName: load.loadNumber,
+        createdAt: new Date().toISOString(),
+        actionUrl: `/loads/${load.id}`,
+      });
+    }
+  }
 
   // Missing POD for delivered loads
   if (load.status === LoadStatus.Delivered || load.status === LoadStatus.Completed) {

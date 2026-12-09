@@ -34,7 +34,10 @@ const CompactAlertsWidget: React.FC<CompactAlertsWidgetProps> = ({
     const actionable = allAlerts.filter(a => a.severity !== 'info' && !a.acknowledged);
     const sorted = [...actionable].sort((a, b) => {
       const severityOrder: Record<string, number> = { critical: 3, warning: 2, info: 1 };
-      return severityOrder[b.severity] - severityOrder[a.severity];
+      const bySeverity = severityOrder[b.severity] - severityOrder[a.severity];
+      if (bySeverity !== 0) return bySeverity;
+      // A late load on the road comes first among equals: it needs a call today.
+      return (b.type === 'LOAD_LATE' ? 1 : 0) - (a.type === 'LOAD_LATE' ? 1 : 0);
     });
     return sorted.slice(0, 3);
   }, [allAlerts]);
