@@ -129,7 +129,7 @@ Fresh clone of rules/t6t at 9925f20: vitest 643 pass, 2 old fail (175 files); ts
 
 ## Math audit (T6t-71 to T6t-73)
 
-`src/services/__tests__/mathAudit.t6t.test.ts` builds one month with every driver pay type, two dispatchers, TONU, an owner operator, the owner driver, broker and company lumper, cancelled and month-edge loads, factoring and expenses. It checks 54 figures against hand arithmetic written in the test. Separate tests render the P&L, Tax, Company Overview, Unit Revenue, Customer, Unit Operating Income, Unit Miles, Dispatcher Management and Fleet profit for the same month and check that they agree.
+`src/services/__tests__/mathAudit.t6t.test.ts` builds one month with every driver pay type, two dispatchers, TONU, an owner operator, the owner driver, broker and company lumper, cancelled and month-edge loads, factoring and expenses. It runs 50 checks against hand arithmetic written in the test. Separate tests render the P&L, Tax, Company Overview, Unit Revenue, Customer, Unit Operating Income, Unit Miles, Dispatcher Management and Fleet profit for the same month and check that they agree.
 
 Questions for the owner (the app follows these today; not changed):
 - Dispatcher percentage commission is on revenue minus lumper and detention. Layover is included in the base. Should layover be left out like detention?
