@@ -5,14 +5,15 @@
 import { LoadStatus } from '../types';
 
 const ALLOWED_TRANSITIONS: Record<LoadStatus, LoadStatus[]> = {
-  [LoadStatus.Available]: [LoadStatus.Dispatched, LoadStatus.Cancelled, LoadStatus.TONU],
+  // Owner rule: TONU only once a truck was sent (Dispatched), never before or after pickup.
+  [LoadStatus.Available]: [LoadStatus.Dispatched, LoadStatus.Cancelled],
   [LoadStatus.Dispatched]: [
     LoadStatus.InTransit,
     LoadStatus.Delivered,
     LoadStatus.Cancelled,
     LoadStatus.TONU,
   ],
-  [LoadStatus.InTransit]: [LoadStatus.Delivered, LoadStatus.Cancelled, LoadStatus.TONU],
+  [LoadStatus.InTransit]: [LoadStatus.Delivered, LoadStatus.Cancelled],
   [LoadStatus.Delivered]: [
     LoadStatus.DeliveredWithBOL,
     LoadStatus.Invoiced,
@@ -97,8 +98,7 @@ export function canTransitionLoadStatus(
     if (
       fromStatus === LoadStatus.Available &&
       FINANCIAL_OR_TERMINAL.includes(toStatus) &&
-      toStatus !== LoadStatus.Cancelled &&
-      toStatus !== LoadStatus.TONU
+      toStatus !== LoadStatus.Cancelled
     ) {
       return {
         ok: false,
