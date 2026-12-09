@@ -9,7 +9,7 @@ const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 /** Dashboard card: top 5 and bottom 5 lanes, brokers or drivers by profit per mile for a month. */
-const BestWorstCard: React.FC = () => {
+const BestWorstCard: React.FC<{ estimateFactoringPercent?: number }> = ({ estimateFactoringPercent = 0 }) => {
   const { loads, drivers, invoices, factoringCompanies, expenses } = useTMS();
   const [month, setMonth] = useState(thisMonth());
   const [groupBy, setGroupBy] = useState<GroupBy>('lane');
@@ -28,8 +28,8 @@ const BestWorstCard: React.FC = () => {
       : groupBy === 'broker'
         ? (l.brokerName || l.customerName || 'Unknown')
         : (l.driverName || (() => { const d = driverById.get(l.driverId || ''); return d ? `${d.firstName} ${d.lastName}` : 'Unassigned'; })());
-    return rankProfitGroups(inMonth, l => calculateLoadProfit(l, { driver: driverById.get(l.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg }), keyOf);
-  }, [loads, drivers, invoices, factoringCompanies, expenses, month, groupBy]);
+    return rankProfitGroups(inMonth, l => calculateLoadProfit(l, { driver: driverById.get(l.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent }), keyOf);
+  }, [loads, drivers, invoices, factoringCompanies, expenses, month, groupBy, estimateFactoringPercent]);
 
   const best = ranked.slice(0, 5);
   const worst = ranked.length > 5 ? ranked.slice(-Math.min(5, ranked.length - 5)).reverse() : [];

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useCompany } from '../context/CompanyContext';
 import { useRememberedState } from '../hooks/useRememberedState';
 import { alertOnce } from '../services/notifications';
 import {
@@ -736,6 +737,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
 
+  // "We factor every load" on: the profit shows the estimated factoring fee, as the P&L does.
+  const companyForProfit = useCompany()?.companyProfile;
+  const estimateFactoringPercent = companyForProfit?.factorAllLoads !== false ? (companyForProfit?.factoringFeePercent || 2.5) : 0;
   // Profit and rate per mile for each load, worked out once per data change.
   const profitByLoadId = useMemo(() => {
     if (limitedRole) return {} as Record<string, ReturnType<typeof calculateLoadProfit>>;
@@ -746,10 +750,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     for (const load of loads) {
       // A cancelled load earns nothing and costs nothing: no profit shown.
       if (String(load.status) === 'cancelled') continue;
-      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg });
+      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
     }
     return out;
-  }, [limitedRole, loads, drivers, invoices, factoringCompanies, expenses]);
+  }, [limitedRole, loads, drivers, invoices, factoringCompanies, expenses, estimateFactoringPercent]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);

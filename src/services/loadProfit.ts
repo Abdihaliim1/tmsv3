@@ -10,6 +10,8 @@ export type LoadProfitContext = {
   fuelExpenses?: Expense[];
   emptyMilesByLoadId?: Record<string, number>;
   fleetMpg?: number;
+  /** "We factor every load" on: estimate this % fee on a load not factored yet (as the P&L does). */
+  estimateFactoringPercent?: number;
 };
 
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -25,10 +27,14 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
   const dispatcherCommission = getLoadDispatcherCommissionAmount(load);
   const invoice = (context.invoices || []).find(inv => inv.loadIds?.includes(load.id) || inv.loadId === load.id);
   const factored = !!(load.isFactored || invoice?.isFactored);
-  const factoringFee = factored ? getLoadAllocatedFee(load, invoice, context.factoringCompanies?.[0]?.feePercentage) : 0;
+  const estimatePct = Number(context.estimateFactoringPercent) || 0;
+  const factoringFee = factored
+    ? getLoadAllocatedFee(load, invoice, context.factoringCompanies?.[0]?.feePercentage)
+    : (estimatePct > 0 ? cents((revenue - (load.lumperPaidBy === 'broker' ? (Number(load.lumperAmount ?? load.lumperFee) || 0) : 0)) * (estimatePct / 100)) : 0);
   const lumperCost = getLumperCostForLoad(load, []);
   const isOwnerOperator = context.driver?.type === 'OwnerOperator';
-  const cost = driverPay + dispatcherCommission + factoringFee + (isOwnerOperator ? 0 : lumperCost);
+  // Lumper the company pays (or pays back to the driver) is a company cost for every load, as in the P&L.
+  const cost = driverPay + dispatcherCommission + factoringFee + lumperCost;
   const loadedMiles = Number(load.miles) || 0;
   const emptyMiles = Number(context.emptyMilesByLoadId?.[load.id]) || 0;
   const totalMiles = loadedMiles + emptyMiles;

@@ -11,7 +11,8 @@ const tms = vi.hoisted(() => ({
 }));
 vi.mock('../../context/TMSContext', () => ({ useTMS: () => tms }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1', role: 'admin' } }), useOptionalRole: () => 'admin' }));
-vi.mock('../../context/CompanyContext', () => ({ useCompany: () => ({ companyProfile: { name: 'T' } }), useOptionalCompany: () => ({ companyProfile: { name: 'T' } }) }));
+// factorAllLoads off: this test is about RPM and the fuel estimate, not the factoring estimate.
+vi.mock('../../context/CompanyContext', () => ({ useCompany: () => ({ companyProfile: { name: 'T', factorAllLoads: false } }), useOptionalCompany: () => ({ companyProfile: { name: 'T', factorAllLoads: false } }) }));
 vi.mock('../../context/TenantContext', () => ({ useTenant: () => ({ activeTenantId: 't1' }) }));
 import Loads from '../Loads';
 

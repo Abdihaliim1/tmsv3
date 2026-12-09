@@ -343,7 +343,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </div>
 
       {/* Best and worst lanes, brokers and drivers by profit per mile */}
-      {!limitedRole && <BestWorstCard />}
+      {!limitedRole && <BestWorstCard estimateFactoringPercent={companyProfile.factorAllLoads !== false ? (companyProfile.factoringFeePercent || 2.5) : 0} />}
 
       {/* Row 4: Recent Loads Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
