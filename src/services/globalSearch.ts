@@ -1,3 +1,5 @@
+import { canAccessPage } from './rbac';
+import type { UserRole } from './rbac';
 import { Invoice, Load, Settlement, Employee, Truck, Trailer } from '../types';
 
 export type GlobalSearchResult = { type: string; id: string; label: string; sublabel?: string; page: string; loadId?: string };
@@ -29,8 +31,25 @@ export function searchEverything(input: {
   return out.slice(0, 20);
 }
 
-export function filterSearchByRole(results: GlobalSearchResult[], role?: string, userId?: string, loads: Load[] = []): GlobalSearchResult[] {
+/**
+ * Results the role may open: the target page must be allowed for the role
+ * (canAccessPage), and a driver only gets his own loads. `driverId` is the
+ * signed-in driver's employee id (not the login uid).
+ */
+export function filterSearchByRole(results: GlobalSearchResult[], role?: string, driverId?: string, loads: Load[] = []): GlobalSearchResult[] {
+  if (role) results = results.filter(r => canAccessPage(role as UserRole, r.page));
   if (role !== 'driver' && role !== 'viewer') return results;
   if (role === 'viewer') return results.filter(r => r.type !== 'Settlement');
-  return results.filter(r => r.type !== 'Settlement' && (r.type !== 'Load' || loads.find(l => l.id === r.loadId)?.driverId === userId));
+  return results.filter(r => r.type !== 'Settlement' && (r.type !== 'Load' || loads.find(l => l.id === r.loadId)?.driverId === driverId));
+}
+
+/** Results grouped by type, in the order they were found, for section headings. */
+export function groupSearchResults(results: GlobalSearchResult[]): Array<{ type: string; items: Array<GlobalSearchResult & { index: number }> }> {
+  const groups: Array<{ type: string; items: Array<GlobalSearchResult & { index: number }> }> = [];
+  results.forEach((r, index) => {
+    let g = groups.find(x => x.type === r.type);
+    if (!g) { g = { type: r.type, items: [] }; groups.push(g); }
+    g.items.push({ ...r, index });
+  });
+  return groups;
 }

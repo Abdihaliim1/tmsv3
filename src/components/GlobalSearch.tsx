@@ -1,16 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { searchEverything, filterSearchByRole, GlobalSearchResult } from '../services/globalSearch';
+import { searchEverything, filterSearchByRole, groupSearchResults, GlobalSearchResult } from '../services/globalSearch';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { PageType } from '../App';
 
 export const GlobalSearch: React.FC<{ onClose: () => void; onNavigate: (page: PageType) => void }> = ({ onClose, onNavigate }) => {
-  const { loads, invoices, settlements, employees, trucks, trailers } = useTMS();
+  const { loads, invoices, settlements, employees, trucks, trailers, brokers, customers } = useTMS();
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => filterSearchByRole(searchEverything({ query, loads, invoices, settlements, employees, trucks, trailers }), user?.role, user?.uid, loads), [query, loads, invoices, settlements, employees, trucks, trailers, user?.role, user?.uid]);
+  // A driver's loads are matched by his employee record, which is linked to his login.
+  const ownDriverId = employees.find(e => e.linkedUserId && e.linkedUserId === user?.uid)?.id;
+  const results = useMemo(() => filterSearchByRole(
+    searchEverything({ query, loads, invoices, settlements, employees, trucks, trailers, brokers: brokers as Array<{ id: string; name: string }>, customers: customers as Array<{ id: string; name: string }> }),
+    user?.role, ownDriverId, loads,
+  ), [query, loads, invoices, settlements, employees, trucks, trailers, brokers, customers, user?.role, ownDriverId]);
+  const groups = useMemo(() => groupSearchResults(results), [results]);
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => { setIndex(0); }, [query]);
   const choose = (r: GlobalSearchResult) => {
@@ -32,12 +38,16 @@ export const GlobalSearch: React.FC<{ onClose: () => void; onNavigate: (page: Pa
         </div>
         <div className="max-h-[55vh] overflow-y-auto p-2" role="listbox" aria-label="Search results">
           {query && results.length === 0 && <p className="p-4 text-sm text-slate-500">No results.</p>}
-          {results.map((r, i) => (
-            <button key={`${r.type}-${r.id}`} role="option" aria-selected={i === index} onMouseEnter={() => setIndex(i)} onClick={() => choose(r)} className={`w-full text-left px-3 py-2 rounded ${i === index ? 'bg-blue-50' : ''}`}>
-              <span className="text-xs uppercase text-slate-400 w-20 inline-block">{r.type}</span>
-              <span className="font-medium text-slate-800">{r.label}</span>
-              {r.sublabel ? <span className="text-sm text-slate-500 ml-2">{r.sublabel}</span> : null}
-            </button>
+          {groups.map(g => (
+            <div key={g.type} role="group" aria-label={`${g.type} results`}>
+              <div className="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{g.type}s</div>
+              {g.items.map(r => (
+                <button key={`${r.type}-${r.id}`} role="option" aria-selected={r.index === index} onMouseEnter={() => setIndex(r.index)} onClick={() => choose(r)} className={`w-full text-left px-3 py-2 rounded ${r.index === index ? 'bg-blue-50' : ''}`}>
+                  <span className="font-medium text-slate-800">{r.label}</span>
+                  {r.sublabel ? <span className="text-sm text-slate-500 ml-2">{r.sublabel}</span> : null}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       </div>
