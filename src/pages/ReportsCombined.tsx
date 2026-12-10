@@ -495,7 +495,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
           periodStart, periodEnd, accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
         });
         const sorted = built.rows
-          .map(r => [r.id, { label:r.label, revenue:r.revenue, expenses:r.expenses, driver:r.driver, dispatcher:r.dispatcher, factoring:r.factoring, loads:r.loads, miles:r.miles }] as const)
+          .map(r => [r.id, { label:r.label, revenue:r.revenue, expenses:r.expenses, ooInsuranceRecovered:r.ooInsuranceRecovered, driver:r.driver, dispatcher:r.dispatcher, factoring:r.factoring, loads:r.loads, miles:r.miles }] as const)
           .sort((a,b) => (b[1].revenue-b[1].expenses-b[1].driver-b[1].dispatcher-b[1].factoring) - (a[1].revenue-a[1].expenses-a[1].driver-a[1].dispatcher-a[1].factoring));
         return (
           <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
@@ -506,6 +506,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Loads</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Revenue</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Op. Exp</th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">O/O Insurance Recovered</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Driver</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Dispatcher</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Factoring</th>
@@ -514,7 +515,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sorted.length === 0 ? (
-                  <tr><td colSpan={8} className="px-6 py-8 text-center text-slate-500">No unit activity this month</td></tr>
+                  <tr><td colSpan={9} className="px-6 py-8 text-center text-slate-500">No unit activity this month</td></tr>
                 ) : (
                   sorted.map(([unitId, data]) => {
                     const income =
@@ -525,6 +526,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
                         <td className="px-6 py-3 text-sm text-right text-slate-600">{data.loads}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.revenue)}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.expenses)}</td>
+                        <td className="px-6 py-3 text-sm text-right text-emerald-700">{fmtMoney(data.ooInsuranceRecovered || 0)}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.driver)}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.dispatcher)}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.factoring)}</td>
@@ -2013,6 +2015,11 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
                 </>
               )}
               <Row label="Truck Payments (lease/loan)" amount={r.expenses.truckPayments || 0} />
+              {(() => {
+                const missing = (trucks || []).filter(t => Number(t.monthlyPayment) > 0 && !t.leaseStartDate && !t.loanStartDate && !t.purchaseDate);
+                if (!missing.length) return null;
+                return <p className="text-xs text-amber-700 mt-1">No payment start date: {missing.map(t => t.number || t.truckNumber || t.id).join(', ')}. These are counted from the date the truck was added.</p>;
+              })()}
               <Row label={LUMPER_LABEL} amount={r.expenses.lumper || 0} />
               {Object.entries(r.expenses.byCategory).map(([category, amount]) => (
                 <Row key={category} label={category} amount={Number(amount)} />
