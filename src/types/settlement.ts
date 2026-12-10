@@ -73,6 +73,10 @@ export interface Settlement {
   };
   totalDeductions?: number;
   netPay?: number;
+  /** O/O unpaid balance carried out when net was below 0. */
+  carryForwardAmount?: number;
+  /** Earlier settlements whose open carried balance this settlement consumed. */
+  carriedFromSettlementIds?: string[];
   
   otherEarnings?: Array<{
     type: string;
@@ -89,6 +93,7 @@ export interface Settlement {
     dispatch?: number;
     /** Owner driver: per-load dispatcher commission taken from pay. */
     ownerDispatchFee?: number;
+    carryForward?: number;
     trailer?: number;
     repairs?: number;
     parking?: number;
