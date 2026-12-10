@@ -6,7 +6,7 @@ import { FactoringCompany, NewFactoringCompanyInput, Load, Invoice } from '../ty
 import { useDebounce } from '../utils/debounce';
 import { resolveDefaultFactoringPercent } from '../services/businessLogic';
 import {
-  buildMarkLoadFundedPatch,
+  buildMarkLoadFundedPatch, askFundingDate,
   deriveInvoiceFundingFromLoads,
   getLoadAllocatedFee,
   getLoadExpectedNet,
@@ -400,11 +400,14 @@ const FactoringCompanies: React.FC = () => {
                                     if (!window.confirm(`Mark load ${load.loadNumber} as funded? Sibling loads will not change.`)) {
                                       return;
                                     }
+                                    const fundedDate = askFundingDate();
+                                    if (!fundedDate) return;
                                     const patch = buildMarkLoadFundedPatch(
                                       load,
                                       invoice,
                                       company?.feePercentage,
-                                      `Factored-${load.loadNumber}`
+                                      `Factored-${load.loadNumber}`,
+                                      fundedDate
                                     );
                                     await updateLoad(load.id, patch);
                                     if (invoice) {
