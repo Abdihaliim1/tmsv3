@@ -214,6 +214,18 @@ No console errors in any role. Two small issues found and fixed (T6t-84, T6t-85)
 
 Four findings. Bugs 1, 3 and 4 are fixed (T6t-96 to T6t-98). Bug 2 (INV-2026-1008 shown as paid by factoring) is not a bug: on the latest code the invoice shows Method: ACH with no factor; the row above it (INV-2026-1009) is the factored one. Hunt E (lifecycle) was not run by the tester and is still open.
 
+## Year test fixes (branch rules/year-fixes, merged here)
+
+From the full 2026 year test (QA-L10-YEAR-2026.md on qa/l10). DeepSeek did the first rounds; Claude reviewed, finished the gaps and checked Fix E in the browser.
+
+| Fix | What | Proof |
+|---|---|---|
+| A | Owner operator company-paid expenses are taken back up to the settlement's end date with no lower limit, so the $50,599 of O2 and O4 fuel missed by Custom date range settlements is caught up; custom range uses the chosen dates | yearFixes.test (A) |
+| B | Unit Operating Income subtracts O/O insurance recovered per truck (own column, in the new Export CSV) and matches the P&L | yearFixes.test (B), UnitOperatingNoteCsv.yearfix |
+| C | TONU needs a fee on every path (Edit Load, status change, updateLoad); old TONU loads with no fee keep billing the rate with a warning | tonuFeeRequired.yearfix, yearFixes.test |
+| D | Leased or financed trucks with a monthly payment need a start date; P&L and Unit Operating list trucks without one | yearFixes.test (D), UnitOperatingNoteCsv.yearfix |
+| E | Owner operator net below $0 is saved as $0 paid and carried to the next settlement (insurance never skipped); Drivers report shows "Carried to next" and never counts it as paid | yearFixes.test (E), ReportsDriversCarry.yearfix; browser check: week 40 TONU $250 minus $276.92 insurance saved $0 with $26.92 carried, week 41 $1,760 minus $276.92 minus $26.92 = $1,456.16 |
+
 ## Not tested, and why
 
 - Real Firebase project, real email, real factoring portal: not allowed, emulators only.
