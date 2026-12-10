@@ -15,7 +15,7 @@ import { validatePayment, calculateOutstandingBalance, calculateARAgingBuckets }
 import { parseLocalOrDateTime, formatLocalDate, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { isInvoiceOverdueByDate, isPaidInMonth } from '../services/arDates';
 import {
-  buildMarkLoadFundedPatch,
+  buildMarkLoadFundedPatch, askFundingDate,
   deriveInvoiceFundingFromLoads,
   getLoadAllocatedFee,
   getLoadExpectedNet,
@@ -347,11 +347,14 @@ const AccountReceivables: React.FC = () => {
   const handleMarkLoadFunded = async (loadId: string) => {
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
+    const fundedDate = askFundingDate();
+    if (!fundedDate) return;
     const patch = buildMarkLoadFundedPatch(
       item.load,
       item.invoice,
       item.factoringCompany?.feePercentage,
-      `Factored-${item.load.loadNumber}`
+      `Factored-${item.load.loadNumber}`,
+      fundedDate
     );
     await updateLoad(loadId, patch);
     if (item.invoice) {

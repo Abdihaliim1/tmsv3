@@ -212,13 +212,18 @@ export function buildMarkLoadFundedPatch(
   load: Load,
   invoice?: Invoice | null,
   companyFeePercent?: number,
-  paymentReference?: string
+  paymentReference?: string,
+  /** The day the factor paid (YYYY-MM-DD). Today when not given. */
+  fundedDate?: string
 ): Partial<Load> {
   const factoredAmount = getLoadFactoredAmount(load);
   const feePercentage = getLoadFeePercent(load, invoice, companyFeePercent);
   const allocatedFee = getLoadAllocatedFee(load, invoice, companyFeePercent);
   const expectedNet = roundMoney(factoredAmount - allocatedFee);
-  const now = new Date().toISOString();
+  // Noon local time of the funding day, so the date never shifts with time zones.
+  const now = fundedDate && /^\d{4}-\d{2}-\d{2}$/.test(fundedDate)
+    ? new Date(`${fundedDate}T12:00:00`).toISOString()
+    : new Date().toISOString();
 
   return {
     isFactored: true,
@@ -230,7 +235,7 @@ export function buildMarkLoadFundedPatch(
     actualReceived: expectedNet,
     paymentReceived: true,
     paymentAmount: expectedNet,
-    paymentReceivedDate: formatLocalDate(new Date(now)),
+    paymentReceivedDate: fundedDate && /^\d{4}-\d{2}-\d{2}$/.test(fundedDate) ? fundedDate : formatLocalDate(new Date(now)),
     fundedAt: now,
     factoringPaymentReference: paymentReference || 'Factoring',
     factoringCompanyId: load.factoringCompanyId || invoice?.factoringCompanyId,
@@ -382,4 +387,31 @@ export function buildInvoiceFundingMenuPatch(invoice: Invoice, chosenStatus: str
     paidAt: date,
     paymentMethod: 'factoring',
   };
+}
+
+/**
+ * Ask for the day the factor paid (or the customer paid). Today is filled in.
+ * Returns YYYY-MM-DD, or null when cancelled or not a real past date.
+ */
+export function askFundingDate(
+  question = 'Date the factor paid (YYYY-MM-DD):',
+  now: Date = new Date(),
+  ask: (q: string, d: string) => string | null = (q, d) => window.prompt(q, d),
+  warn: (m: string) => void = m => window.alert(m)
+): string | null {
+  const today = formatLocalDate(now);
+  const raw = ask(question, today);
+  if (raw == null) return null;
+  const v = raw.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  if (!m || !d || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) {
+    warn('Enter the date as YYYY-MM-DD, for example 2026-03-05.');
+    return null;
+  }
+  if (v > today) {
+    warn('The funding date cannot be in the future.');
+    return null;
+  }
+  return v;
 }

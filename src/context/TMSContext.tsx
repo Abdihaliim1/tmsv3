@@ -228,6 +228,11 @@ interface TMSProviderProps {
   tenantId: string | null;
 }
 
+/** A payment date as YYYY-MM-DD: a date-only value as it is, a timestamp in local time. */
+function paidDateOnly(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : formatLocalDate(new Date(value));
+}
+
 export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) => {
   // Split empty-tenant vs loaded provider so hooks are never called conditionally
   if (!tenantId) {
@@ -2189,14 +2194,16 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
-      const paidAt = new Date().toISOString();
+      // Keep the date the money really came in (factor funding or payment date);
+      // today only when no date was given.
+      const paidAt = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
       const invoiceLoadIds = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
 
       // Update Loads to 'paid' status
       if (invoiceLoadIds.length > 0) {
         setLoads(prev => prev.map(load => {
           if (invoiceLoadIds.includes(load.id)) {
-            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: formatLocalDate(new Date(paidAt)) };
+            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidDateOnly(paidAt) };
           }
           return load;
         }));

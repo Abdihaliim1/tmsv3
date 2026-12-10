@@ -54,7 +54,7 @@ import {
   validatePayment,
 } from '../services/paymentService';
 import {
-  buildMarkLoadFundedPatch,
+  buildMarkLoadFundedPatch, askFundingDate,
   buildMarkLoadHeldPatch,
   deriveInvoiceFundingFromLoads,
   getLoadAllocatedFee,
@@ -1908,7 +1908,13 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                   <button
                                     key={status}
                                     onClick={async () => {
-                                      const today = fundingStatusPatch(status).factorFundedDate || fundingStatusPatch(status).factorCustomerPaidDate || fundingStatusPatch(status).factorSubmittedDate || '';
+                                      // Funded and customer paid: the real day the money came in.
+                                      let chosenDate: string | null = null;
+                                      if (status === 'funded' || status === 'customer_paid') {
+                                        chosenDate = askFundingDate(status === 'funded' ? 'Date the factor paid (YYYY-MM-DD):' : 'Date the customer paid the factor (YYYY-MM-DD):');
+                                        if (!chosenDate) return;
+                                      }
+                                      const today = chosenDate || fundingStatusPatch(status).factorFundedDate || fundingStatusPatch(status).factorCustomerPaidDate || fundingStatusPatch(status).factorSubmittedDate || '';
                                       let nextLoads = loads;
                                       const tx = factoringTransactions.find(t => t.invoiceId === invoice.id || t.id === invoice.factoringTransactionId);
                                       if (tx) {
@@ -1935,6 +1941,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                             invoice,
                                             company?.feePercentage,
                                             `Invoice-Funded-${invoice.invoiceNumber}`,
+                                            chosenDate || undefined,
                                           );
                                           try {
                                             await updateLoad(loadId, loadPatch, 'Factoring: invoice marked funded');
@@ -1944,7 +1951,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                           }
                                         }
                                       }
-                                      const invoicePatch = buildInvoiceFundingMenuPatch(invoice, status, nextLoads);
+                                      const invoicePatch = buildInvoiceFundingMenuPatch(invoice, status, nextLoads, chosenDate ? new Date(`${chosenDate}T12:00:00`) : new Date());
                                       if (invoicePatch) await updateInvoice(invoice.id, invoicePatch);
                                       setOpenMenuId(null);
                                     }}
@@ -2199,8 +2206,10 @@ export const FactoredLoadsTab: React.FC = () => {
   const handleMarkLoadFunded = async (loadId: string) => {
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
+    const fundedDate = askFundingDate();
+    if (!fundedDate) return;
     try {
-      const patch = buildMarkLoadFundedPatch(item.load, item.invoice, item.factoringCompany?.feePercentage, `Factored-${item.load.loadNumber}`);
+      const patch = buildMarkLoadFundedPatch(item.load, item.invoice, item.factoringCompany?.feePercentage, `Factored-${item.load.loadNumber}`, fundedDate);
       const nextLoads = loads.map(l => (l.id === loadId ? { ...l, ...patch } : l));
       const result = await markLoadFundedFlow({
         canEdit: !!authUser && hasPermission(authUser.role, 'invoices', 'update'),
@@ -2279,6 +2288,8 @@ export const FactoredLoadsTab: React.FC = () => {
       return;
     }
 
+    const fundedDate = askFundingDate();
+    if (!fundedDate) return;
     setIsMarkingAll(true);
     try {
       const items = pending.map(item => ({
@@ -2287,7 +2298,8 @@ export const FactoredLoadsTab: React.FC = () => {
           item.load,
           item.invoice,
           item.factoringCompany?.feePercentage,
-          `Factored-All-${label}`
+          `Factored-All-${label}`,
+          fundedDate
         ),
       }));
       const { fundedIds, failed } = await markLoadsFunded(items);
