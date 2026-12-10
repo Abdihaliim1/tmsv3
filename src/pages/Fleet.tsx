@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useCompany } from '../context/CompanyContext';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
 import { fleetProfitDateDefaults } from '../utils/dateOnly';
+import { validateTruckPaymentStart } from '../services/truckPaymentValidation';
 import { useTMS } from '../context/TMSContext';
 import { Truck as TruckType, TruckStatus, TruckOwnership, NewTruckInput, Trailer, TrailerStatus, TrailerType, NewTrailerInput } from '../types';
 import { useDebounce } from '../utils/debounce';
@@ -1170,6 +1171,8 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
     monthlyPayment: truck?.monthlyPayment || 0,
     purchasePrice: truck?.purchasePrice || 0,
     leaseEndDate: truck?.leaseEndDate || '',
+    leaseStartDate: truck?.leaseStartDate || '',
+    loanStartDate: truck?.loanStartDate || '',
     payoffAmount: truck?.payoffAmount || 0,
     ownerOperatorDriverId: truck?.ownerOperatorDriverId || '',
     insurancePaidBy: truck?.insurancePaidBy || 'company',
@@ -1188,8 +1191,12 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
     }));
   };
 
+  const [formError, setFormError] = useState('');
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const paymentError = validateTruckPaymentStart(formData);
+    if (paymentError) { setFormError(paymentError); return; }
+    setFormError('');
     const number = (formData.number || formData.truckNumber || '').trim();
     onSave({
       ...formData,
@@ -1449,6 +1456,20 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
                       <p className="text-xs text-slate-500 mt-1">Monthly lease or loan payment</p>
                     </div>
                   )}
+                  {formData.ownership === 'leased' && (
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Lease Start Date *</label>
+                      <input type="date" name="leaseStartDate" value={formData.leaseStartDate || ''} onChange={handleChange} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
+                      {Number(formData.monthlyPayment) > 0 && !formData.leaseStartDate && <p className="text-xs text-red-600 mt-1">Lease start date is required when a monthly payment is entered.</p>}
+                    </div>
+                  )}
+                  {formData.ownership === 'financed' && (
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Loan Start Date *</label>
+                      <input type="date" name="loanStartDate" value={formData.loanStartDate || ''} onChange={handleChange} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
+                      {Number(formData.monthlyPayment) > 0 && !formData.loanStartDate && <p className="text-xs text-red-600 mt-1">Loan start date is required when a monthly payment is entered.</p>}
+                    </div>
+                  )}
                   {(formData.ownership === 'owned' || formData.ownership === 'financed') && (
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">Purchase Price</label>
@@ -1585,6 +1606,7 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
               >
                 Cancel
               </button>
+              {formError && <p className="text-sm text-red-600 mr-auto">{formError}</p>}
               <button
                 type="submit"
                 className="px-4 py-2 text-white bg-blue-600 rounded-md hover:bg-blue-700"
