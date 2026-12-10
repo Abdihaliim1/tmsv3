@@ -275,7 +275,8 @@ export function calculateLoadGrandTotal(load: Partial<Load>): number {
  */
 export function calculateTonuBillTotal(load: Partial<Load>): number {
   const fee = coerceMoney(load.tonuFee);
-  return roundMoney(fee + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
+  const base = fee > 0 ? fee : coerceMoney(load.rate);
+  return roundMoney(base + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
 }
 
 /**

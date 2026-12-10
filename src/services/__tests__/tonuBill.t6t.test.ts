@@ -6,8 +6,8 @@ describe('T6t TONU bill total (owner rule)', () => {
   it('TONU load: fee + detention + layover, no linehaul, FSC or lumper', () => {
     expect(calculateLoadGrandTotal({ status: 'tonu', rate: 2000, fscAmount: 150, tonuFee: 250, detentionAmount: 50, layoverAmount: 100, lumperAmount: 80 } as any)).toBe(400);
   });
-  it('TONU load with no separate fee bills 0 under the year fix rule', () => {
-    expect(calculateLoadGrandTotal({ status: 'tonu', rate: 300, fscAmount: 40 } as any)).toBe(0);
+  it('TONU load with no separate fee keeps billing the rate', () => {
+    expect(calculateLoadGrandTotal({ status: 'tonu', rate: 300, fscAmount: 40 } as any)).toBe(300);
   });
   it('invoiced TONU load keeps the TONU total', () => {
     const load = { status: 'invoiced', statusHistory: [{ status: 'dispatched' }, { status: 'tonu' }, { status: 'invoiced' }], rate: 2000, tonuFee: 250 } as any;
