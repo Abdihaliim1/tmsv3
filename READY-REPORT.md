@@ -15,7 +15,7 @@ The new rules close all three holes. tests/rules/t6t.rules.test.ts (11 tests, 6 
 
 | Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 720 pass, 0 fail | 419 pass, 2 fail |
+| npx vitest run | 739 pass, 0 fail | 419 pass, 2 fail |
 | npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 38/38 pass | 13/13 |
