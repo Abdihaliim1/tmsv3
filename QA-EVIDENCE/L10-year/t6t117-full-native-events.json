@@ -1,0 +1,3969 @@
+{
+  "project": "demo-t6t117-22a0a8f6",
+  "commit": "625dc28367ab8a762bca201374373b421b7814bc",
+  "invoices": [
+    {
+      "invoice": "INV-2026-1047",
+      "weekEnding": "2026-01-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "frameId": "83D7664BA06E433736EDFA272EC1007A",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "type": "prompt",
+          "hasBrowserHandler": false,
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "frameId": "83D7664BA06E433736EDFA272EC1007A",
+          "result": true,
+          "userInput": "2026-01-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1059",
+      "weekEnding": "2026-01-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-01-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1061",
+      "weekEnding": "2026-01-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-01-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1063",
+      "weekEnding": "2026-01-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-01-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1065",
+      "weekEnding": "2026-02-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1067",
+      "weekEnding": "2026-02-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1069",
+      "weekEnding": "2026-02-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1071",
+      "weekEnding": "2026-02-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1073",
+      "weekEnding": "2026-02-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1075",
+      "weekEnding": "2026-02-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1077",
+      "weekEnding": "2026-02-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1079",
+      "weekEnding": "2026-02-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1081",
+      "weekEnding": "2026-02-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1083",
+      "weekEnding": "2026-02-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1085",
+      "weekEnding": "2026-02-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1087",
+      "weekEnding": "2026-02-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1089",
+      "weekEnding": "2026-02-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1091",
+      "weekEnding": "2026-02-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1093",
+      "weekEnding": "2026-02-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1095",
+      "weekEnding": "2026-02-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1097",
+      "weekEnding": "2026-03-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1099",
+      "weekEnding": "2026-03-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1101",
+      "weekEnding": "2026-03-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1103",
+      "weekEnding": "2026-03-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1105",
+      "weekEnding": "2026-03-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1107",
+      "weekEnding": "2026-03-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1109",
+      "weekEnding": "2026-03-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1111",
+      "weekEnding": "2026-03-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1113",
+      "weekEnding": "2026-03-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1115",
+      "weekEnding": "2026-03-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1117",
+      "weekEnding": "2026-03-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1119",
+      "weekEnding": "2026-03-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1121",
+      "weekEnding": "2026-03-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1123",
+      "weekEnding": "2026-03-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1125",
+      "weekEnding": "2026-03-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1127",
+      "weekEnding": "2026-03-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1129",
+      "weekEnding": "2026-03-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1131",
+      "weekEnding": "2026-03-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1133",
+      "weekEnding": "2026-03-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1135",
+      "weekEnding": "2026-03-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1137",
+      "weekEnding": "2026-03-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-31"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1139",
+      "weekEnding": "2026-03-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-31"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1141",
+      "weekEnding": "2026-03-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-31"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1143",
+      "weekEnding": "2026-03-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-31"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1145",
+      "weekEnding": "2026-03-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-03-31"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1147",
+      "weekEnding": "2026-04-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1149",
+      "weekEnding": "2026-04-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1151",
+      "weekEnding": "2026-04-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1153",
+      "weekEnding": "2026-04-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1155",
+      "weekEnding": "2026-04-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1157",
+      "weekEnding": "2026-04-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1159",
+      "weekEnding": "2026-04-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1161",
+      "weekEnding": "2026-04-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1163",
+      "weekEnding": "2026-04-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1165",
+      "weekEnding": "2026-04-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1167",
+      "weekEnding": "2026-04-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1169",
+      "weekEnding": "2026-04-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1171",
+      "weekEnding": "2026-04-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1173",
+      "weekEnding": "2026-04-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1175",
+      "weekEnding": "2026-04-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1177",
+      "weekEnding": "2026-04-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1179",
+      "weekEnding": "2026-04-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1181",
+      "weekEnding": "2026-04-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1183",
+      "weekEnding": "2026-04-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1185",
+      "weekEnding": "2026-04-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-04-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1187",
+      "weekEnding": "2026-05-03",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-05"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1189",
+      "weekEnding": "2026-05-03",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-05"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1191",
+      "weekEnding": "2026-05-03",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-05"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1193",
+      "weekEnding": "2026-05-03",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-05"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1195",
+      "weekEnding": "2026-05-03",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-05"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1197",
+      "weekEnding": "2026-05-10",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1199",
+      "weekEnding": "2026-05-10",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1201",
+      "weekEnding": "2026-05-10",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1203",
+      "weekEnding": "2026-05-10",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1205",
+      "weekEnding": "2026-05-10",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1207",
+      "weekEnding": "2026-05-17",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-19"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1209",
+      "weekEnding": "2026-05-17",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-19"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1211",
+      "weekEnding": "2026-05-17",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-19"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1213",
+      "weekEnding": "2026-05-17",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-19"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1215",
+      "weekEnding": "2026-05-17",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-19"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1217",
+      "weekEnding": "2026-05-24",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-26"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1219",
+      "weekEnding": "2026-05-24",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-26"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1221",
+      "weekEnding": "2026-05-24",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-26"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1223",
+      "weekEnding": "2026-05-24",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-26"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1225",
+      "weekEnding": "2026-05-24",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-05-26"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1227",
+      "weekEnding": "2026-05-31",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-02"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1229",
+      "weekEnding": "2026-05-31",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-02"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1231",
+      "weekEnding": "2026-05-31",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-02"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1233",
+      "weekEnding": "2026-05-31",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-02"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1235",
+      "weekEnding": "2026-05-31",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-02"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1237",
+      "weekEnding": "2026-06-07",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-09"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1239",
+      "weekEnding": "2026-06-07",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-09"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1241",
+      "weekEnding": "2026-06-07",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-09"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1243",
+      "weekEnding": "2026-06-07",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-09"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1245",
+      "weekEnding": "2026-06-07",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-09"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1247",
+      "weekEnding": "2026-06-14",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-16"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1249",
+      "weekEnding": "2026-06-14",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-16"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1251",
+      "weekEnding": "2026-06-14",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-16"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1253",
+      "weekEnding": "2026-06-14",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-16"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1255",
+      "weekEnding": "2026-06-14",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-16"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1257",
+      "weekEnding": "2026-06-21",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-23"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1259",
+      "weekEnding": "2026-06-21",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-23"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1261",
+      "weekEnding": "2026-06-21",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-23"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1263",
+      "weekEnding": "2026-06-21",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-23"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1265",
+      "weekEnding": "2026-06-21",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-23"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1267",
+      "weekEnding": "2026-06-28",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1269",
+      "weekEnding": "2026-06-28",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1271",
+      "weekEnding": "2026-06-28",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1273",
+      "weekEnding": "2026-06-28",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1275",
+      "weekEnding": "2026-06-28",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1277",
+      "weekEnding": "2026-07-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1279",
+      "weekEnding": "2026-07-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1281",
+      "weekEnding": "2026-07-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1283",
+      "weekEnding": "2026-07-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1285",
+      "weekEnding": "2026-07-05",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1287",
+      "weekEnding": "2026-07-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1289",
+      "weekEnding": "2026-07-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1291",
+      "weekEnding": "2026-07-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1293",
+      "weekEnding": "2026-07-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1295",
+      "weekEnding": "2026-07-12",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-14"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1297",
+      "weekEnding": "2026-07-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1299",
+      "weekEnding": "2026-07-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1301",
+      "weekEnding": "2026-07-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1303",
+      "weekEnding": "2026-07-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1305",
+      "weekEnding": "2026-07-19",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-21"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1307",
+      "weekEnding": "2026-07-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1309",
+      "weekEnding": "2026-07-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1311",
+      "weekEnding": "2026-07-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1313",
+      "weekEnding": "2026-07-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1315",
+      "weekEnding": "2026-07-26",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1317",
+      "weekEnding": "2026-08-02",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1319",
+      "weekEnding": "2026-08-02",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1321",
+      "weekEnding": "2026-08-02",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1323",
+      "weekEnding": "2026-08-02",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1325",
+      "weekEnding": "2026-08-02",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1327",
+      "weekEnding": "2026-08-09",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-11"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1329",
+      "weekEnding": "2026-08-09",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-11"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1331",
+      "weekEnding": "2026-08-09",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-11"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1333",
+      "weekEnding": "2026-08-09",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-11"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1335",
+      "weekEnding": "2026-08-09",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-11"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1337",
+      "weekEnding": "2026-08-16",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-18"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1339",
+      "weekEnding": "2026-08-16",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-18"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1341",
+      "weekEnding": "2026-08-16",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-18"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1343",
+      "weekEnding": "2026-08-16",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-18"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1345",
+      "weekEnding": "2026-08-16",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-18"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1347",
+      "weekEnding": "2026-08-23",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1349",
+      "weekEnding": "2026-08-23",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1351",
+      "weekEnding": "2026-08-23",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1353",
+      "weekEnding": "2026-08-23",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1355",
+      "weekEnding": "2026-08-23",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1357",
+      "weekEnding": "2026-08-30",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1359",
+      "weekEnding": "2026-08-30",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1361",
+      "weekEnding": "2026-08-30",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1363",
+      "weekEnding": "2026-08-30",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1365",
+      "weekEnding": "2026-08-30",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1367",
+      "weekEnding": "2026-09-06",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1369",
+      "weekEnding": "2026-09-06",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1371",
+      "weekEnding": "2026-09-06",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1373",
+      "weekEnding": "2026-09-06",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1375",
+      "weekEnding": "2026-09-06",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1377",
+      "weekEnding": "2026-09-13",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1379",
+      "weekEnding": "2026-09-13",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1381",
+      "weekEnding": "2026-09-13",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1383",
+      "weekEnding": "2026-09-13",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1385",
+      "weekEnding": "2026-09-13",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1387",
+      "weekEnding": "2026-09-20",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1389",
+      "weekEnding": "2026-09-20",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1391",
+      "weekEnding": "2026-09-20",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1393",
+      "weekEnding": "2026-09-20",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1395",
+      "weekEnding": "2026-09-20",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1397",
+      "weekEnding": "2026-09-27",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-29"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1399",
+      "weekEnding": "2026-09-27",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-29"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1401",
+      "weekEnding": "2026-09-27",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-29"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1403",
+      "weekEnding": "2026-09-27",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-29"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1405",
+      "weekEnding": "2026-09-27",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-09-29"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1407",
+      "weekEnding": "2026-10-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1409",
+      "weekEnding": "2026-10-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1411",
+      "weekEnding": "2026-10-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1413",
+      "weekEnding": "2026-10-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1415",
+      "weekEnding": "2026-10-04",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-06"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1417",
+      "weekEnding": "2026-10-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1419",
+      "weekEnding": "2026-10-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1421",
+      "weekEnding": "2026-10-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1423",
+      "weekEnding": "2026-10-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1425",
+      "weekEnding": "2026-10-11",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-13"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1427",
+      "weekEnding": "2026-10-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1429",
+      "weekEnding": "2026-10-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1431",
+      "weekEnding": "2026-10-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1433",
+      "weekEnding": "2026-10-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1435",
+      "weekEnding": "2026-10-18",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-20"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1437",
+      "weekEnding": "2026-10-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1439",
+      "weekEnding": "2026-10-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1441",
+      "weekEnding": "2026-10-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1443",
+      "weekEnding": "2026-10-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1445",
+      "weekEnding": "2026-10-25",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-10-27"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1447",
+      "weekEnding": "2026-11-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1449",
+      "weekEnding": "2026-11-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1451",
+      "weekEnding": "2026-11-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1453",
+      "weekEnding": "2026-11-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1455",
+      "weekEnding": "2026-11-01",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1457",
+      "weekEnding": "2026-11-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1459",
+      "weekEnding": "2026-11-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1461",
+      "weekEnding": "2026-11-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1463",
+      "weekEnding": "2026-11-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1465",
+      "weekEnding": "2026-11-08",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1467",
+      "weekEnding": "2026-11-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1469",
+      "weekEnding": "2026-11-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1471",
+      "weekEnding": "2026-11-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1473",
+      "weekEnding": "2026-11-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1475",
+      "weekEnding": "2026-11-15",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1477",
+      "weekEnding": "2026-11-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1479",
+      "weekEnding": "2026-11-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1481",
+      "weekEnding": "2026-11-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1483",
+      "weekEnding": "2026-11-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1485",
+      "weekEnding": "2026-11-22",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-11-24"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1487",
+      "weekEnding": "2026-11-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1489",
+      "weekEnding": "2026-11-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1491",
+      "weekEnding": "2026-11-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1493",
+      "weekEnding": "2026-11-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "invoice": "INV-2026-1495",
+      "weekEnding": "2026-11-29",
+      "events": [
+        {
+          "kind": "opening",
+          "url": "http://127.0.0.1:62105/",
+          "type": "prompt",
+          "message": "Date the factor paid (YYYY-MM-DD):",
+          "defaultPrompt": "2026-12-10"
+        },
+        {
+          "kind": "closed",
+          "result": true,
+          "userInput": "2026-12-01"
+        }
+      ]
+    }
+  ]
+}

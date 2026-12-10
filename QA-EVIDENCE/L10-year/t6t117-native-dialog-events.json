@@ -1,0 +1,23 @@
+{
+  "evidence": "Recorded Chrome Page.javascriptDialogOpening and Page.javascriptDialogClosed events, not a native-window image",
+  "project": "demo-t6t117-22a0a8f6",
+  "revision": "625dc28",
+  "invoice": "INV-2026-1047",
+  "events": [
+    {
+      "kind": "opening",
+      "url": "http://127.0.0.1:62105/",
+      "frameId": "83D7664BA06E433736EDFA272EC1007A",
+      "message": "Date the factor paid (YYYY-MM-DD):",
+      "type": "prompt",
+      "hasBrowserHandler": false,
+      "defaultPrompt": "2026-12-10"
+    },
+    {
+      "kind": "closed",
+      "frameId": "83D7664BA06E433736EDFA272EC1007A",
+      "result": true,
+      "userInput": "2026-01-06"
+    }
+  ]
+}

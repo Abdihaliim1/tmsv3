@@ -1,0 +1,38 @@
+{
+  "source": "Post-reload app Data Export > Full Backup (JSON), selected original fields only",
+  "project": "demo-t6t117-22a0a8f6",
+  "exportedAt": "2026-12-10T19:53:25.182Z",
+  "invoice": {
+    "id": "36b8c7c2",
+    "invoiceNumber": "INV-2026-1047",
+    "date": "2026-01-04",
+    "status": "paid",
+    "fundingStatus": "funded",
+    "factorFundedDate": "2026-01-06",
+    "paidAt": "2026-01-06T17:00:00.000Z",
+    "amount": 5737.75,
+    "netFundedAmount": 5594.31,
+    "loadIds": [
+      "cd493cec",
+      "f23af678"
+    ]
+  },
+  "loads": [
+    {
+      "id": "cd493cec",
+      "loadNumber": "O3-01-02",
+      "deliveryDate": "2026-01-04",
+      "factoringStatus": "funded",
+      "fundedAt": "2026-01-06T17:00:00.000Z",
+      "paymentReceivedDate": "2026-01-06"
+    },
+    {
+      "id": "f23af678",
+      "loadNumber": "O1-01-05",
+      "deliveryDate": "2026-01-04",
+      "factoringStatus": "funded",
+      "fundedAt": "2026-01-06T17:00:00.000Z",
+      "paymentReceivedDate": "2026-01-06"
+    }
+  ]
+}
