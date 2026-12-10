@@ -1,34 +1,25 @@
-# Year fixes report
+# Year fixes report, second pass
 
 Branch: rules/year-fixes
-Base: rules/t6t at c1ce688
 
-## Fixes
-
-| Fix | Commit | Test file | Undo check | Before | After |
+| Fix | Commit | Test | Undo check | Before | After |
 |---|---|---|---|---|---|
-| A O/O expense catch up | fa2075c | src/services/__tests__/yearFixes.test.ts | Removed the no lower bound recovery and the chosen custom period end. The recovery test failed. | 50599.37 missed, O2 25620.78 and O4 24978.59 | All unpaid company fuel through period end is recovered. Second settlement takes none again. |
-| B Unit vs P&L insurance | d1036b9 | src/services/__tests__/yearFixes.test.ts | Removed the per truck recovered insurance map. The unit test failed. | Unit operating 48707.15 lower for Jan to Nov | Truck expense 1200 minus 1107.68 recovered, units total equals P&L net |
-| C TONU no fee | d1036b9 and a695a37 | src/services/__tests__/yearFixes.test.ts and src/services/__tests__/tonuBill.t6t.test.ts | Removed the fee check, a TONU without fee saved. Removed the TONU only revenue branch, the old 2000 total came back. | O4-01-09 billed 2000 with no fee | TONU with no fee bills 0. Dispatched to TONU without fee is refused with Enter the TONU fee first. With 250 fee the total is 250 plus detention and layover. |
-| D Truck payment start date | 16225a5 | src/services/__tests__/yearFixes.test.ts | Removed the validator. The leased truck start date test failed. | About 10500 a month missing for trucks with payment and no start date | Leased or financed truck with payment requires lease or loan start. 2400 a month from 2026-01-01 counts 26400 for Jan to Nov. P&L notes trucks without a start date. |
-| E Negative O/O carry forward | NOT DONE | none | not run | Negative O/O settlement refused, week cannot be settled | Not implemented |
-
-## Old test change
-
-One old test expected a TONU load with no separate fee to bill the old rate. The new owner rule says missing fee counts as 0, so src/services/__tests__/tonuBill.t6t.test.ts was changed from 300 to 0. This is called out because the prompt otherwise says not to change old expected values.
+| A O/O expense catch up | fa2075c | yearFixes.test.ts | Lower bound restored, test failed | 50599.37 missed | all unpaid fuel through period end recovered |
+| B Unit insurance recovered | d1036b9 and 7ddef8e | yearFixes.test.ts | Map removed, test failed | 48707.15 lower Jan to Nov | 1107.68 recovery line, units match P&L |
+| C TONU fee | d1036b9, a695a37, c92bdf5 | yearFixes and tonuBill tests | Fee guard removed, refused save passed | old rate billed 2000 | fee required. Old no fee load warns and keeps rate |
+| D Truck payment start | 16225a5 | yearFixes.test.ts | Validator removed, test failed | about 10500 a month missing | lease or loan start required. 26400 for 11 months at 2400 |
+| E Carry forward | dcd6535 | yearFixes.test.ts | Carry input removed, 2 tests failed | negative O/O refused | week 1 carries 276.92, week 2 net 1446.16, 25600 carried over several weeks |
 
 ## Fresh clone counts
 
-At 16225a5 from GitHub rules/year-fixes:
-- npx vitest run: 732 passed, 221 files passed
+At the final commit from GitHub rules/year-fixes:
+- npx vitest run: 735 passed, 221 files
 - npx tsc --noEmit: 0 errors
 - npm run build: passed
 - npm run test:rules: 38 of 38 passed
 
 ## Open items
 
-- Fix E is not done. No carryForwardAmount field, no Generate confirmation, no carried line, no detail, PDF, list or Drivers report display, and no validateSettlementPay change.
-- The C TONU edit path and status change path have context guards. Other UI paths that set TONU should be checked in the app.
-- Fix A preview and saved settlement both use buildSettlementTotals. The custom range now uses the chosen range end. A settlement with no chosen custom dates still falls back to load dates.
-- Fix B uses deductions.insurance minus linked insurance recovered rows for each O/O settlement. It matches the P&L allocation for the tested case. The P&L cap by company insurance expense is still the shared P&L rule.
-- No Firestore rule changed.
+- C context tests cover the helpers and billing but a direct TMSProvider test for updateLoad and updateLoadStatus is still not present.
+- E detail and Drivers report display are not fully covered. Preview, list and PDF show carry.
+- B CSV line is not added. Screen column is added.
