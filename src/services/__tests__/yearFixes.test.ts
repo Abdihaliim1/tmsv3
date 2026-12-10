@@ -37,3 +37,32 @@ describe('year fix B', () => {
     expect(unit.totals.net).toBe(shared.netProfit);
   });
 });
+
+import { applyCarryPrompt, getOpenCarry } from '../settlementCarry';
+import { buildSettlementTotals } from '../settlementRulesT2';
+describe('year fix E', () => {
+  const oo = { id:'oo', type:'OwnerOperator', payment:{ type:'flat_rate', flatRate:2000, weeklyInsurance:276.92 }, deductionPreferences:{ insurance:true }, taxType:'1099' } as never;
+  const tonu = { id:'t1', loadNumber:'T1', status:'tonu', rate:0, tonuFee:0, deliveryDate:'2026-01-06', pickupDate:'2026-01-06', driverId:'oo' } as never;
+  const normal = { id:'n1', loadNumber:'N1', status:'delivered', rate:2000, grandTotal:2000, deliveryDate:'2026-01-13', pickupDate:'2026-01-13', driverId:'oo' } as never;
+  const build = (loads: never[], carry = 0) => buildSettlementTotals({ type:'driver', driver:oo, loads, expenses:[], taxType:'1099', weeklyInsurance:276.92, insuranceEnabled:true, carryForward:carry, periodStart:'2026-01-05', periodEnd:'2026-01-18' } as never);
+  it('week 1 carries 276.92 and week 2 adds it', () => {
+    const w1 = build([tonu]);
+    expect(w1.netPay).toBe(-276.92);
+    expect(applyCarryPrompt(w1.netPay, true)).toEqual({ ask:true, carry:276.92 });
+    const saved1 = { id:'s1', type:'driver', driverId:'oo', status:'pending', periodEnd:'2026-01-11', netPay:0, carryForwardAmount:276.92 } as never;
+    expect(getOpenCarry([saved1], 'oo')).toEqual({ amount:276.92, ids:['s1'] });
+    const w2 = build([normal], 276.92);
+    expect(w2.deductions.carryForward).toBe(276.92);
+    expect(w2.netPay).toBe(1446.16);
+  });
+  it('a 25600 carry carries across weeks until paid off', () => {
+    let carry = 25600;
+    let weeks = 0;
+    while (carry > 0 && weeks < 20) { const b = build([normal], carry); carry = b.netPay < 0 ? Math.round((-b.netPay + Number.EPSILON) * 100) / 100 : 0; weeks += 1; }
+    expect(carry).toBe(0);
+    expect(weeks).toBeGreaterThan(1);
+  });
+  it('company driver is not offered carry', () => {
+    expect(applyCarryPrompt(-100, false)).toEqual({ ask:false, carry:0 });
+  });
+});
