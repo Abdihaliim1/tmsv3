@@ -1,12 +1,12 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
 import { isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
-  calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
+  calculateOOInsuranceRecoveredByTruck, calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
   isCompanyRecognizedExpense } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export type UnitOperatingRow = { id:string; label:string; revenue:number; expenses:number; driver:number; dispatcher:number; factoring:number; loads:number; miles:number; net:number };
+export type UnitOperatingRow = { id:string; label:string; revenue:number; ooInsuranceRecovered:number; expenses:number; driver:number; dispatcher:number; factoring:number; loads:number; miles:number; net:number };
 
 export function buildUnitOperatingRows(input: {
   loads:Load[]; trucks:Truck[]; expenses:Expense[]; drivers:Driver[]; employees:Employee[];
@@ -25,11 +25,12 @@ export function buildUnitOperatingRows(input: {
     const d = tryParseDateOnlyLocal(String(e.date || e.createdAt || ''));
     return !!d && d >= periodStart && d <= periodEnd;
   });
+  const ooInsuranceByTruck = calculateOOInsuranceRecoveredByTruck(settlements, drivers, expenses, periodStart, periodEnd);
   const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, { accrueUnfactored: input.accrueUnfactoredFactoring });
   const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
   const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
   const by = new Map<string, UnitOperatingRow>();
-  const ensure = (id:string,label:string) => { if (!by.has(id)) by.set(id,{id,label,revenue:0,expenses:0,driver:0,dispatcher:0,factoring:0,loads:0,miles:0,net:0}); return by.get(id)!; };
+  const ensure = (id:string,label:string) => { if (!by.has(id)) by.set(id,{id,label,revenue:0,ooInsuranceRecovered:0,expenses:0,driver:0,dispatcher:0,factoring:0,loads:0,miles:0,net:0}); return by.get(id)!; };
   trucks.filter(t => t.ownership !== 'owner_operator' && t.ownerType !== 'owner_operator').forEach(t => {
     const row = ensure(t.id, t.number || t.truckNumber || t.id);
     row.expenses += calculateTruckPaymentsForPeriod([t], periodStart, periodEnd);
@@ -53,9 +54,11 @@ export function buildUnitOperatingRows(input: {
     row.expenses += Number(e.amount) || 0;
   });
   const rows = [...by.values()].map(r => {
+    const ooInsuranceRecovered = roundMoney(ooInsuranceByTruck[r.id] || 0);
+    r.expenses = roundMoney(r.expenses - ooInsuranceRecovered);
     const revenue = roundMoney(r.revenue), expenses = roundMoney(r.expenses), driver = roundMoney(r.driver);
     const dispatcher = roundMoney(r.dispatcher), factoring = roundMoney(r.factoring);
-    return { ...r, revenue, expenses, driver, dispatcher, factoring, net: roundMoney(revenue - expenses - driver - dispatcher - factoring) };
+    return { ...r, revenue, expenses, ooInsuranceRecovered, driver, dispatcher, factoring, net: roundMoney(revenue - expenses - driver - dispatcher - factoring) };
   });
   const totals = rows.reduce((s,r) => ({
     revenue: roundMoney(s.revenue+r.revenue), expenses: roundMoney(s.expenses+r.expenses),

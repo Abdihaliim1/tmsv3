@@ -275,8 +275,7 @@ export function calculateLoadGrandTotal(load: Partial<Load>): number {
  */
 export function calculateTonuBillTotal(load: Partial<Load>): number {
   const fee = coerceMoney(load.tonuFee);
-  const base = fee > 0 ? fee : coerceMoney(load.rate);
-  return roundMoney(base + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
+  return roundMoney(fee + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
 }
 
 /**
@@ -284,6 +283,7 @@ export function calculateTonuBillTotal(load: Partial<Load>): number {
  * Prefers stored grandTotal when present; otherwise rate + FSC + accessorials.
  */
 export function getLoadRevenue(load: Partial<Load>): number {
+  if (isTonuLoad(load)) return calculateTonuBillTotal(load);
   const stored = coerceMoney(load.grandTotal);
   if (stored > 0) return roundMoney(stored);
   const computed = calculateLoadGrandTotal(load);
@@ -1555,4 +1555,31 @@ export function dispatcherCommissionForUpdate(
     dispatcherCommissionRate: resolved.rate,
     dispatcherCommissionAmount: resolved.amount,
   };
+}
+
+export function calculateOOInsuranceRecoveredByTruck(
+  settlements: Settlement[],
+  drivers: Driver[],
+  expenses: Expense[],
+  periodStart: Date,
+  periodEnd: Date
+): Record<string, number> {
+  const byId = new Map(expenses.map(e => [e.id, e]));
+  const out: Record<string, number> = {};
+  for (const s of settlements) {
+    if (s.type !== 'driver' || s.status === 'void') continue;
+    const d = drivers.find(x => x.id === s.driverId);
+    const isOO = d?.employeeType === 'owner_operator' || String(d?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+    if (!isOO || !d) continue;
+    const end = tryParseDateOnlyLocal(String(s.periodEnd || s.periodStart || '').slice(0, 10));
+    if (!end || end < periodStart || end > periodEnd) continue;
+    const linked = (s.recoveredExpenses || []).reduce((sum, r) => {
+      const src = byId.get(r.expenseId);
+      return String(src?.type || src?.category || '').toLowerCase().includes('insurance') ? sum + (Number(r.amount) || 0) : sum;
+    }, 0);
+    const recovered = Math.max(0, (Number(s.deductions?.insurance) || 0) - linked);
+    const truckId = d.currentTruckId || d.truckId;
+    if (truckId) out[truckId] = roundMoney((out[truckId] || 0) + recovered);
+  }
+  return out;
 }
