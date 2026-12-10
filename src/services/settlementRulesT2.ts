@@ -140,7 +140,7 @@ export function getRecoverableOOExpenses(
     const d = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
       ? new Date(Number(rawDate.slice(0, 4)), Number(rawDate.slice(5, 7)) - 1, Number(rawDate.slice(8, 10)), 12)
       : new Date(rawDate);
-    return !Number.isNaN(d.getTime()) && d >= start && d <= end;
+    return !Number.isNaN(d.getTime()) && d <= end;
   });
 }
 

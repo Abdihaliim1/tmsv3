@@ -476,6 +476,8 @@ const Settlements: React.FC = () => {
       periodMode,
       selectedWeek,
       loadDates: selected.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+      customStart: customPeriodStart,
+      customEnd: customPeriodEnd,
     });
     const built = buildSettlementTotals({
       type: settlementType,
@@ -947,6 +949,8 @@ const Settlements: React.FC = () => {
       periodMode,
       selectedWeek,
       loadDates: selectedLoadObjs.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+      customStart: customPeriodStart,
+      customEnd: customPeriodEnd,
     });
     if (!resolvedPeriod) {
       showGenerateError('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
