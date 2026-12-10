@@ -890,6 +890,7 @@ const Settlements: React.FC = () => {
     });
     const validation = validateSettlementPay(payResult, submitInputs, {
       includeDriverDeductions: settlementType === 'driver',
+      allowNegativeNet: settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator',
     });
     if (!validation.valid) {
       showGenerateError(`Cannot save settlement:\n\n${validation.errors.join('\n')}`);
@@ -2337,9 +2338,10 @@ const Settlements: React.FC = () => {
                         </span>
                       </div>
                       {settlementTotals.netPay < 0 && (
-                        <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-900">
-                          Deductions exceed gross by {formatCurrency(settlementTotals.totalDeductions - settlementTotals.grossPay)}.
-                          Reduce deductions before generating — save is blocked.
+                        <div className={`mt-3 p-3 border rounded-lg text-sm ${settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
+                          {settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator'
+                            ? <>Net is -{formatCurrency(Math.abs(settlementTotals.netPay))}. Generate will carry {formatCurrency(Math.abs(settlementTotals.netPay))} to the next settlement.</>
+                            : <>Deductions exceed gross by {formatCurrency(settlementTotals.totalDeductions - settlementTotals.grossPay)}. Reduce deductions before generating, save is blocked.</>}
                         </div>
                       )}
                       {settlementTotals.grossPay === 0 && selectedLoads.length > 0 && (

@@ -51,6 +51,7 @@ describe('year fix E', () => {
     expect(applyCarryPrompt(w1.netPay, true)).toEqual({ ask:true, carry:276.92 });
     const saved1 = { id:'s1', type:'driver', driverId:'oo', status:'pending', periodEnd:'2026-01-11', netPay:0, carryForwardAmount:276.92 } as never;
     expect(getOpenCarry([saved1], 'oo')).toEqual({ amount:276.92, ids:['s1'] });
+    expect(getOpenCarry([{ ...(saved1 as any), status:'void' }], 'oo')).toEqual({ amount:0, ids:[] });
     const w2 = build([normal], 276.92);
     expect(w2.deductions.carryForward).toBe(276.92);
     expect(w2.netPay).toBe(1446.16);
@@ -64,5 +65,16 @@ describe('year fix E', () => {
   });
   it('company driver is not offered carry', () => {
     expect(applyCarryPrompt(-100, false)).toEqual({ ask:false, carry:0 });
+  });
+});
+
+import { validateSettlementPay } from '../settlementMath';
+import { computeSettlementPay } from '../settlementMath';
+describe('year fix E flow gate', () => {
+  it('owner operator negative net is allowed for carry; company driver is refused', () => {
+    const inputs = { insuranceEnabled:true, weeklyInsurance:276.92, insurance:100, fuel:0, dispatch:0, advances:0, other:0, tonu:0, layover:0, detention:0 } as never;
+    const pay = computeSettlementPay([{ basePay:0 }], inputs, { includeDriverDeductions:true });
+    expect(validateSettlementPay(pay, inputs, { allowNegativeNet:true }).valid).toBe(true);
+    expect(validateSettlementPay(pay, inputs).valid).toBe(false);
   });
 });
