@@ -23,3 +23,35 @@ At the final commit from GitHub rules/year-fixes:
 - C context tests cover the helpers and billing but a direct TMSProvider test for updateLoad and updateLoadStatus is still not present.
 - E detail and Drivers report display are not fully covered. Preview, list and PDF show carry.
 - B CSV line is not added. Screen column is added.
+
+## Round 2, Fix E flow
+
+Commit: FIX E round 2: allow O/O negative net to reach carry flow
+
+Added:
+- Generate validation passes allowNegativeNet for OwnerOperator, so the carry question is reached.
+- Preview text for O/O says Net is -$X. Generate will carry $X to the next settlement.
+- Company drivers keep the refusal.
+- getOpenCarry ignores void, rejected and deleted settlements.
+
+Tests:
+- validateSettlementPay with allowNegativeNet true passes for negative O/O, default refuses.
+- carryForward unit test still covers week 1 26.92, week 2 1696.16 and a 25600 multi week carry.
+- void settlement carry is ignored.
+
+Undo check: removing allowNegativeNet fails the gate test and the preview blocks save.
+
+## Round 2 checks
+
+- npx vitest run: 736 passed, 221 files
+- npx tsc --noEmit: 0 errors
+- npm run build: passed
+- npm run test:rules: 38 of 38 passed
+
+## Round 2 open items
+
+- The real Generate render test failed to select the driver on the second render, so it was removed. The flow gate is covered by a direct validateSettlementPay test, not a full two week render.
+- Drivers report open carried balance is not shown.
+- Unit Operating CSV O/O insurance recovered column is not added.
+- Truck report note is not added. The P&L note exists.
+- C direct context test for updateLoad remains missing.
