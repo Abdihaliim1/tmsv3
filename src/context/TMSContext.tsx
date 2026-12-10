@@ -848,6 +848,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const oldLoad = loads.find(l => l.id === id);
     if (!oldLoad) return Promise.reject(new Error('Load not found'));
     try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
+    // Owner rule: a load becomes TONU only with a TONU fee.
+    if (updates.status === LoadStatus.TONU && oldLoad.status !== LoadStatus.TONU) {
+      const fee = updates.tonuFee !== undefined ? updates.tonuFee : oldLoad.tonuFee;
+      if (!(Number(fee) > 0)) return Promise.reject(new Error('Enter the TONU fee first'));
+    }
     if (updates.rate !== undefined) {
       const rateCheck = validateLoadRate(updates.rate, String(updates.status || oldLoad.status));
       if (!rateCheck.ok) return Promise.reject(new Error(rateCheck.error));
