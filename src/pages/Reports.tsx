@@ -24,6 +24,7 @@ import {
 import { buildReportExpenseTotals, finalReportExpenses } from '../services/reportExpenseTotals';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
+import { getOpenCarry } from '../services/settlementCarry';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
@@ -459,6 +460,8 @@ const Reports: React.FC = () => {
       settledPay: number;
       unsettledPay: number;
       loadsSettled: number;
+      carriedOpen: number;
+      hasSettlementNet: boolean;
       deductions: number;
       netPay: number;
       driverName: string;
@@ -474,6 +477,8 @@ const Reports: React.FC = () => {
             settledPay: 0,
             unsettledPay: 0,
             loadsSettled: 0,
+            carriedOpen: 0,
+            hasSettlementNet: false,
             deductions: 0,
             netPay: 0,
             driverName: load.driverName,
@@ -503,10 +508,15 @@ const Reports: React.FC = () => {
         if (!alloc.inPeriod) return;
         driverReports[settlement.driverId].deductions += alloc.deductionsShare;
         driverReports[settlement.driverId].netPay += alloc.netShare;
+        driverReports[settlement.driverId].hasSettlementNet = true;
       });
     }
+    Object.entries(driverReports).forEach(([driverId, report]) => {
+      report.carriedOpen = getOpenCarry(settlements, driverId).amount;
+    });
     Object.values(driverReports).forEach(report => {
-      if (report.netPay === 0 && report.settledPay > 0) {
+      // Fallback only when no settlement net was found; a carried settlement really paid $0.
+      if (!report.hasSettlementNet && report.netPay === 0 && report.settledPay > 0) {
         report.netPay = report.settledPay - report.deductions;
       }
     });
@@ -1283,6 +1293,7 @@ const Reports: React.FC = () => {
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Not settled yet</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Deductions</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Net paid so far</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase" title="Negative balance owed by the driver, taken from the next settlement">Carried to next</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -1299,6 +1310,7 @@ const Reports: React.FC = () => {
                         <td className={`px-3 py-3 text-sm text-right ${report.unsettledPay > 0.005 ? 'text-amber-700' : 'text-slate-900'}`}>{formatCurrency(report.unsettledPay)}</td>
                         <td className={`px-3 py-3 text-sm text-right ${report.deductions > 0.005 ? 'text-red-600' : 'text-slate-900'}`}>{report.deductions > 0.005 ? `-${formatCurrency(report.deductions)}` : formatCurrency(0)}</td>
                         <td className="px-3 py-3 text-sm font-semibold text-green-700 text-right">{formatCurrency(report.netPay)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.carriedOpen > 0.005 ? 'text-amber-700 font-medium' : 'text-slate-900'}`}>{report.carriedOpen > 0.005 ? `-${formatCurrency(report.carriedOpen)}` : formatCurrency(0)}</td>
                       </tr>
                   ))}
                 </tbody>
