@@ -667,6 +667,24 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+              {String(formData.status) === 'tonu' && (
+                <div>
+                  <label htmlFor="edit-load-tonu-fee" className="block text-sm font-medium text-slate-700 mb-1">TONU Fee *</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                    <input
+                      id="edit-load-tonu-fee"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.tonuFee || ''}
+                      onChange={(e) => setFormData(prev => ({ ...prev, tonuFee: parseFloat(e.target.value) || 0, hasTONU: true }))}
+                      className="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">A TONU load bills only this fee plus detention and layover.</p>
+                </div>
+              )}
             </div>
           </div>
 
