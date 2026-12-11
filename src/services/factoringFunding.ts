@@ -1,4 +1,4 @@
-import { formatLocalDate } from '../utils/dateOnly';
+import { formatLocalDate, parseLocalOrDateTime } from '../utils/dateOnly';
 /**
  * Per-load factoring funding — independent of customer invoice.status.
  */
@@ -325,11 +325,12 @@ export function deriveInvoiceFundingFromLoads(
       .sort()
       .slice(-1)[0] || new Date().toISOString();
 
+  const fundedDay = parseLocalOrDateTime(fundedAt);
   return {
     status: 'paid',
     fundingStatus: 'funded',
     paidAmount: actual,
-    factorFundedDate: formatLocalDate(new Date(fundedAt)),
+    factorFundedDate: fundedDay ? formatLocalDate(fundedDay) : undefined,
     paidAt: fundedAt,
     paymentMethod: 'Factoring',
     paymentReference: 'Factored',

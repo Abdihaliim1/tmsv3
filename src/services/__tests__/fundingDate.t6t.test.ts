@@ -21,6 +21,12 @@ describe('T6t factor funding keeps the real funding date (tester: paid showed De
       'Enter the date as YYYY-MM-DD, for example 2026-03-05.',
     ]);
   });
+  it('keeps a date-only payment when there is no funding timestamp', () => {
+    const result = deriveInvoiceFundingFromLoads(invoice, [{
+      ...(load as object), factoringStatus: 'funded', paymentReceivedDate: '2026-02-01',
+    } as never]);
+    expect(result.factorFundedDate).toBe('2026-02-01');
+  });
   it('the load is funded on 2026-03-05 at 97.5%, and the invoice shows that day as paid', () => {
     const patch = buildMarkLoadFundedPatch(load, invoice, 2.5, 'Factored-C1-03-02', '2026-03-05');
     expect(patch.paymentReceivedDate).toBe('2026-03-05');

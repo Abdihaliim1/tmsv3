@@ -143,8 +143,8 @@ const Reports: React.FC = () => {
     }
   };
 
-  const isInPeriod = (raw: string | undefined, start: Date | null, end: Date): boolean => {
-    const date = tryParseDateOnlyLocal(raw || '');
+  const isInPeriod = (raw: Date | string | null | undefined, start: Date | null, end: Date): boolean => {
+    const date = typeof raw === 'string' ? tryParseDateOnlyLocal(raw) : raw;
     if (!date) return false;
     if (!start) return date <= end;
     return date >= start && date <= end;
@@ -157,7 +157,7 @@ const Reports: React.FC = () => {
       return loads.filter(load => getLoadBusinessDate(load) !== null);
     }
     return loads.filter(load =>
-      isInPeriod(getLoadBusinessDate(load)?.toISOString(), periodStart, periodEnd)
+      isInPeriod(getLoadBusinessDate(load), periodStart, periodEnd)
     );
   }, [loads, periodStart, periodEnd]);
 
@@ -197,7 +197,7 @@ const Reports: React.FC = () => {
 
       // Include settlement if ANY of its loads were delivered in the period
       return settlementLoads.some(load =>
-        isInPeriod(getLoadBusinessDate(load)?.toISOString(), periodStart, periodEnd)
+        isInPeriod(getLoadBusinessDate(load), periodStart, periodEnd)
       );
     });
   }, [settlements, loads, periodStart, periodEnd]);
