@@ -32,6 +32,9 @@ describe('T6t year fix B and D on the Unit Operating report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     return new Promise<void>(res => setTimeout(() => {
       expect(created[0].split('\n')[0]).toContain('O/O Insurance Recovered');
+      // Negative amounts are numbers, never text with an apostrophe (tester: '-1850.00).
+      expect(created[0]).not.toContain("'-");
+      expect(created[0]).toMatch(/,-\d/);
       (URL as any).createObjectURL = orig;
       res();
     }, 200));

@@ -15,7 +15,7 @@ The new rules close all three holes. tests/rules/t6t.rules.test.ts (11 tests, 6 
 
 | Check | Result | At the start |
 |---|---|---|
-| npx vitest run | 739 pass, 0 fail | 419 pass, 2 fail |
+| npx vitest run | 745 pass, 0 fail | 419 pass, 2 fail |
 | npx tsc --noEmit | 0 errors | 20 errors |
 | npm run build | passes | passes |
 | npm run test:rules | 38/38 pass | 13/13 |
@@ -225,6 +225,18 @@ From the full 2026 year test (QA-L10-YEAR-2026.md on qa/l10). DeepSeek did the f
 | C | TONU needs a fee on every path (Edit Load, status change, updateLoad); old TONU loads with no fee keep billing the rate with a warning | tonuFeeRequired.yearfix, yearFixes.test |
 | D | Leased or financed trucks with a monthly payment need a start date; P&L and Unit Operating list trucks without one | yearFixes.test (D), UnitOperatingNoteCsv.yearfix |
 | E | Owner operator net below $0 is saved as $0 paid and carried to the next settlement (insurance never skipped); Drivers report shows "Carried to next" and never counts it as paid | yearFixes.test (E), ReportsDriversCarry.yearfix; browser check: week 40 TONU $250 minus $276.92 insurance saved $0 with $26.92 carried, week 41 $1,760 minus $276.92 minus $26.92 = $1,456.16 |
+
+## Fixes-check round (QA-L10-FIXES-CHECK.md on qa/l10)
+
+| Fix | Commit | What |
+|---|---|---|
+| T6t-118 | 412f5a5, 924555c | Reopening a closed month is saved (the profile save merged maps and never removed a key) |
+| T6t-119 | ad99002 | Edit Load has a TONU Fee field (year fix C required a fee with nowhere to enter it) |
+| T6t-120 | 4caa473 | Unit Operating CSV writes negative amounts as numbers, not '-text |
+| T6t-121 | 318b2de | Unit Operating units add up to the P&L to the cent (rounding of 5 cents or less goes to Unassigned) |
+| T6t-122 | 6b1112d | Closing a month with no note is saved (undefined note made the save fail silently) |
+
+Browser check on the emulator: close month, reload, closed; reopen, reload, open; TONU load T1008 fee $275 saved with total $275.
 
 ## Not tested, and why
 

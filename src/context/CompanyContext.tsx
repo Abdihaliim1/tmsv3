@@ -92,6 +92,17 @@ export const CompanyContext = createContext<CompanyContextType | undefined>(unde
 
 export const useOptionalCompany = () => useContext(CompanyContext);
 
+/** A copy without undefined values at any depth (Firestore refuses them). */
+function stripUndefinedDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.filter(v => v !== undefined).map(stripUndefinedDeep);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (v !== undefined) out[k] = stripUndefinedDeep(v);
+    return out;
+  }
+  return value;
+}
+
 export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { activeTenantId } = useTenant();
   const tenantId = activeTenantId;
@@ -225,7 +236,12 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (tenantId) {
       try {
         const docRef = doc(db, `tenants/${tenantId}/settings/companyProfile`);
-        await setDoc(docRef, updated, { merge: true });
+        // Replace each saved top-level field as a whole. Plain merge deep-merges maps, so a
+        // key removed from a map (a reopened month in closedMonths) would stay in the database.
+        // The database refuses undefined anywhere in the data, so leave such values out.
+        const clean = stripUndefinedDeep(updated) as Record<string, unknown>;
+        const fields = Object.keys(clean);
+        await setDoc(docRef, clean, { mergeFields: fields });
         if (import.meta.env.DEV) {
           console.log('[CompanyContext] Saved to Firestore:', updated.companyName);
         }

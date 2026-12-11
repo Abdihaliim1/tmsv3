@@ -84,7 +84,8 @@ const ClosedMonthsCard: React.FC = () => {
   if (!isAdmin) return null;
   const closeMonth = async () => {
     if (!month) return;
-    const entry = { closedAt: new Date().toISOString(), closedBy: user?.uid || 'admin', note: note.trim() || undefined };
+    // No note: leave the field out (the database refuses an undefined value).
+    const entry = { closedAt: new Date().toISOString(), closedBy: user?.uid || 'admin', ...(note.trim() ? { note: note.trim() } : {}) };
     const next = { ...closed, [month]: entry };
     await updateCompanyProfile({ closedMonths: next });
     await auditCreate(activeTenantId || 'default', user?.uid || 'admin', user?.role || 'admin', 'closedMonth', month, entry, `Closed ${month}`);
