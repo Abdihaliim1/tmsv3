@@ -212,13 +212,14 @@ interface TMSContextType {
   clearPendingDispatchLoadIds: () => void;
 }
 
+class CollectionReadError extends Error {}
+
 async function loadOrReport<T>(promise: Promise<T[]>, name: string): Promise<T[]> {
   try {
     return await promise;
-  } catch (error) {
-    console.error(`Failed to load ${name}:`, error);
-    alert(`Could not load ${name}. Other data will still load. ${error instanceof Error ? error.message : ''}`);
-    return [];
+  } catch {
+    // Only display the known collection name, never raw database errors.
+    throw new CollectionReadError(`Could not load ${name}.`);
   }
 }
 
@@ -332,7 +333,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
   }
 
   return (
-    <TMSProviderInner tenantId={tenantId}>
+    <TMSProviderInner key={tenantId} tenantId={tenantId}>
       {children}
     </TMSProviderInner>
   );
@@ -341,7 +342,7 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
 const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({ children, tenantId }) => {
   const companyProfile = useOptionalCompany()?.companyProfile;
   // Get current user from Firebase Auth for tracking changes
-  const { user: authUser } = useAuth();
+  const { user: authUser, logout } = useAuth();
 
   // Initialize state with empty arrays (will be loaded from Firestore)
   const [loads, setLoads] = useState<Load[]>([]);
@@ -377,7 +378,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const [trips, setTrips] = useState<Trip[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [, setIsDataLoaded] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [pendingDispatchLoadIds, setPendingDispatchLoadIds] = useState<string[]>([]);
 
   // Helper to clear pending dispatch load IDs
@@ -396,6 +399,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         console.log(`[TMSContext] Loading data from Firestore for tenant: ${tenantId}`);
       }
       setIsDataLoaded(false);
+      setReadError(null);
 
       try {
         // Load all collections in parallel
@@ -459,6 +463,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         setCustomers(customersData);
         setPlannedLoads(plannedLoadsData);
         setTrips(tripsData);
+        setIsDataLoaded(true);
 
         // Auto-seed brokers if empty
         if (brokersData.length === 0) {
@@ -509,14 +514,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           console.warn('Error loading tasks:', error);
         }
 
-        setIsDataLoaded(true);
         if (import.meta.env.DEV) {
           console.log(`[TMSContext] Data loaded successfully for tenant: ${tenantId}`);
         }
 
       } catch (error) {
-        console.error('[TMSContext] Error loading data from Firestore:', error);
-        setIsDataLoaded(true); // Set to true even on error to prevent infinite loading
+        if (!isMounted) return;
+        setIsDataLoaded(false);
+        setReadError(error instanceof CollectionReadError ? error.message : 'Could not load company data.');
       }
     };
 
@@ -525,7 +530,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return () => {
       isMounted = false;
     };
-  }, [tenantId]);
+  }, [tenantId, authUser?.uid, authUser?.role, readAttempt]);
 
   // Computed: Drivers (filtered employees)
   const drivers = useMemo(() => {
@@ -2874,7 +2879,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   // Auto-generate due monthly insurance expenses (current month only; idempotent across tabs)
   useEffect(() => {
-    if (!tenantId || trucks.length === 0) return;
+    if (!isDataLoaded || !tenantId || trucks.length === 0) return;
 
     const driverList = employees.filter(
       e => e.employeeType === 'driver' || e.employeeType === 'owner_operator'
@@ -2940,7 +2945,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return () => {
       cancelled = true;
     };
-  }, [tenantId, trucks, expenses, employees]);
+  }, [isDataLoaded, tenantId, trucks, expenses, employees]);
 
   // Broker functions
   const addBroker = async (input: NewBrokerInput): Promise<void> => {
@@ -3947,6 +3952,22 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const filteredLoads = useMemo(() => filterLoadsBySearch(loads, searchTerm), [loads, searchTerm]);
+
+  // Keep reports, exports and write controls unmounted until every required read succeeds.
+  if (readError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div role="alert" className="max-w-md rounded-xl bg-white p-6 text-center shadow">
+          <h2 className="text-lg font-semibold text-slate-900">{readError}</h2>
+          <p className="my-4 text-slate-600">Check your connection and try again. Reports and changes are paused until all data loads.</p>
+          <button type="button" className="rounded-lg bg-slate-800 px-4 py-2 text-white"
+            onClick={() => setReadAttempt(attempt => attempt + 1)}>Retry</button>
+          <button type="button" className="ml-4 text-slate-700 underline" onClick={logout}>Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+  if (!isDataLoaded) return <div role="status" className="p-8 text-center text-slate-600">Loading company data…</div>;
 
   return (
     <TMSContext.Provider value={{
