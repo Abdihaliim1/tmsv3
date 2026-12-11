@@ -1,6 +1,8 @@
 import { LoadStatus } from '../types';
 import { csvCell } from './dataSafety';
 
+export const MAX_CSV_BYTES = 50 * 1024 * 1024;
+
 /** RFC-ish CSV parsing: quoted commas and doubled quotes. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
