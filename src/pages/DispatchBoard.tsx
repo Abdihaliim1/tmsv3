@@ -354,7 +354,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
 };
 
 const DispatchBoard: React.FC = () => {
-  const { loads, invoices, updateLoad, addLoad, addInvoice } = useTMS();
+  const { loads, invoices, updateLoad, refreshLoad, addLoad, addInvoice } = useTMS();
   const { activeTenantId } = useTenant();
   const toast = useToast();
 
@@ -425,10 +425,12 @@ const DispatchBoard: React.FC = () => {
 
   const handleStatusChange = async (loadId: string, newStatus: LoadStatus) => {
     try {
-      await updateLoad(loadId, { status: newStatus });
+      const load = loads.find(item => item.id === loadId);
+      if (!load) throw new Error('Load not found.');
+      await updateLoad(loadId, { status: newStatus, updatedAt: load.updatedAt });
       toast.success('Status Updated', `Load status changed to ${newStatus}`);
     } catch (error: any) {
-      toast.error('Update Failed', error.message || 'Cannot update load status.');
+      if (!error.userNotified) toast.error('Update Failed', error.message || 'Cannot update load status.');
       console.error('Load status update error:', error);
     }
   };
@@ -466,22 +468,14 @@ const DispatchBoard: React.FC = () => {
   };
 
   const handleDocumentUploadComplete = async (document: TmsDocument) => {
-    if (docUploadLoadId) {
-      const load = loads.find(l => l.id === docUploadLoadId);
-      const patch: Partial<typeof loads[number]> = {
-        documents: [...(load?.documents || []), document],
-      };
-      if (document.type === 'RATE_CON') {
-        patch.rateConUrl = document.url;
-        patch.rateConfirmationUrl = document.url;
-      }
-      try {
-        await updateLoad(docUploadLoadId, patch, 'Document uploaded');
-      } catch (err) {
-        console.error('Failed to sync uploaded document onto load:', err);
-      }
+    // The upload already appended the document and advanced the version on the server.
+    try {
+      if (!docUploadLoadId || !refreshLoad) throw new Error('Load unavailable');
+      await refreshLoad(docUploadLoadId);
+      toast.success('Document Uploaded', `${document.type.replace('_', ' ')} uploaded successfully`);
+    } catch {
+      toast.warning('Document Uploaded', 'Reload to see the document before editing this load.');
     }
-    toast.success('Document Uploaded', `${document.type.replace('_', ' ')} uploaded successfully`);
     setIsDocUploadModalOpen(false);
     setDocUploadLoadId(null);
   };
@@ -569,13 +563,13 @@ const DispatchBoard: React.FC = () => {
               const cleanLoadData = { ...loadData };
               delete (cleanLoadData as { adjustmentReason?: string }).adjustmentReason;
               try {
-                await updateLoad(editingLoad.id, cleanLoadData, adjustmentReason);
+                await updateLoad(editingLoad.id, { ...cleanLoadData, updatedAt: editingLoad.updatedAt }, adjustmentReason);
                 toast.success('Load Updated', 'Load details saved successfully');
                 setIsModalOpen(false);
                 setEditingLoad(null);
               } catch (error: unknown) {
                 const message = error instanceof Error ? error.message : 'Failed to update load.';
-                toast.error('Update Failed', message);
+                if (!(error as { userNotified?: boolean })?.userNotified) toast.error('Update Failed', message);
                 throw error; // keep AddLoadModal open
               }
               return;

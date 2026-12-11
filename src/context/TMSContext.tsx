@@ -103,6 +103,20 @@ const inFlightInvoiceKeys = new Set<string>();
 const inFlightPlannedDispatchIds = new Set<string>();
 const inFlightLoadNumbers = new Set<string>();
 
+function nextLoadVersion(previous?: string): string {
+  const priorMillis = Date.parse(previous || '');
+  // Two rapid edits must not share a version, even in the same millisecond.
+  return new Date(Math.max(Date.now(), (priorMillis || 0) + 1)).toISOString();
+}
+
+/** Only write explicitly edited or recalculated fields. A status change must not replay cached money or documents. */
+function changedLoadFields(before: Load, after: Load, edited: Partial<Load> = {}) {
+  const changed = Object.entries(after).filter(([key, value]) =>
+    Object.hasOwn(edited, key) || before[key as keyof Load] !== value
+  );
+  return { ...Object.fromEntries(changed), id: before.id, updatedAt: after.updatedAt };
+}
+
 function withAllocatedStateMiles<T extends Partial<Load>>(load: T): T {
   const segments = allocateStateMiles({
     originState: load.originState,
@@ -773,6 +787,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         : sanitizedInput.factoringStatus,
       factoredDate: sanitizedInput.isFactored ? undefined : sanitizedInput.factoredDate,
       createdAt: new Date().toISOString(),
+      updatedAt: nextLoadVersion(),
       createdBy: authUser?.uid || 'system',
       userId: employees.find(e => e.id === sanitizedInput.driverId)?.linkedUserId,
       importedAsDelivered: adminImportedDelivered || undefined,
@@ -856,7 +871,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     const oldLoad = loads.find(l => l.id === id);
     if (!oldLoad) return Promise.reject(new Error('Load not found'));
-    try { assertCurrentVersion(oldLoad.updatedAt, updates.updatedAt); } catch (error) { return Promise.reject(error); }
+    const expectedVersion = Object.hasOwn(updates, 'updatedAt') ? updates.updatedAt : oldLoad.updatedAt;
+    assertCurrentVersion(oldLoad.updatedAt ?? '', expectedVersion ?? '');
     // Owner rule: a load becomes TONU only with a TONU fee.
     if (updates.status === LoadStatus.TONU && oldLoad.status !== LoadStatus.TONU) {
       const fee = updates.tonuFee !== undefined ? updates.tonuFee : oldLoad.tonuFee;
@@ -1075,7 +1091,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       lockedAt: shouldLock
         ? new Date().toISOString()
         : (sanitizedUpdates.isLocked === false ? undefined : oldLoad.lockedAt),
-      updatedAt: new Date().toISOString()
+      updatedAt: nextLoadVersion(oldLoad.updatedAt)
     };
 
     // Optimistic Update
@@ -1083,7 +1099,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await updateDocumentWithVersion(tenantId || 'default', 'loads', updatedLoad, updates.updatedAt);
+      await updateDocumentWithVersion(
+        tenantId || 'default', 'loads', changedLoadFields(oldLoad, updatedLoad, sanitizedUpdates), expectedVersion
+      );
 
       // Audit logging (non-blocking)
       try {
@@ -1280,7 +1298,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
    */
   const refreshLoad = async (id: string): Promise<void> => {
     const fresh = await getLoadById(tenantId || 'default', id);
-    if (fresh) setLoads(prev => prev.map(l => (l.id === id ? { ...l, ...fresh } : l)));
+    if (!fresh) throw new Error('Load not found.');
+    setLoads(prev => prev.map(l => l.id === id ? fresh : l));
   };
 
   const updateLoadStatus = async (
@@ -1350,7 +1369,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updates: Partial<Load> = {
       status: newStatus,
       statusHistory: updatedStatusHistory,
-      updatedAt: now,
+      updatedAt: nextLoadVersion(load.updatedAt),
       changedBy: statusChangeInfo.changedByName.trim(),
     };
 
@@ -1385,7 +1404,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await saveLoad(tenantId || 'default', updatedLoad);
+      await updateDocumentWithVersion(
+        tenantId || 'default', 'loads', changedLoadFields(load, updatedLoad), load.updatedAt
+      );
 
       // Audit logging
       try {
@@ -2035,16 +2056,17 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // Link invoice to loads and update Load status to 'invoiced' (TruckingOffice Step 6)
     const linkedFees = getInvoiceFeeAllocations(loads, [newInvoice], factoringCompanies);
-    const linkedLoadDocs: Load[] = [];
+    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
     const nextLoads =
       invoiceLoadIds.length > 0
         ? loads.map(load => {
             if (!invoiceLoadIds.includes(load.id)) return load;
             const linked: Load = {
               ...load,
+              updatedAt: nextLoadVersion(load.updatedAt),
               ...buildInvoiceLinkedLoadPatch(load, newInvoice, authUser as User | null, factoringCompanies, linkedFees),
             };
-            linkedLoadDocs.push(linked);
+            linkedLoadDocs.push(changedLoadFields(load, linked));
             return linked;
           })
         : loads;
@@ -2055,7 +2077,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         tenantId: tenantId || 'default',
         parentCollection: 'invoices',
         parent: newInvoice as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+        linkedLoads: linkedLoadDocs,
       });
     } catch (e) {
       await releaseUniqueKey({
@@ -2140,8 +2162,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         failed.push({ loadId: item.loadId, error: 'Load is held/rejected' });
         continue;
       }
-      patches.push({ id: item.loadId, updates: item.patch as Record<string, unknown> });
-      applied.push({ id: item.loadId, patch: item.patch });
+      const patch = { ...item.patch, updatedAt: nextLoadVersion(load.updatedAt) };
+      patches.push({ id: item.loadId, updates: patch });
+      applied.push({ id: item.loadId, patch });
     }
 
     if (patches.length > 0) {
@@ -2268,18 +2291,19 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const isPaidInFull = updated.status === 'paid';
     const paidAt = updated.paidAt || payment.date || new Date().toISOString();
 
-    const linkedLoadDocs: Load[] = [];
+    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
     const nextLoads = loads.map(load => {
       if (!loadIds.includes(load.id)) return load;
       const alloc = allocations.find(a => a.loadId === load.id);
       const linked: Load = {
         ...load,
+        updatedAt: nextLoadVersion(load.updatedAt),
         paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
         paymentReceived: isPaidInFull,
         paymentReceivedDate: isPaidInFull ? paidAt : load.paymentReceivedDate,
         status: isPaidInFull ? LoadStatus.Paid : load.status,
       };
-      linkedLoadDocs.push(linked);
+      linkedLoadDocs.push(changedLoadFields(load, linked));
       return linked;
     });
 
@@ -2287,7 +2311,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       tenantId: tenantId || 'default',
       parentCollection: 'invoices',
       parent: updated as unknown as { id: string } & Record<string, unknown>,
-      linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+      linkedLoads: linkedLoadDocs,
     });
 
     invoicesRef.current = invoicesRef.current.map(inv => (inv.id === invoiceId ? updated : inv));
@@ -2456,7 +2480,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ),
     };
 
-    const linkedLoadDocs: Load[] = [];
+    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
 
     const nextLoads =
       linkLoadIds.length > 0
@@ -2472,8 +2496,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                     settlementId,
                     settlementNumber,
                   };
-            const linked = { ...load, ...patch };
-            linkedLoadDocs.push(linked);
+            const linked = { ...load, ...patch, updatedAt: nextLoadVersion(load.updatedAt) };
+            linkedLoadDocs.push(changedLoadFields(load, linked));
             return linked;
           })
         : loads;
@@ -2483,7 +2507,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         tenantId: tenantId || 'default',
         parentCollection: 'settlements',
         parent: settlementToSave as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+        linkedLoads: linkedLoadDocs,
       });
     } catch (e) {
       await releaseUniqueKey({
@@ -3711,6 +3735,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           tripId: tripId!,
           tripNumber,
           createdAt: now,
+          updatedAt: now,
           createdBy: authUser?.uid || 'system',
           statusHistory: [{
             status: LoadStatus.Dispatched,
