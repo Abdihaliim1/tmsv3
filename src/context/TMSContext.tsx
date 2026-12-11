@@ -67,6 +67,7 @@ import {
   dispatcherCommissionForUpdate,
   driverPayForUpdate,
   getDispatcherAssignmentFields,
+  getInvoiceFeeAllocations,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
   roundFactoringFee,
@@ -118,6 +119,7 @@ interface TMSContextType {
   employees: Employee[]; // New: unified employees
   drivers: Driver[]; // Legacy: filtered employees where type is driver/owner_operator
   invoices: Invoice[];
+  invoiceFeesByLoad?: ReadonlyMap<string, number>;
   settlements: Settlement[];
   trucks: Truck[];
   trailers: Trailer[];
@@ -1961,8 +1963,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (invoiceLoadIds.length > 0) {
       amount = invoiceLoadIds.reduce((sum, id) => {
         const load = loads.find(l => l.id === id);
-        return sum + (load?.grandTotal || load?.rate || 0);
-      }, 0);
+        return sum + (load ? Math.round(getLoadRevenue(load) * 100) : 0);
+      }, 0) / 100;
       input = { ...input, amount };
       if (input.isFactored) {
         const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
@@ -1970,7 +1972,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         input = {
           ...input,
           factoringFee: feeAmount,
-          netFundedAmount: amount - feeAmount,
+          netFundedAmount: Math.round((amount - feeAmount) * 100) / 100,
         };
       }
     }
@@ -1993,7 +1995,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const gross = amount;
       const feeAmount = input.factoringFee ?? roundFactoringFee(gross, feePct);
-      const netFunded = input.netFundedAmount ?? (gross - feeAmount);
+      const netFunded = input.netFundedAmount ?? Math.round((gross - feeAmount) * 100) / 100;
       const txId = `ftx_${invoiceId}`;
       const today = formatLocalDate(new Date());
       pendingFactoringTx = {
@@ -2032,7 +2034,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     };
 
     // Link invoice to loads and update Load status to 'invoiced' (TruckingOffice Step 6)
-    const invoicedAt = new Date().toISOString();
+    const linkedFees = getInvoiceFeeAllocations(loads, [newInvoice], factoringCompanies);
     const linkedLoadDocs: Load[] = [];
     const nextLoads =
       invoiceLoadIds.length > 0
@@ -2040,7 +2042,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             if (!invoiceLoadIds.includes(load.id)) return load;
             const linked: Load = {
               ...load,
-              ...buildInvoiceLinkedLoadPatch(load, newInvoice, authUser as User | null, factoringCompanies),
+              ...buildInvoiceLinkedLoadPatch(load, newInvoice, authUser as User | null, factoringCompanies, linkedFees),
             };
             linkedLoadDocs.push(linked);
             return linked;
@@ -3957,6 +3959,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
+  const invoiceFeesByLoad = useMemo(() => getInvoiceFeeAllocations(loads, invoices, factoringCompanies),
+    [loads, invoices, factoringCompanies]);
   const filteredLoads = useMemo(() => filterLoadsBySearch(loads, searchTerm), [loads, searchTerm]);
 
   // Keep reports, exports and write controls unmounted until every required read succeeds.
@@ -3978,6 +3982,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   return (
     <TMSContext.Provider value={{
       loads: filteredLoads,
+      invoiceFeesByLoad,
       employees,
       drivers, // Computed: filtered employees
       invoices,

@@ -11,6 +11,7 @@
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { Invoice, Payment, InvoiceStatus, Load } from '../types';
 import { isLoadFunded, getLoadFactoredAmount } from './factoringFunding';
+import { allocateLoadAmounts } from './loadAllocation';
 import { generatePaymentId } from '../utils/idGenerator';
 
 /**
@@ -68,32 +69,9 @@ export function allocatePaymentAcrossLoads(
   totalPaid: number,
   loadRevenues: Array<{ loadId: string; revenue: number }>
 ): Array<{ loadId: string; paymentAmount: number }> {
-  const totalRevenue = loadRevenues.reduce((s, l) => s + (l.revenue || 0), 0);
-  if (loadRevenues.length === 0) return [];
-  if (totalRevenue <= 0) {
-    const even = Math.round((totalPaid / loadRevenues.length + Number.EPSILON) * 100) / 100;
-    const parts = loadRevenues.map(l => ({ loadId: l.loadId, paymentAmount: even }));
-    // Fix rounding remainder on last load
-    const sum = parts.reduce((s, p) => s + p.paymentAmount, 0);
-    const diff = Math.round((totalPaid - sum + Number.EPSILON) * 100) / 100;
-    if (parts.length > 0 && diff !== 0) {
-      parts[parts.length - 1].paymentAmount =
-        Math.round((parts[parts.length - 1].paymentAmount + diff + Number.EPSILON) * 100) / 100;
-    }
-    return parts;
-  }
-  const parts = loadRevenues.map(l => ({
-    loadId: l.loadId,
-    paymentAmount: Math.round((totalPaid * ((l.revenue || 0) / totalRevenue) + Number.EPSILON) * 100) / 100,
+  return allocateLoadAmounts(totalPaid, loadRevenues).map(({ loadId, amount }) => ({
+    loadId, paymentAmount: amount,
   }));
-  // Put any 1¢ rounding remainder on the last load so allocations sum to totalPaid
-  const sum = parts.reduce((s, p) => s + p.paymentAmount, 0);
-  const diff = Math.round((totalPaid - sum + Number.EPSILON) * 100) / 100;
-  if (parts.length > 0 && diff !== 0) {
-    parts[parts.length - 1].paymentAmount =
-      Math.round((parts[parts.length - 1].paymentAmount + diff + Number.EPSILON) * 100) / 100;
-  }
-  return parts;
 }
 
 /**

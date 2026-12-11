@@ -56,7 +56,7 @@ const STATUS_GROUPS: Record<string, string[]> = {
 };
 
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
-  const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
+  const { loads, kpis, addLoad, drivers, employees, invoices, invoiceFeesByLoad, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
   const { companyProfile } = useCompany();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
@@ -134,6 +134,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const periodFinancials = useMemo(() => {
     const { start, end } = getMonthDateRange();
     return calculatePeriodFinancials({
+      invoiceFeesByLoad,
       loads,
       expenses,
       settlements,
@@ -147,7 +148,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
       accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
     });
-  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
+  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">

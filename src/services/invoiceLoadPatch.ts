@@ -1,12 +1,15 @@
 import { Invoice, Load, LoadStatus } from '../types';
 import { User } from '../context/AuthContext';
-import { roundFactoringFee, resolveDefaultFactoringPercent } from './businessLogic';
+import { getLoadAllocatedFee } from './factoringFunding';
+import type { InvoiceFeesByLoad } from './loadAllocation';
+import { resolveDefaultFactoringPercent } from './businessLogic';
 
 export function buildInvoiceLinkedLoadPatch(
   load: Load,
   invoice: Invoice,
   authUser: User | null,
-  factoringCompanies: Array<{ id: string; feePercentage?: number }> = []
+  factoringCompanies: Array<{ id: string; feePercentage?: number }> = [],
+  invoiceFeesByLoad?: InvoiceFeesByLoad
 ): Partial<Load> {
   const invoicedAt = new Date().toISOString();
   const factoredPatch = invoice.isFactored ? {
@@ -14,8 +17,7 @@ export function buildInvoiceLinkedLoadPatch(
     factoringCompanyId: invoice.factoringCompanyId,
     factoringCompanyName: invoice.factoringCompanyName,
     factoringFeePercent: invoice.factoringFeePercent,
-    factoringFee: roundFactoringFee(load.grandTotal || load.rate || 0,
-      invoice.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)),
+    factoringFee: getLoadAllocatedFee(load, invoice, resolveDefaultFactoringPercent(factoringCompanies), invoiceFeesByLoad),
     factoredDate: invoice.factoredDate || invoice.factorSubmittedDate,
   } : {};
   return {

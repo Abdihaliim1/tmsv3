@@ -7,6 +7,7 @@ import { getLoadAllocatedFee } from './factoringFunding';
 export type LoadProfitContext = {
   driver?: Driver;
   invoices?: Invoice[];
+  invoiceFeesByLoad?: ReadonlyMap<string, number>;
   factoringCompanies?: Array<Pick<FactoringCompany, 'id' | 'feePercentage'>>;
   fuelExpenses?: Expense[];
   emptyMilesByLoadId?: Record<string, number>;
@@ -30,7 +31,7 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
   const factored = !!(load.isFactored || invoice?.isFactored);
   const estimatePct = Number(context.estimateFactoringPercent) || 0;
   const factoringFee = factored
-    ? getLoadAllocatedFee(load, invoice, context.factoringCompanies?.[0]?.feePercentage)
+    ? getLoadAllocatedFee(load, invoice, context.factoringCompanies?.[0]?.feePercentage, context.invoiceFeesByLoad)
     : (estimatePct > 0 ? cents((revenue - (load.lumperPaidBy === 'broker' ? (Number(load.lumperAmount ?? load.lumperFee) || 0) : 0)) * (estimatePct / 100)) : 0);
   const lumperCost = getLumperCostForLoad(load, []);
   const isOwnerOperator = context.driver?.type === 'OwnerOperator';
