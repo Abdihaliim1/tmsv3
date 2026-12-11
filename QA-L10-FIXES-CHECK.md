@@ -107,3 +107,33 @@ Clicked Export CSV once. Inspected the generated `unit-operating-2026-11.csv` in
 ## 6. Evidence delivery | PASS
 
 [Evidence directory](QA-EVIDENCE/L10-fixes/) includes screenshots, the two primary ledgers and the separate payoff ledger. Only this report and its evidence are added on top of the requested merge. Raw backups, authentication data and scratch files stay local.
+
+## Recheck
+
+**December 11, 2026 | `rules/t6t` at `e38349d`, merged into `qa/l10` as `361769b`.** The January correction, all three cent comparisons and the November CSV passed. One timing issue remains: closing a month without a note survived reload after the write completed, but not when I reloaded immediately.
+
+### January 2026 | PASS
+
+1. In Settings & More > Closed months, I reopened January with the reason `L10 fixes recheck: correct O4-01-09 TONU fee to $250 and verify January revenue.` [After reload](QA-EVIDENCE/L10-fixes/recheck/02-january-reopened.jpg), only February through November were closed.
+2. Loads > All loads > O4-01-09 showed [TONU fee not entered and $2,000.00](QA-EVIDENCE/L10-fixes/recheck/03-o4-before.jpg). I entered [a $250 TONU Fee in Edit Load](QA-EVIDENCE/L10-fixes/recheck/04-edit-fee.jpg) and saved. [After reload](QA-EVIDENCE/L10-fixes/recheck/05-o4-after-reload.jpg) the warning was gone and the total was $250.00. The rate stayed $2,000.00. The app also recalculated driver base pay and gross from $0 to $250 each.
+3. January P&L revenue fell from [$223,438.75](QA-EVIDENCE/L10-fixes/recheck/01-january-before.jpg) to [$221,688.75](QA-EVIDENCE/L10-fixes/recheck/06-january-after.jpg), exactly **$1,750.00**. I closed January with its original note and [verified the lock after reload](QA-EVIDENCE/L10-fixes/recheck/07-january-reclosed.jpg). The [final closed P&L](QA-EVIDENCE/L10-fixes/recheck/12-final-january.jpg) still showed $221,688.75.
+
+### Blank-note close | Immediate reload failed; completed save passed
+
+I selected [January 2027 with Note empty](QA-EVIDENCE/L10-fixes/recheck/08-blank-note.jpg) and clicked Close month. The row appeared, but [an immediate reload](QA-EVIDENCE/L10-fixes/recheck/09a-immediate-reload.jpg) left only 11 locks. The emulator's saved company profile also lacked `2027-01`. On retry I waited until the saved entry contained `closedAt` and `closedBy` with no `note` field. [It survived reload](QA-EVIDENCE/L10-fixes/recheck/09-blank-note-reload.jpg). I reopened the test month with a reason, confirmed the saved key was gone and [reloaded again](QA-EVIDENCE/L10-fixes/recheck/10-final-months.jpg). Only January through November 2026 were closed. The UI shows the row before the write finishes (`src/context/CompanyContext.tsx`, `updateCompanyProfile`); that row alone does not confirm persistence.
+
+### Unit Operating Income and November CSV | PASS
+
+I summed the displayed Op. Income cells as integer cents for all 10 units plus Unassigned and compared each sum with the same full calendar month's P&L net profit.
+
+| 2026 month | Unit sum | P&L net | Difference |
+|:---|---:|---:|---:|
+| July | [$29,946.83](QA-EVIDENCE/L10-fixes/recheck/07-units.jpg) | [$29,946.83](QA-EVIDENCE/L10-fixes/recheck/07-pl.jpg) | $0.00 |
+| September | [$23,376.54](QA-EVIDENCE/L10-fixes/recheck/09-units.jpg) | [$23,376.54](QA-EVIDENCE/L10-fixes/recheck/09-pl.jpg) | $0.00 |
+| October | [$18,185.78](QA-EVIDENCE/L10-fixes/recheck/10-units.jpg) | [$18,185.78](QA-EVIDENCE/L10-fixes/recheck/10-pl.jpg) | $0.00 |
+
+The [downloaded November CSV](QA-EVIDENCE/L10-fixes/recheck/unit-operating-2026-11.csv) contains **no apostrophes**. Both negative values are plain numbers: `-1850` (Unassigned) and `-9134.39` (T106). All 11 rows matched the [nine visible fields](QA-EVIDENCE/L10-fixes/recheck/11-units.jpg) and summed to $21,582.71 in operating income.
+
+### Environment and preservation
+
+After `npm install`, I started a fresh app and emulator suite on loopback (app 53210, hub 53211, project `demo-tms-test`) from a verified copy of the live export. The OS blocked stopping the original services, so the original pair remained running and the correction is in the new instance only. All 15 exported collections matched record for record before testing. The final business export differed only on O4-01-09 among 1,200 loads; all 613 settlements and 245 invoices were unchanged. I saved separate before and after emulator backups locally. No seed, reset, deletion, production access or deployment. The five focused regression files passed (7 tests).
