@@ -54,6 +54,12 @@ describe('28: IFTA and diesel import validation', () => {
   it.each(['2026-13-01', '2026-02-30', '02/29/2026', '04/31/2026', '2026-00-10'])('rejects the impossible date %s', raw => {
     expect(toIsoDate(raw)).toBeNull();
   });
+  it('keeps the printed fuel purchase date without a UTC conversion', () => {
+    const utc = vi.spyOn(Date.prototype, 'toISOString');
+    expect(toIsoDate('2026-03-31T23:50:00-04:00')).toBe('2026-03-31');
+    expect(toIsoDate('11/1/26 01:30')).toBe('2026-11-01');
+    expect(utc).not.toHaveBeenCalled();
+  });
   it('keeps leap dates, diesel purchases and provider formats without a product column', () => {
     expect(toIsoDate('2/29/24 05:12')).toBe('2024-02-29');
     const result = parseFuelCardCsv('Date,State,Qty,Amount\n02/29/2024,OH,100,400');

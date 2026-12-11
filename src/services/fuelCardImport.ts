@@ -1,3 +1,4 @@
+import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { parseCsv } from './importCsv';
 import { IFTA_STATES } from './iftaRates';
 
@@ -69,9 +70,8 @@ export function toIsoDate(raw: string): string | null {
   const year = iso ? Number(iso[1]) : Number(us[3]) + (us[3].length === 2 ? 2000 : 0);
   const month = Number(iso ? iso[2] : us[1]);
   const day = Number(iso ? iso[3] : us[2]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-  return date.toISOString().slice(0, 10);
+  const date = [String(year), String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+  return tryParseDateOnlyLocal(date) ? date : null;
 }
 
 const num = (raw: string) => {
