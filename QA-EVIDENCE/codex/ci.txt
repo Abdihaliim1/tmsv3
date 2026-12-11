@@ -1,0 +1,39 @@
+Verified existing Checks jobs for e38349df049b7d5e63bdab6d1ee9d910f783a832. Selected lines only, with timestamps and terminal color codes removed. Both jobs show successful installation, Vitest, type checking, build and Firestore emulator steps.
+
+Push job https://github.com/Abdihaliim1/tmsv3/actions/runs/48885647744/job/150338608847
+57 vulnerabilities (1 low, 27 moderate, 23 high, 6 critical)
+##[group]Run npx vitest run
+npx vitest run
+Test Files  228 passed (228)
+Tests  745 passed (745)
+##[group]Run npx tsc --noEmit
+npx tsc --noEmit
+> vite build
+dist/index.html                                 0.68 kB │ gzip:   0.38 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+dist/assets/index-DVo7ROc0.js                 963.98 kB │ gzip: 257.35 kB
+✓ built in 7.16s
+> firebase emulators:exec --only firestore,auth --project demo-tmsv3-rules "npx vitest run --config vitest.rules.config.ts"
+i  Running script: npx vitest run --config vitest.rules.config.ts
+Test Files  5 passed (5)
+Tests  38 passed (38)
+
+Pull request job https://github.com/Abdihaliim1/tmsv3/actions/runs/48885655529/job/150338636705
+npm ci
+57 vulnerabilities (1 low, 27 moderate, 23 high, 6 critical)
+##[group]Run npx vitest run
+npx vitest run
+Test Files  228 passed (228)
+Tests  745 passed (745)
+##[group]Run npx tsc --noEmit
+npx tsc --noEmit
+> vite build
+dist/index.html                                 0.68 kB │ gzip:   0.38 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+dist/assets/index-DVo7ROc0.js                 963.98 kB │ gzip: 257.35 kB
+✓ built in 9.50s
+> firebase emulators:exec --only firestore,auth --project demo-tmsv3-rules "npx vitest run --config vitest.rules.config.ts"
+i  Running script: npx vitest run --config vitest.rules.config.ts
+Test Files  5 passed (5)
+Tests  38 passed (38)
+✔  Script exited successfully (code 0)

@@ -1,0 +1,19 @@
+Read-only checkout. Initial command and observed result
+
+$ git checkout -b audit/codex
+fatal: cannot lock ref 'refs/heads/audit/codex': unable to create directory for .git/refs/heads/audit/codex
+Exit status 128
+
+Follow-up checks (home directory redacted)
+~/tmsv3-codex-audit
+## rules/t6t...origin/rules/t6t
+e38349df049b7d5e63bdab6d1ee9d910f783a832
+Local Git refs read-only
+node_modules absent
+v22.20.0
+openjdk version "21.0.13.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)
+f4def0e21a1104a79901f0c9cc8dc2eadfcb0330
+
+The local checkout and branch were left intact. The identical remote revision was used for audit/codex.

@@ -1,0 +1,61 @@
+Node and zone ["v22.20.0","UTC"]
+Append calculation {"priorGross":1760,"added":100,"netPay":1583.08,"incoming":0,"carriedFromSettlementIds":["week40"]}
+Append calculation {"priorGross":250,"added":10,"netPay":-16.92,"incoming":0,"outgoing":26.92,"carriedFromSettlementIds":[]}
+Append calculation {"priorGross":250,"added":100,"netPay":73.08,"incoming":0,"outgoing":26.92,"carriedFromSettlementIds":[]}
+Unmodified carry path {"ask":true,"carry":26.92,"nextNet":1456.16}
+Pending and reassigned ["pending","previous-driver"]
+W2 {"cases":1000001,"differences":0,"wage350":60.03,"owner":0,"oo":0}
+Allocated fees [25.01,25.01]
+Factored summary {"totalFactoredAmount":2000.4,"expectedFees":50.01,"expectedNet":1950.39,"actualNetReceived":1950.38,"fundedLoads":2,"pendingLoads":0,"heldLoads":0,"totalLoads":2}
+One missing {"status":"paid","fundingStatus":"funded","paidAmount":975.19,"factorFundedDate":"2026-10-01","paidAt":"2026-10-01T12:00:00.000Z","paymentMethod":"Factoring","paymentReference":"Factored"}
+Date-only fallback "2026-10-01"
+Simulated invoice rejection {"error":"closed month","writes":[{"factoringStatus":"funded"}]}
+Two stale payments then serial control [[[40],"partial",60],[[60],"partial",40],[[40,60],"paid",0]]
+Payment allocation [0.01,0.01,0.01,-0.01]
+Policy control {"pnl":-92.32,"unit":-92.32}
+No policy expense {"pnl":0,"unit":1107.68}
+Current truck changed {"pnl":-92.32,"unit":-1200}
+January closed {"closed":true,"linkLocked":false,"beforeAfter":[-350,0]}
+TONU {"status":"tonu","isTonu":true,"businessMonth":"2026-01","january":250,"irp":false,"ifta":0}
+TONU {"status":"invoiced","isTonu":true,"businessMonth":"2026-02","january":0,"irp":true,"ifta":600}
+TONU {"status":"paid","isTonu":true,"businessMonth":"2026-02","january":0,"irp":true,"ifta":600}
+TONU with charges {"bill":340,"legacyBill":2090,"driver":340,"keepFee":90,"commission":0}
+TONU transitions [["available",false],["dispatched",true],["in_transit",false],["delivered",false],["invoiced",false],["paid",false]]
+IFTA control {"quarter":"Q1","year":2026,"totalMiles":600,"totalGallons":100,"mpg":6,"states":[{"state":"OH","taxableMiles":300,"taxableGallons":50,"taxPaidGallons":60,"netGallons":-10,"rate":20,"taxDue":-2},{"state":"TX","taxableMiles":300,"taxableGallons":50,"taxPaidGallons":40,"netGallons":10,"rate":25,"taxDue":2.5}],"totalDue":0.5,"warnings":[],"excludedMiles":[{"reason":"Owner-operator trucks","miles":180},{"reason":"Cancelled or TONU","miles":100}]}
+IFTA no fuel {"quarter":"Q1","year":2026,"totalMiles":600,"totalGallons":0,"mpg":0,"states":[{"state":"OH","taxableMiles":300,"taxableGallons":0,"taxPaidGallons":0,"netGallons":0,"rate":20,"taxDue":0},{"state":"TX","taxableMiles":300,"taxableGallons":0,"taxPaidGallons":0,"netGallons":0,"rate":25,"taxDue":0}],"totalDue":0,"warnings":[],"excludedMiles":[{"reason":"Owner-operator trucks","miles":180},{"reason":"Cancelled or TONU","miles":100}]}
+Zero-mile TONU {"storedPay":250,"blocksBefore":0,"blocksAfter":1}
+Owner driver old rate {"driverBasePay":325,"driverDetentionPay":0,"driverLayoverPay":0,"driverTotalGross":325}
+Edit prefill "missing"
+Invoice queue ["d1"]
+TONU invoice eligibility {"canInvoice":false,"reason":"Load status must be delivered or completed (current: tonu)"}
+Negative validation {"before":50,"valid":true,"finalNet":-10.03,"tax":60.03}
+January Base {"pnl":1893.75,"analytics":1893.75,"unit":1893.75,"income":{"primaryFees":6300,"fuelSurcharge":200,"accessoryFees":550,"totalRevenue":5050,"otherRevenue":0,"totalIncome":5050,"brokerLumper":200},"analyticsBreakdown":{"companyDriver":2300,"ownerOperator":2500},"analyticsPay":2780,"unitPay":3030}
+January First factor 3% {"pnl":975,"analytics":975,"unit":970,"income":{"primaryFees":1000,"fuelSurcharge":0,"accessoryFees":0,"totalRevenue":1000,"otherRevenue":0,"totalIncome":1000,"brokerLumper":0},"analyticsBreakdown":{"companyDriver":1000,"ownerOperator":0},"analyticsPay":0,"unitPay":0}
+Net paid January [0,276.92,26.92]
+Net paid All Time [300,0,26.92]
+Net paid Pending [289.97,0,0]
+Fuel none {"fleetMpg":6,"cost":350,"iftaGallons":100}
+Fuel pending {"fleetMpg":3,"cost":700,"iftaGallons":100}
+Fuel rejected {"fleetMpg":3,"cost":700,"iftaGallons":100}
+Fuel approved {"fleetMpg":3,"cost":700,"iftaGallons":200}
+IFTA TONU tonu [600,100,6,0,[]]
+IFTA TONU invoiced [1200,100,12,-5,[]]
+IFTA TONU paid [1200,100,12,-5,[]]
+Lumper operating cost [80,0]
+Failed link cleanup [{},true]
+Team load {"trip":650,"pnl":400,"unit":400,"payee":[true,false]}
+Planner selection "P1"
+Analytics Jan 1 included true
+Lifecycle math [["available",null,0,false,"2026-01-01"],["dispatched",true,0,false,"2026-01-01"],["in_transit",true,0,true,"2025-12-31"],["delivered",true,1200,true,"2026-01-01"],["delivered_with_bol",true,1200,true,"2026-01-01"],["invoiced",true,1200,true,"2026-01-01"],["paid",true,1200,true,"2026-01-01"]]
+Simulated close refused {"resolved":true,"logged":true,"uiClosed":["2026-01"]}
+Expenses skipDuplicates=true {"pass":1,"stats":{"success":466},"saves":466,"amount":"292702.00","approved":466,"approvedCompany":"288692.00","uniqueExpenseValues":466}
+Expenses skipDuplicates=true {"pass":2,"stats":{"success":466},"saves":932,"amount":"585404.00","approved":932,"approvedCompany":"577384.00","uniqueExpenseValues":466}
+O203 recovered and still recognized {"rows":[["2026-02-11",425,null],["2026-05-30",975,null],["2026-06-03",2100,null],["2026-09-16",890,null]],"total":"4390.00","recognized":"4390.00"}
+Fuel {"pass":1,"skipped":120,"duplicates":0,"toadd":902,"amount":"488412.51","gallons":"127467.543"}
+Fuel {"pass":2,"skipped":120,"duplicates":902,"toadd":0,"amount":"0.00","gallons":"0.000"}
+Fuel units O [232,"122706.86","32026.195"]
+Fuel units T [670,"365705.65","95441.348"]
+Accepted? 2026-13-01,T101,OH,ULSD,125,500 1
+Accepted? 2026-02-30,T101,OH,ULSD,125,500 1
+Accepted? 2026-12-01,T101,OH,Gasoline,125,500 1
+Accepted? 2026-12-01,T101,ZZ,ULSD,125,500 1

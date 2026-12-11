@@ -1,0 +1,176 @@
+import fs from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const root = pathToFileURL(process.cwd()+'/src/').href;
+registerHooks({
+  resolve(spec,ctx,next) {
+    if (!spec.startsWith('.')) return next(spec,ctx);
+    const url = new URL(spec.endsWith('.ts') ? spec : spec+'.ts',ctx.parentURL).href;
+    if (!url.startsWith(root)) throw Error(url);
+    return {url,shortCircuit:true};
+  },
+  load(url,ctx,next) {
+    if (!url.startsWith(root)) return next(url,ctx);
+    let text=fs.readFileSync(new URL(url),'utf8');
+    if(url===root+'types.ts') text=fs.readFileSync('src/types/load.ts','utf8').match(/export enum LoadStatus \{[^}]+\}/)[0];
+    text=text.replace(/import \{[^\}]+\} from '\.\.\/types';/g,s=>s.includes('LoadStatus')?"import { LoadStatus } from '../types';":'')
+      .replace("import { IFTARateTable } from './iftaRates';","");
+    return {source:stripTypeScriptTypes(text,{mode:'transform'}),format:'module',shortCircuit:true};
+  }
+});
+const [b,r,c,f,u,m,i,p,g,l]=await Promise.all(['businessLogic','settlementRulesT2','settlementCarry','factoringFunding','unitOperating','monthClose','iftaService','paymentService','factoringFundingFlow','loadLifecycle'].map(x=>import('./src/services/'+x)));
+const log=(name,results)=>console.log(name, JSON.stringify(results));
+log('Node and zone',[process.version,process.env.TZ]);
+const driver={id:'d',type:'OwnerOperator',currentTruckId:'T1',payment:{type:'percentage',percentage:88,weeklyInsurance:276.92},deductionPreferences:{fuel:true,insurance:true}};
+const allLoads=[{id:'a',driverId:'d',status:'delivered',driverTotalGross:1760,deliveryDate:'2026-10-05'},{id:'b',driverId:'d',status:'delivered',driverTotalGross:100,deliveryDate:'2026-10-06'}];
+const settlement={id:'week41',type:'driver',status:'pending',driverId:'d',loadIds:['a'],manualEntries:{insurance:276.92},deductions:{insurance:276.92,carryForward:26.92},carriedFromSettlementIds:['week40'],grossPay:1760,netPay:1456.16};
+const negative={...settlement,grossPay:250,netPay:0,deductions:{insurance:276.92,carryForward:0},carriedFromSettlementIds:[],carryForwardAmount:26.92};
+for(const [s,added] of [[settlement,100],[negative,10],[negative,100]]) {
+ const loads=allLoads.map((a,k)=>({...a,driverTotalGross:k?added:s.grossPay}));
+ const {netPay,deductions,carryForwardAmount,carriedFromSettlementIds}=r.buildAddLoadsPlan({settlement:s,allLoads:loads,addedLoadIds:['b'],driver}).updatedSettlement;
+ log('Append calculation',{priorGross:s.grossPay,added,netPay,incoming:deductions.carryForward,outgoing:carryForwardAmount,carriedFromSettlementIds});
+}
+const calc=(loads,carryForward=0)=>r.buildSettlementTotals({type:'driver',driver,loads,expenses:[],taxType:'1099',weeklyInsurance:276.92,insuranceEnabled:true,carryForward,periodStart:'2026-10-05',periodEnd:'2026-10-11'});
+const first=calc([{...allLoads[0],driverTotalGross:250}]);
+const {ask,carry}=c.applyCarryPrompt(first.netPay,true);
+log('Unmodified carry path',{ask,carry,nextNet:calc([allLoads[0]],carry).netPay});
+log('Pending and reassigned',r.getRecoverableOOExpenses([{id:'pending',driverId:'d',type:'fuel',paidBy:'company',date:'2026-10-10',status:'pending',amount:300,submittedByDriver:true},{id:'previous-driver',driverId:'other',truckId:'T1',type:'fuel',paidBy:'company',date:'2026-08-01',status:'approved',amount:200}],driver,new Date(2026,9,5),new Date(2026,9,11,23,59,59)).map(e=>e.id));
+let differences=0;
+for(let j=0;j<=1000000;j++)if(Math.round(r.calculateSettlementTaxes(j/100,'w2','Company').total*100)!==Math.floor((j*1715+5000)/1e4))differences++;
+log('W2',{cases:1000001,differences,wage350:r.calculateSettlementTaxes(350,'w2','Company').total,owner:r.calculateSettlementTaxes(350,'w2','Company',true).total,oo:r.calculateSettlementTaxes(350,'w2','OwnerOperator').total});
+const inv={id:'inv',loadIds:['a','b'],isFactored:true,amount:2000.40,factoringFee:50.01,factoringFeePercent:2.5};
+const rows=allLoads.map(l=>({...l,rate:1000.20,status:'invoiced'})).map(l=>({...l,...f.buildMarkLoadFundedPatch(l,inv,2.5,undefined,'2026-10-01')}));
+log('Allocated fees',rows.map(x=>x.factoringFee));
+log('Factored summary',f.summarizeFactoredLoads(rows.map(load=>({load,invoice:inv}))));
+log('One missing',f.deriveInvoiceFundingFromLoads(inv,rows.slice(0,1)));
+log('Date-only fallback',f.deriveInvoiceFundingFromLoads(inv,rows.map(l=>({...l,fundedAt:undefined}))).factorFundedDate);
+const writes=[];
+try{await g.markLoadFundedFlow({canEdit:true,load:rows[0],invoice:inv,patch:{factoringStatus:'funded'},nextLoads:rows,buildInvoicePatch:()=>({}),updateLoad:async (id,patch)=>writes.push(patch),updateInvoice:async()=>{throw Error('closed month')}})}catch(err){log('Simulated invoice rejection',{error:err.message,writes})}
+const pay=(v,amount)=>p.addPaymentToInvoice(v,{amount,date:'2026-10-01',method:'ACH'}).invoice;
+const original={id:'i',amount:100,status:'pending',payments:[]};
+const a=pay(original,40),aa=pay(original,60),aaa=pay(a,60);
+log('Two stale payments then serial control',[a,aa,aaa].map(v=>[v.payments.map(x=>x.amount),v.status,p.calculateOutstandingBalance(v)]));
+log('Payment allocation',p.allocatePaymentAcrossLoads(400,0.02,[1,2,3,4].map(loadId=>({loadId,revenue:100}))).map(v=>v.paymentAmount));
+const truck={id:'T1',number:'101',ownership:'leased',monthlyInsuranceCost:1200,leaseStartDate:'2026-01-01'};
+const data={loads:[],trucks:[truck],expenses:[{id:'e1',type:'insurance',amount:1200,date:'2026-01-01',status:'approved',paidBy:'company',truckId:'T1'}],drivers:[driver],employees:[],settlements:[1,2,3,4].map(j=>({id:'s'+j,type:'driver',driverId:'d',status:'paid',periodEnd:'2026-01-0'+(j+1),deductions:{insurance:276.92},recoveredExpenses:[]})),invoices:[],factoringCompanies:[],periodStart:new Date(2026,0,1),periodEnd:new Date(2026,0,31,23,59,59)};
+for (const [label,input] of [['Policy control',data],['No policy expense',{...data,expenses:[]}],['Current truck changed',{...data,drivers:[{...driver,currentTruckId:'T2'}]}]]) log(label,{pnl:b.calculatePeriodFinancials(input).netProfit,unit:u.buildUnitOperatingRows(input).totals.net});
+const expense={id:'e',type:'fuel',amount:350,date:'2026-01-09',status:'approved',paidBy:'company',truckId:'T1',driverId:'d'};
+log('January closed',{closed:m.isMonthClosed({closedMonths:{'2026-01':{}}},'2026-01'),linkLocked:m.expenseUpdateIsLocked({settlementId:'later'}),beforeAfter:[expense,{...expense,settlementId:'later'}].map(exp=>b.calculatePeriodFinancials({...data,settlements:[],expenses:[exp]}).netProfit)});
+const load={id:'t',driverId:'d',rate:2000,tonuFee:250,miles:600,pickupDate:'2026-01-31',deliveryDate:'2026-02-01',status:'tonu',statusHistory:[{status:'dispatched'},{status:'tonu'}]};
+const report=(stateMiles,fuelPurchases=[])=>i.calculateIFTAReturn({quarter:'Q1',year:2026,rates:{rates:{OH:20,TX:25}},stateMiles,fuelPurchases});
+for (const status of ['tonu','invoiced','paid']) {
+ const a={...load,status,driverId:'company-driver'};
+ log('TONU',{status,isTonu:b.isTonuLoad(a),businessMonth:m.loadMonthKey(a),january:b.calculatePeriodFinancials({...data,loads:[a]}).revenue,irp:b.isMilesLoadStatus(status),ifta:report([{date:a.deliveryDate,state:'OH',miles:a.miles,status}]).totalMiles});
+}
+const billed={...load,detentionAmount:50,layoverAmount:40,fscAmount:150};
+log('TONU with charges',{bill:b.getLoadRevenue(billed),legacyBill:b.getLoadRevenue({...billed,tonuFee:0}),driver:calc([billed]).grossPay,keepFee:r.buildSettlementTotals({type:'driver',driver:{...driver,payment:{...driver.payment,tonuToDriver:false}},loads:[billed]}).grossPay,commission:b.resolveDispatcherCommission(billed,{dispatcherCommissionType:'percentage',dispatcherCommissionRate:3}).amount});
+log('TONU transitions',['available','dispatched','in_transit','delivered','invoiced','paid'].map(from=>[from,l.canTransitionLoadStatus(from,'tonu','admin').ok]));
+const miles=[{state:'OH',miles:300},{state:'TX',miles:300},{state:'OH',miles:180,isOwnerOperator:true},{state:'OH',miles:100,status:'cancelled'},{state:'TX',miles:250,date:'2026-04-01'}].map(x=>({date:'2026-03-31',status:'delivered',...x}));
+const fuel=[{state:'OH',gallons:60},{state:'TX',gallons:40},{state:'OH',gallons:20,isOwnerOperator:true}].map(x=>({date:'2026-03-31',...x}));
+log('IFTA control',report(miles,fuel));
+log('IFTA no fuel',report(miles));
+const perMile={id:'pm',type:'Company',payment:{type:'per_mile',perMileRate:0.65}};
+const noMiles={...load,miles:0,driverId:'pm'};
+const stored={...noMiles,...b.computeStoredDriverPayFields(noMiles,perMile)};
+log('Zero-mile TONU',{storedPay:stored.driverTotalGross,blocksBefore:r.perMileZeroMileLoads([noMiles]).length,blocksAfter:r.perMileZeroMileLoads([stored]).length});
+const owner={...perMile,payment:{...perMile.payment,ownerDriver:true}};
+log('Owner driver old rate',b.computeStoredDriverPayFields({status:'delivered',driverId:'pm',rate:2000,miles:500},owner));
+const editFields=fs.readFileSync('src/pages/Loads.tsx','utf8').split('\n').slice(328,352).join('\n');
+const prefill=new Function('load','truck','let data;const setFormData=x=>data=x;'+editFields+';return data');
+log('Edit prefill',prefill({...load,tonuFee:275},{}).tonuFee??'missing');
+const modules=await Promise.all(['services/expenseCategory','services/reportExpenseTotals','services/utils','services/loadProfit','services/settlementPeriod','services/settlementMath','services/emptyMoveMiles','services/iftaRates','utils/dateOnly','types'].map(k=>import('./src/'+k)));
+const deps=Object.assign({},b,r,c,i,...modules);
+const snippet=(file,lo,hi)=>fs.readFileSync('src/'+file,'utf8').split('\n').slice(lo-1,hi).join('\n');
+const evaluate=(code,vars={})=>{
+  const env={...deps,...vars};
+  return new Function(...Object.keys(env),'return '+stripTypeScriptTypes('(()=>{\n'+code.replace(/^export /gm,'')+'\n})()',{mode:'transform'}))(...Object.values(env));
+};
+const testRows={invoices:[],loads:[{...billed,id:'t1',documents:[{type:'BOL'},{type:'POD'}]},{id:'d1',status:'delivered'}]};
+log('Invoice queue',evaluate(snippet('pages/Invoices.tsx',241,252),testRows).map(t=>t.id));
+log('TONU invoice eligibility',evaluate(snippet('services/documentService.ts',614,648)+'\nreturn canInvoiceLoad(loads[0],{allowMissingDocuments:true});',testRows));
+const calcInput={advances:300};
+const before=deps.computeSettlementPay([{basePay:350}],calcInput);
+const final=r.buildSettlementTotals({type:'driver',driver:{type:'Company',payment:{type:'flat_rate',flatRate:350}},loads:[{id:'w',rate:1200,driverTotalGross:350,status:'delivered',deliveryDate:'2026-01-05'}],taxType:'w2',manualEntries:{cashAdvance:300}});
+log('Negative validation',{before:before.netPay,valid:deps.validateSettlementPay(before,calcInput).valid,finalNet:final.netPay,tax:final.taxes.total});
+const makeFixture=(file,lo,hi)=>evaluate('return ({'+snippet('pages/__tests__/'+file,lo,hi)+'});',{h:{day:'2026-01-05',date:'2026-01-05'}});
+const period={periodStart:data.periodStart,periodEnd:data.periodEnd};
+const source={...makeFixture('ReportsAgreeTonu.t6t.test.tsx',10,20),...period,companyProfile:{factoringFeePercent:2.5},beginDate:'2026-01-01',endDate:'2026-01-31',reportGenerated:true};
+const reportPnl=x=>evaluate(snippet('pages/ReportsCombined.tsx',1622,1731),Object.fromEntries(Object.entries(x).filter(([k])=>!['periodStart','periodEnd'].includes(k))));
+const analytics=x=>evaluate([snippet('pages/Reports.tsx',146,151),snippet('pages/Reports.tsx',155,609),'return reportData;'].join('\n'),{...x,useMemo:fn=>fn()});
+for (const [label,src] of [['Base',source],['First factor 3%',{...source,loads:[{id:'cash',rate:1000,status:'delivered',deliveryDate:'2026-01-05'}],factoringCompanies:[{id:'f',feePercentage:3}]}]]) {
+ const pl=reportPnl(src), an=analytics(src),uo=u.buildUnitOperatingRows(src).totals;
+ log('January '+label,{pnl:pl.profitLoss,analytics:an.netProfit,unit:uo.net,income:pl.income,analyticsBreakdown:an.revenueBreakdown,analyticsPay:an.driverPay,unitPay:uo.driver});
+}
+const payFixture={...source,...makeFixture('ReportsDriversCarry.yearfix.test.tsx',7,15)};
+for(const [label,src] of [['January',payFixture],['All Time',{...payFixture,periodStart:null}],['Pending',{...payFixture,settlements:payFixture.settlements.map(t=>({...t,status:'pending',grossPay:350,netPay:289.97,totalDeductions:0,carryForwardAmount:0,deductions:{}}))}]]){
+ const row=analytics(src).driverReports.d1;
+ log('Net paid '+label,[row.netPay,row.deductions,row.carriedOpen]);
+}
+const ordinary={id:'ord',status:'delivered',miles:600,deliveryDate:'2026-01-08',stateMiles:[{state:'IN',miles:600}],rate:1200};
+const approved={date:'2026-01-05',type:'fuel',amount:350,gallons:100,state:'IN',status:'approved'};
+const panel=(loads,expenses)=>evaluate(snippet('components/IFTAReportPanel.tsx',19,42),{loads,expenses,trips:[],drivers:[],trucks:[],quarter:'Q1',year:2026,companyProfile:{iftaRates:{quarter:'Q1',year:2026,rates:{IN:50,OH:40}}}});
+for(const status of ['none','pending','rejected','approved']){
+ const fuelExpenses=status==='none'?[approved]:[approved,{...approved,submittedByDriver:true,status}];
+ const fleetMpg=deps.estimateFleetMpg([ordinary],fuelExpenses,()=>true);
+ log('Fuel '+status,{fleetMpg,cost:deps.estimateFuelCost(ordinary,{fuelExpenses,fleetMpg})?.cost,iftaGallons:panel([ordinary],fuelExpenses).totalGallons});
+}
+for(const status of ['tonu','invoiced','paid']){
+ const q=panel([ordinary,{...billed,stateMiles:[{state:'OH',miles:600}],status}],[approved]);
+ log('IFTA TONU '+status,[q.totalMiles,q.totalGallons,q.mpg,q.totalDue,q.warnings]);
+}
+const lumper={...ordinary,lumperPaidBy:'company',lumperAmount:80};
+log('Lumper operating cost',[[],[{type:'lumper',loadId:'ord',status:'rejected',date:'2026-01-08',amount:80}]].map(expenses=>b.calculatePeriodFinancials({...source,loads:[lumper],expenses}).operatingExpenses));
+log('Failed link cleanup',evaluate(snippet('services/firestoreService.ts',110,134)+'\nreturn [removeUndefinedValues({tripId:undefined}),removeUndefinedValues([undefined])[0]===undefined]'));
+const team={...ordinary,driverId:'C1',driver2Id:'C2',driver2PayType:'flat_rate',driverTotalGross:400,driver2Earnings:250,totalDriverPay:650};
+const teamSrc={...source,loads:[team],drivers:[...source.drivers,{id:'C2',type:'Company',payment:{type:'flat_rate',flatRate:250}}]};
+const eligible=currentPayeeId=>evaluate(snippet('pages/Settlements.tsx',332,337)+'\nreturn isPayee;', {load:team,currentPayeeId,settlementType:'driver'});
+log('Team load',{trip:evaluate(snippet('services/tripStatus.ts',35,38)+'\nreturn tripDriverPay({},[team]);',{team}),pnl:reportPnl(teamSrc).expenses.drivers,unit:u.buildUnitOperatingRows(teamSrc).totals.driver,payee:['C1','C2'].map(eligible)});
+log('Planner selection',evaluate(snippet('context/TMSContext.tsx',1204,1208)+'\nreturn linkedPlannedLoad.id;', {plannedLoads:[{id:'P1',tripId:'T'},{id:'P2',tripId:'T'}],updatedLoad:{plannedLoadId:'P2',tripId:'T',loadNumber:'L2'}}));
+const dateRaw=b.getLoadBusinessDate({status:'delivered',deliveryDate:'2026-01-01'}).toISOString();
+log('Analytics Jan 1 included',evaluate(snippet('pages/Reports.tsx',146,151)+'\nreturn isInPeriod(dateRaw,periodStart,periodEnd);',{dateRaw,...period}));
+const states=['available','dispatched','in_transit','delivered','delivered_with_bol','invoiced','paid'];
+log('Lifecycle math',states.map((status,idx)=>{ const row={...ordinary,status,pickupDate:'2025-12-31',deliveryDate:'2026-01-01'};return [status,idx ? l.canTransitionLoadStatus(states[idx-1],status,'admin').ok:null,b.calculatePeriodFinancials({...source,loads:[row]}).revenue,b.isMilesLoadStatus(status),deps.formatLocalDate(b.getLoadMilesDate(row))];}));
+const smoke=async()=>{
+ const fake={tenantId:'example',companyProfile:{},setCompanyProfile:x=>fake.ui=x,localStorage:{setItem(){}},db:{},doc:()=>({}),setDoc:async()=>{throw Error('write refused')},stripUndefinedDeep:x=>x,console:{error:()=>{fake.logged=true}}};
+ const save=evaluate(snippet('context/CompanyContext.tsx',223,253).replace('import.meta.env.DEV','false')+'\nreturn updateCompanyProfile;',fake);
+ await save({closedMonths:{'2026-01':{}}});
+ log('Simulated close refused',{resolved:true,logged:fake.logged,uiClosed:Object.keys(fake.ui.closedMonths)});
+};
+await smoke();
+const read = path => fs.readFileSync(path, 'utf8');
+const lines = (file,start,end) => read('src/'+file).split('\n').slice(start-1,end).join('\n');
+const page = (s,e) => lines('pages/Import.tsx',s,e);
+const csv = (s,e) => lines('services/importCsv.ts',s,e);
+const lib = [csv(4,29),csv(78,139),csv(157,160),csv(192,209),lines('services/dataSafety.ts',16,18),lines('services/fuelCardImport.ts',10,140),page(148,213),page(242,262),page(326,476)].join('\n').replace(/^export /gm,'');
+const run = new Function('read','fs','r','b','log','return (async()=>{'+stripTypeScriptTypes(lib)+'\n'+String.raw`
+const trucks = ['T101','T102','T103','T104','T105','T106','O201','O202','O203','O204'].map(number=>({number,id:number}));
+let saves = []; const addExpense = (e)=>saves.push(e);
+const expenses = csvRowsToObjects(read('QA-DATA/2026/expenses-2026.csv'));
+const fieldMapping = autoDetectMapping(expenses[0], 'expenses');
+const cents = xs => (xs.reduce((n,e)=>n+Math.round(e.amount*100),0)/100).toFixed(2);
+const gal = xs => (xs.reduce((n,e)=>n+Math.round(e.gallons*1000),0)/1000).toFixed(3);
+for(let pass=1;pass<=2;pass++){
+  const stats = {};
+  for(const row of transformData(expenses)){const result=await importRow('expenses',row,true);stats[result]=(stats[result]||0)+1;}
+  log('Expenses skipDuplicates=true',{pass,stats,saves:saves.length,amount:cents(saves),approved:saves.filter(e=>e.status==='approved').length,approvedCompany:cents(saves.filter(e=>e.status==='approved'&&e.paidBy==='company')),uniqueExpenseValues:new Set(saves.map(e=>JSON.stringify(e))).size});
+}
+const oo={id:'O3',type:'OwnerOperator',currentTruckId:'O203',deductionPreferences:{maintenance:true,other:true,fuel:true}};
+const recovered=r.getRecoverableOOExpenses(saves.slice(0,466),oo,new Date(2026,0,1),new Date(2026,11,31,23,59,59));
+log('O203 recovered and still recognized',{rows:recovered.map(e=>[e.date,e.amount,e.driverId]),total:cents(recovered),recognized:cents(recovered.filter(e=>b.isCompanyRecognizedExpense({...e,settlementId:'linked'},[oo])))});
+const path = 'QA-DATA/2026/fuel-card/'; let fuel = []; let skipped = 0;
+for(const name of fs.readdirSync(path).filter(n=>n.endsWith('.csv')).sort()){
+  const result = parseFuelCardCsv(read(path+name));
+  fuel.push(...result.rows); skipped+=result.skipped.length;
+  if (result.skipped.some(r=>!r.reason.includes('DEF'))) log('Other skips',result.skipped.filter(r=>!r.reason.includes('DEF')));
+}
+const seen = new Set();
+for(let pass=1;pass<=2;pass++){
+  const {fresh,duplicates}=splitNewFuelRows(fuel,seen);for(const r of fresh)seen.add(r.importKey);
+  log('Fuel',{pass,skipped,duplicates:duplicates.length,toadd:fresh.length,amount:cents(fresh),gallons:gal(fresh)});
+}
+for(const subset of [fuel.filter(e=>e.unit.startsWith('O')),fuel.filter(e=>e.unit.startsWith('T'))])log('Fuel units '+subset[0].unit[0],[subset.length,cents(subset),gal(subset)]);
+for(const row of ['2026-13-01,T101,OH,ULSD,125,500','2026-02-30,T101,OH,ULSD,125,500','2026-12-01,T101,OH,Gasoline,125,500','2026-12-01,T101,ZZ,ULSD,125,500']) {
+  const out=parseFuelCardCsv('Date,Unit,State,Product,Qty,Amount\n'+row);log('Accepted? '+row,out.rows.length);
+}
+`+'})()');
+await run(read,fs,r,b,log);
