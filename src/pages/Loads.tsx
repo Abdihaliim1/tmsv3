@@ -310,7 +310,7 @@ interface EditLoadModalProps {
   isOpen: boolean;
   onClose: () => void;
   load: Load | null;
-  onSave: (updates: Partial<Load>) => void;
+  onSave: (updates: Partial<Load>) => Promise<void>;
   onLinkToTrip: (loadId: string, tripId: string | null) => void;
 }
 
@@ -320,6 +320,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
 
   const [formData, setFormData] = useState<Partial<Load>>({});
+  const [saving, setSaving] = useState(false);
   const [selectedTripId, setSelectedTripId] = useState<string>('');
 
   // Populate form when load changes
@@ -344,6 +345,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
         pickupDate: load.pickupDate,
         deliveryDate: load.deliveryDate,
         rate: load.rate,
+        ...(load.tonuFee != null ? { tonuFee: load.tonuFee, hasTONU: load.hasTONU ?? true } : {}),
         miles: load.miles,
         customerName: load.customerName || '',
         brokerName: load.brokerName || '',
@@ -401,8 +403,9 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
     setSelectedTripId(tripId);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (String(formData.status) === 'tonu' && !(Number(formData.tonuFee) > 0)) {
       alert('Enter the TONU fee first');
       return;
@@ -417,11 +420,13 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
       }
     }
 
-    onSave({
-      ...formData,
-      updatedAt: new Date().toISOString(),
-    });
-    onClose();
+    // The parent closes this draft only after the write succeeds.
+    setSaving(true);
+    try {
+      await onSave(formData);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!isOpen || !load) return null;
@@ -735,6 +740,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
             >
               <Check size={16} />

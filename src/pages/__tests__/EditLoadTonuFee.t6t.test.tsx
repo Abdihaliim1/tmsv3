@@ -28,3 +28,44 @@ describe('T6t a TONU load with no fee can get its fee in Edit Load (tester: no f
     expect((tms.updateLoad as any).mock.calls[0][1]).toMatchObject({ status: 'tonu', tonuFee: 250, hasTONU: true });
   });
 });
+
+it('prefills a stored TONU fee and preserves it when saving a note', async () => {
+  const old = tms.loads[0];
+  tms.loads[0] = Object.assign({}, old, { tonuFee: 275, hasTONU: true, grandTotal: 275 });
+  tms.updateLoad.mockClear();
+  try {
+    window.sessionStorage.clear();
+    render(<Loads />);
+    fireEvent.click(screen.getByText('All loads'));
+    const row = screen.getAllByText(old.loadNumber).map(e => e.closest('tr')).find(Boolean)!;
+    fireEvent.click(row.querySelector('button[title="Edit"]')!);
+    const fee = screen.getByLabelText('TONU Fee *') as HTMLInputElement;
+    expect(fee.value).toBe('275');
+    fireEvent.change(fee.form!.querySelector('textarea')!, { target: { value: 'Broker confirmed' } });
+    fireEvent.submit(fee.form!);
+    await waitFor(() => expect(tms.updateLoad).toHaveBeenCalledWith('a',
+      expect.objectContaining({ notes: 'Broker confirmed', tonuFee: 275, hasTONU: true }), undefined));
+    await waitFor(() => expect(screen.queryByLabelText('TONU Fee *')).toBeNull());
+  } finally {
+    tms.loads[0] = old;
+  }
+});
+
+it('keeps the corrected TONU fee available after a rejected save', async () => {
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  try {
+    tms.updateLoad.mockRejectedValueOnce(new Error('The month is closed.'));
+    window.sessionStorage.clear();
+    render(<Loads />);
+    fireEvent.click(screen.getByText('All loads'));
+    const row = screen.getAllByText(tms.loads[0].loadNumber).map(e => e.closest('tr')).find(Boolean)!;
+    fireEvent.click(row.querySelector('button[title="Edit"]')!);
+    const fee = screen.getByLabelText('TONU Fee *') as HTMLInputElement;
+    fireEvent.change(fee, { target: { value: '285' } });
+    fireEvent.submit(fee.form!);
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect((screen.getByLabelText('TONU Fee *') as HTMLInputElement).value).toBe('285');
+  } finally {
+    alert.mockRestore();
+  }
+});
