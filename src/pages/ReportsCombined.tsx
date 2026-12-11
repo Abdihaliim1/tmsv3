@@ -15,6 +15,7 @@ import { useCompany } from '../context/CompanyContext';
 import IFTAReportPanel from '../components/IFTAReportPanel';
 import { rowsToCsv } from '../services/dataSafety';
 import { calculateCompanyRevenue } from '../services/utils';
+import { passesFuelApproval } from '../services/fuelApproval';
 import { LUMPER_LABEL } from '../services/reportExpenseTotals';
 import {
   getLoadMiles,
@@ -739,7 +740,7 @@ const MilesPerGallonReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           return d >= periodStart && d <= periodEnd;
         });
         const fuelExpenses = expenses.filter(e => {
-          if (e.status === 'rejected') return false;
+          if (!passesFuelApproval(e)) return false;
           const type = (e.type || '').toLowerCase();
           const desc = (e.description || '').toLowerCase();
           if (type !== 'fuel' && !desc.includes('fuel')) return false;

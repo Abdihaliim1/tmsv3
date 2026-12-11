@@ -1,6 +1,7 @@
 import { Driver, Expense, FactoringCompany, Invoice, Load, LoadStatus } from '../types';
 import { getLoadDispatcherCommissionAmount, getLoadRevenue, getLumperCostForLoad, isTonuLoad } from './businessLogic';
 import { driverLoadPay } from './settlementRulesT2';
+import { passesFuelApproval } from './fuelApproval';
 import { getLoadAllocatedFee } from './factoringFunding';
 
 export type LoadProfitContext = {
@@ -60,7 +61,9 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
 
 /** Fleet MPG from company fuel purchases: company loaded miles / gallons. 0 when there is no fuel data. */
 export function estimateFleetMpg(loads: Load[], fuelExpenses: Expense[], isCompanyLoad: (l: Load) => boolean): number {
-  const gallons = fuelExpenses.filter(e => e.type === 'fuel' || e.category === 'fuel').reduce((s, e) => s + (Number(e.gallons) || 0), 0);
+  const gallons = fuelExpenses
+    .filter(e => passesFuelApproval(e) && (e.type === 'fuel' || e.category === 'fuel'))
+    .reduce((s, e) => s + (Number(e.gallons) || 0), 0);
   // Cancelled loads were never driven, so their miles do not count.
   const miles = loads.filter(l => String(l.status) !== 'cancelled' && isCompanyLoad(l)).reduce((s, l) => s + (Number(l.miles) || 0), 0);
   return gallons > 0 && miles > 0 ? Math.round((miles / gallons) * 100) / 100 : 0;
@@ -77,7 +80,9 @@ export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost
   if (mpg < TRUCK_MPG_RANGE.min || mpg > TRUCK_MPG_RANGE.max) return null;
   const month = String(load.deliveryDate || load.pickupDate || '').slice(0, 7);
   if (!month) return null;
-  const fuelRows = (context.fuelExpenses || []).filter(e => String(e.date || '').startsWith(month) && (e.type === 'fuel' || e.category === 'fuel'));
+  const fuelRows = (context.fuelExpenses || []).filter(e =>
+    passesFuelApproval(e) && String(e.date || '').startsWith(month) && (e.type === 'fuel' || e.category === 'fuel')
+  );
   const gallons = fuelRows.reduce((sum, e) => sum + (Number(e.gallons) || 0), 0);
   const amount = fuelRows.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   if (gallons <= 0 || amount <= 0) return null;
