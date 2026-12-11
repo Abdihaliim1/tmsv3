@@ -15,6 +15,7 @@ import { ref, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject } 
 import { doc, getDoc, updateDoc, setDoc, serverTimestamp, arrayUnion } from "firebase/firestore";
 import { storage, db } from "../lib/firebase";
 import { TmsDocument, DocumentType, Load, LoadStatus } from "../types";
+import { getLoadRevenue, isTonuLoad } from './businessLogic';
 import { auditCreate } from "../data/audit";
 // Tenant ID should be passed as parameter, not derived from subdomain
 
@@ -582,8 +583,11 @@ export function getLoadPaperworkStatus(load: Load): LoadPaperworkStatus {
   const hasUploadedBOL = documents.some(d => String(d.type || '').toLowerCase() === 'bol');
 
   const missing: string[] = [];
-  if (!hasUploadedPOD) missing.push('POD');
-  if (!hasUploadedBOL) missing.push('BOL');
+  // No freight was picked up or delivered for a truck ordered but not used.
+  if (!isTonuLoad(load)) {
+    if (!hasUploadedPOD) missing.push('POD');
+    if (!hasUploadedBOL) missing.push('BOL');
+  }
 
   return {
     hasUploadedPOD,
@@ -600,17 +604,11 @@ export type CanInvoiceOptions = {
   allowMissingDocuments?: boolean;
 };
 
-/**
- * Check if a load can be invoiced
- *
- * A load can be invoiced if:
- * - It has a valid status (delivered or completed)
- * - It has not already been invoiced
- * - It has uploaded POD + BOL documents (unless allowMissingDocuments)
- *
- * @param load - The load to check
- * @returns Object with canInvoice boolean and reason if not
- */
+export function isInvoiceableStatus(status: LoadStatus): boolean {
+  return [LoadStatus.Delivered, LoadStatus.Completed, LoadStatus.DeliveredWithBOL, LoadStatus.TONU].includes(status);
+}
+
+/** Delivery paperwork is required for hauled freight. A recorded TONU bills its fee instead. */
 export function canInvoiceLoad(
   load: Load,
   options: CanInvoiceOptions = {}
@@ -623,16 +621,12 @@ export function canInvoiceLoad(
     return { canInvoice: false, reason: 'Load already invoiced' };
   }
 
-  const invoiceableStatuses = [
-    'delivered',
-    'completed',
-    'delivered_with_bol',
-    LoadStatus.Delivered,
-    LoadStatus.Completed,
-    LoadStatus.DeliveredWithBOL,
-  ];
-  if (!invoiceableStatuses.includes(load.status as LoadStatus)) {
-    return { canInvoice: false, reason: `Load status must be delivered or completed (current: ${load.status})` };
+  if (!isInvoiceableStatus(load.status)) {
+    return { canInvoice: false, reason: 'Only delivered, completed or TONU loads can be invoiced.' };
+  }
+  // Legacy TONUs may have their fee in rate. A document override cannot waive the charge.
+  if (isTonuLoad(load) && (!(Number(load.tonuFee) > 0 || Number(load.rate) > 0) || !(getLoadRevenue(load) > 0))) {
+    return { canInvoice: false, reason: 'Enter the TONU fee before invoicing.' };
   }
 
   const paperwork = getLoadPaperworkStatus(load);

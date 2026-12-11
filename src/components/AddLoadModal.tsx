@@ -17,7 +17,7 @@ import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
 import { isLoadLocked, validatePostDeliveryUpdates } from '../services/loadLocking';
-import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 
 interface AddLoadModalProps {
   isOpen: boolean;
@@ -1321,6 +1321,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   <select id="load-status" name="status" value={formData.status} onChange={handleChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
                     {(editingLoad
                       ? getAllowedLoadStatusOptions(editingLoad.status || formData.status || LoadStatus.Available, userRole ?? 'unknown')
+                        .filter(status => !tonuBillingMessage(editingLoad, status))
                       : [
                           LoadStatus.Available,
                           LoadStatus.Dispatched,

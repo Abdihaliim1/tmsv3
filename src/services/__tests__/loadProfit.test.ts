@@ -36,3 +36,11 @@ describe('load profit', () => {
     expect(fuel.profit).toBe(860);
   });
 });
+
+it('uses the invoice fallback for a legacy TONU without a separate fee', () => {
+  const legacy = load('legacy', {
+    status: LoadStatus.Invoiced, statusHistory: [{ status: LoadStatus.TONU }],
+    rate: 250, detentionAmount: 50, layoverAmount: 40, isFactored: false,
+  });
+  expect(calculateLoadProfit(legacy, { driver }).revenue).toBe(340);
+});

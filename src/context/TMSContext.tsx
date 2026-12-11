@@ -22,7 +22,7 @@ import { useAuth, User } from './AuthContext';
 import { auditCreate, auditUpdate, auditStatusChange, auditAdjustment } from '../data/audit';
 import { validatePostDeliveryUpdates, isLoadLocked } from '../services/loadLocking';
 import { canDispatchLoad, canInvoiceLoad } from '../services/documentService';
-import { canTransitionLoadStatus } from '../services/loadLifecycle';
+import { tonuBillingMessage, canTransitionLoadStatus } from '../services/loadLifecycle';
 import {
   addPaymentToInvoice,
   allocatePaymentAcrossLoads,
@@ -68,6 +68,7 @@ import {
   driverPayForUpdate,
   getDispatcherAssignmentFields,
   getInvoiceFeeAllocations,
+  calculateInvoiceTotal,
   getLoadRevenue,
   resolveDefaultFactoringPercent,
   roundFactoringFee,
@@ -946,6 +947,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // Document / assignment / legal lifecycle guards for status transitions
     if (sanitizedUpdates.status && sanitizedUpdates.status !== oldLoad.status) {
+      const billingError = tonuBillingMessage(oldLoad, sanitizedUpdates.status);
+      if (billingError) throw new Error(billingError);
       const transition = canTransitionLoadStatus(oldLoad.status, sanitizedUpdates.status, authUser?.role || 'unknown');
       if (!transition.ok) {
         return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
@@ -1191,16 +1194,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         if (linkedInvoice) {
           const linkedLoadIds = linkedInvoice.loadIds || (linkedInvoice.loadId ? [linkedInvoice.loadId] : []);
-          let newAmount = 0;
-
-          linkedLoadIds.forEach(loadId => {
-            const linkedLoad = loadId === id
-              ? updatedLoad
-              : loads.find(l => l.id === loadId);
-            if (linkedLoad) {
-              newAmount += linkedLoad.grandTotal || linkedLoad.rate || 0;
-            }
-          });
+          const linkedLoads = loads.filter(l => linkedLoadIds.includes(l.id))
+            .map(l => l.id === id ? updatedLoad : l);
+          const newAmount = calculateInvoiceTotal(linkedLoads);
 
           const invoiceUpdates: Partial<Invoice> = {
             amount: newAmount,
@@ -1325,6 +1321,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return Promise.reject(new Error('Role (admin/dispatcher/driver/viewer) is required'));
     }
 
+    const billingError = tonuBillingMessage(load, newStatus);
+    if (billingError) throw new Error(billingError);
     const transition = canTransitionLoadStatus(load.status, newStatus, authUser?.role || 'unknown');
     if (!transition.ok) {
       return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
@@ -1982,10 +1980,15 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const invoiceLoadIds = input.loadIds || (input.loadId ? [input.loadId] : []);
     let amount = input.amount || 0;
     if (invoiceLoadIds.length > 0) {
-      amount = invoiceLoadIds.reduce((sum, id) => {
-        const load = loads.find(l => l.id === id);
-        return sum + (load ? Math.round(getLoadRevenue(load) * 100) : 0);
-      }, 0) / 100;
+      const selected = loads.filter(load => invoiceLoadIds.includes(load.id));
+      if (selected.length !== invoiceLoadIds.length) {
+        throw new Error('Review the selected loads. A load is missing or selected more than once.');
+      }
+      for (const load of selected.filter(isTonuLoad)) {
+        const check = canInvoiceLoad(load);
+        if (!check.canInvoice) throw new Error(check.reason);
+      }
+      amount = calculateInvoiceTotal(selected);
       input = { ...input, amount };
       if (input.isFactored) {
         const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);

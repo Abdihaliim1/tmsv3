@@ -19,3 +19,12 @@ describe('T6r load view roles', () => {
     expect(screen.getByText('Financial')).toBeTruthy();
   });
 });
+
+it('shows the linked TONU bill, excluding the stale freight total', () => {
+  const billed = { ...load as object, status: 'invoiced', statusHistory: [{ status: 'tonu' }],
+    tonuFee: 250, detentionAmount: 50, layoverAmount: 40 };
+  render(<ViewLoadModal isOpen onClose={() => {}} load={billed as never} />);
+  expect(screen.getByText('$340.00')).toBeTruthy();
+  expect(screen.queryByText('$3,200.25')).toBeNull();
+  expect(screen.queryByText('Rate/Mile:')).toBeNull();
+});

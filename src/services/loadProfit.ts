@@ -19,11 +19,7 @@ export type LoadProfitContext = {
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export function calculateLoadProfit(load: Load, context: LoadProfitContext = {}) {
-  // An invoiced or paid TONU load is still TONU (status history).
-  const isTonu = isTonuLoad(load);
-  const revenue = isTonu
-    ? cents((Number(load.tonuFee) || 0) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0))
-    : getLoadRevenue(load);
+  const revenue = getLoadRevenue(load);
   const pay = driverLoadPay(load, context.driver);
   const driverPay = cents((pay.basePay || 0) + (pay.detention || 0) + (pay.layover || 0) + (pay.tonu || 0));
   const dispatcherCommission = getLoadDispatcherCommissionAmount(load);

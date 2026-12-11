@@ -15,8 +15,8 @@ import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
 import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
-import { withDispatcherCommission } from '../services/businessLogic';
-import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { getLoadRevenue, isTonuLoad, withDispatcherCommission } from '../services/businessLogic';
+import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
 // ============================================================================
@@ -52,6 +52,9 @@ interface ViewLoadModalProps {
 export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, onEdit, limitedRole = false }) => {
   if (!isOpen || !load) return null;
 
+  const tonu = isTonuLoad(load);
+  const rate = tonu && Number(load.tonuFee) > 0 ? load.tonuFee : load.rate;
+  const total = getLoadRevenue(load);
   const getStatusColor = (status: LoadStatus) => {
     const colors: Record<LoadStatus, string> = {
       [LoadStatus.Available]: 'bg-slate-100 text-slate-700',
@@ -115,7 +118,7 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
               </div>
             </div>
 
-            {load.status === 'tonu' && !(Number(load.tonuFee) > 0) && (
+            {isTonuLoad(load) && !(Number(load.tonuFee) > 0) && (
               <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-sm">TONU fee not entered: billing the rate until a fee is entered</div>
             )}
 
@@ -146,17 +149,19 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
                 </h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Rate:</span>
-                    <span className="font-medium text-green-600">{formatCurrency(load.rate)}</span>
+                    <span className="text-slate-600">{tonu ? 'TONU fee:' : 'Rate:'}</span>
+                    <span className="font-medium text-green-600">{formatCurrency(rate)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Rate/Mile:</span>
-                    <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
-                  </div>
-                  {load.grandTotal && load.grandTotal !== load.rate && (
+                  {!tonu && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Rate/Mile:</span>
+                      <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
+                    </div>
+                  )}
+                  {total !== rate && (
                     <div className="flex justify-between">
                       <span className="text-slate-600">Total:</span>
-                      <span className="font-medium">{formatCurrency(load.grandTotal)}</span>
+                      <span className="font-medium">{formatCurrency(total)}</span>
                     </div>
                   )}
                 </div>
@@ -456,7 +461,8 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                 onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as LoadStatus }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                {getAllowedLoadStatusOptions(formData.status || LoadStatus.Available, editUser?.role ?? 'unknown').map(status => (
+                {getAllowedLoadStatusOptions(load.status, editUser?.role ?? 'unknown')
+                  .filter(status => !tonuBillingMessage(load, status)).map(status => (
                   <option key={status} value={status}>
                     {status.replace(/_/g, ' ').toUpperCase()}
                   </option>
@@ -1113,7 +1119,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
               <p className="text-xs text-slate-500">{load.pickupDate || '—'} → {load.deliveryDate || '—'}</p>
               <div className="flex items-center justify-between">
-                <span className="font-medium">{limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}</span>
+                <span className="font-medium">{limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(getLoadRevenue(load))}</span>
                 <button onClick={() => handleViewLoad(load)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
               </div>
             </div>
@@ -1172,7 +1178,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       <span className={`font-medium ${getStatusColor(load.status)}`}>
                         {load.status.replace('_', ' ').charAt(0).toUpperCase() + load.status.replace('_', ' ').slice(1)}
                       </span>
-                      {load.status === 'tonu' && !(Number(load.tonuFee) > 0) && (
+                      {isTonuLoad(load) && !(Number(load.tonuFee) > 0) && (
                         <span className="block text-xs text-amber-700" title="TONU fee not entered: billing the rate until a fee is entered">TONU fee not entered</span>
                       )}
                       {isLateNotDelivered(load) && (
@@ -1219,7 +1225,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       {limitedRole || !profitByLoadId[load.id] ? '-' : formatCurrency(profitByLoadId[load.id].ratePerMile)}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
-                      {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(load.grandTotal || load.rate)}
+                      {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(getLoadRevenue(load))}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">

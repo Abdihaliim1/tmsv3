@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { getLoadRevenue, isTonuLoad } from './businessLogic';
 import { getInvoiceStatusDisplay } from './invoiceStatusDisplay';
 import { Invoice, Load, CompanyProfile, FactoringCompany } from '../types';
 import { formatDateOnly } from '../utils/dateOnly';
@@ -429,10 +430,10 @@ export async function generateInvoicePDF(
         ensureSpace(rowMinH + 10);
       }
       // After page break from ensureSpace inside drawRow, if we're right after continue header, add table header
-      const brokerLoadNum = load.brokerReference || load.poNumber || load.loadNumber || 'N/A';
+      const brokerLoadNum = (isTonuLoad(load) ? 'TONU ' : '') + (load.brokerReference || load.poNumber || load.loadNumber || 'N/A');
       const origin = `${load.originCity || ''}, ${load.originState || ''}`.replace(/^,\s*|,\s*$/g, '').trim() || 'N/A';
       const dest = `${load.destCity || ''}, ${load.destState || ''}`.replace(/^,\s*|,\s*$/g, '').trim() || 'N/A';
-      const loadAmount = load.grandTotal || load.rate || 0;
+      const loadAmount = getLoadRevenue(load);
 
       // If ensureSpace will page-break mid-row, drawTableHeader on new page
       const probeLines = doc.splitTextToSize(brokerLoadNum, colWidths[0] - 4) as string[];
@@ -644,8 +645,8 @@ async function generateInvoicePDFToDoc(
         doc.addPage();
         y = margin;
       }
-      const brokerLoadNum = load.brokerReference || load.poNumber || load.loadNumber || 'N/A';
-      const line = `${brokerLoadNum}: ${load.originCity}, ${load.originState} → ${load.destCity}, ${load.destState} - ${formatCurrency(load.grandTotal || load.rate || 0)}`;
+      const brokerLoadNum = (isTonuLoad(load) ? 'TONU ' : '') + (load.brokerReference || load.poNumber || load.loadNumber || 'N/A');
+      const line = `${brokerLoadNum}: ${load.originCity}, ${load.originState} → ${load.destCity}, ${load.destState} - ${formatCurrency(getLoadRevenue(load))}`;
       const wrapped = doc.splitTextToSize(line, pageWidth - margin * 2) as string[];
       wrapped.forEach((w: string) => {
         doc.text(w, margin, y);

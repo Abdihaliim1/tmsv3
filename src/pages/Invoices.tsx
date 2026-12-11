@@ -28,7 +28,6 @@ import { buildFactoringTransactionPatch, buildInvoiceFundingMenuPatch } from '..
 import {
   Invoice,
   InvoiceStatus,
-  LoadStatus,
   Load,
   FactoringCompany,
   NewFactoringCompanyInput,
@@ -40,13 +39,13 @@ import { generateInvoicePDF } from '../services/invoicePDF';
 import { useDebounce } from '../utils/debounce';
 import { formatDateOnly, formatLocalDate, fundingStatusPatch, getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
-import { getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
+import { calculateInvoiceTotal, getLoadRevenue, isTonuLoad, getFactoredLoads, resolveDefaultFactoringPercent, roundFactoringFee } from '../services/businessLogic';
 import { parseLocalOrDateTime } from '../utils/dateOnly';
 import { calculateNewInvoiceFactoringFee } from '../services/invoiceFormMath';
 import { validateFactoredInvoiceCompany } from '../services/seedPermissions';
 import { calculateInvoiceListStats, effectiveInvoiceStatus } from '../services/invoiceListStats';
 import { invoiceFactoringCompanyId, isInvoiceFactored } from '../services/invoiceFactoring';
-import { canInvoiceLoad, getLoadPaperworkStatus } from '../services/documentService';
+import { canInvoiceLoad, getLoadPaperworkStatus, isInvoiceableStatus } from '../services/documentService';
 import { writeAuditLog } from '../data/audit';
 import {
   calculateTotalPaid,
@@ -90,7 +89,7 @@ const formatDate = (dateString: string | undefined) => {
 
 /** Loads delivered in the last 45 days or in the current/previous calendar month. */
 const isRecentDeliveredLoad = (load: Load): boolean => {
-  const deliveredDate = load.deliveryDate || load.updatedAt;
+  const deliveredDate = (isTonuLoad(load) ? load.pickupDate : load.deliveryDate) || load.updatedAt;
   if (!deliveredDate) return false;
   const date = tryParseDateOnlyLocal(deliveredDate);
   if (!date) return false;
@@ -185,7 +184,7 @@ const CustomerInvoiceGroupTable: React.FC<{
             </tr>
           ) : (
             entries.map(([customerName, customerLoads]) => {
-              const totalAmount = customerLoads.reduce((sum, load) => sum + (load.grandTotal || load.rate || 0), 0);
+              const totalAmount = calculateInvoiceTotal(customerLoads);
               return (
                 <tr key={`${accent}-${customerName}`} className="border-b border-slate-100 hover:bg-slate-50">
                   <td className="py-4 px-4">
@@ -239,12 +238,7 @@ const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice: on
 
   const uninvoicedLoads = useMemo(() => {
     return loads.filter(load => {
-      const isDelivered =
-        load.status === LoadStatus.Delivered
-        || load.status === LoadStatus.Completed
-        || load.status === LoadStatus.DeliveredWithBOL;
-      if (!isDelivered) return false;
-      if (load.invoiceId) return false;
+      if (!isInvoiceableStatus(load.status) || load.invoiceId) return false;
       const hasInvoice = invoices.some(inv =>
         inv.loadId === load.id || inv.loadIds?.includes(load.id)
       );
@@ -274,7 +268,7 @@ const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice: on
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Delivered → Invoice Queue</h2>
+          <h2 className="text-xl font-bold text-slate-900">Delivered and TONU Invoice Queue</h2>
           <p className="text-slate-600 mt-1">
             {readyLoads.length} ready to invoice · {missingPaperworkLoads.length} missing paperwork · {uninvoicedLoads.length} total uninvoiced
           </p>
@@ -315,7 +309,7 @@ const LoadsNotInvoiced: React.FC<LoadsNotInvoicedProps> = ({ onCreateInvoice: on
 
       <CustomerInvoiceGroupTable
         title="Ready to Invoice"
-        description="Delivered loads with uploaded POD and BOL documents."
+        description="Delivered loads with POD and BOL, plus TONU cancellations."
         emptyTitle="No loads ready to invoice"
         emptySubtitle="Upload POD and BOL files on delivered loads to move them here"
         groups={readyGroups}
@@ -483,6 +477,10 @@ const MissingDocumentsModal: React.FC<MissingDocumentsModalProps> = ({
 };
 
 const PaperworkBadges: React.FC<{ load: Load }> = ({ load }) => {
+  if (isTonuLoad(load)) {
+    return Number(load.tonuFee) > 0 ? <span>TONU</span>
+      : <span className="text-amber-800">TONU fee missing. Billing the stored rate.</span>;
+  }
   const status = getLoadPaperworkStatus(load);
   return (
     <div className="flex flex-wrap gap-1">
@@ -669,12 +667,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   const customerLoads = useMemo(() => {
     if (allowNoLoadInvoice) return [];
     return loads.filter(load => {
-      const isDelivered =
-        load.status === LoadStatus.Delivered
-        || load.status === LoadStatus.Completed
-        || load.status === LoadStatus.DeliveredWithBOL;
-      if (!isDelivered) return false;
-      if (load.invoiceId) return false;
+      if (!isInvoiceableStatus(load.status) || load.invoiceId) return false;
       const hasInvoice = invoices.some(inv => inv.loadId === load.id || inv.loadIds?.includes(load.id));
       if (hasInvoice) return false;
 
@@ -702,7 +695,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
   };
 
   const selectedLoads = customerLoads.filter(l => selectedLoadIds.includes(l.id));
-  const totalAmount = selectedLoads.reduce((sum, load) => sum + (load.grandTotal || load.rate || 0), 0);
+  const totalAmount = calculateInvoiceTotal(selectedLoads);
   const factoringFee = isFactored ? calculateNewInvoiceFactoringFee(totalAmount, factoringFeePercent) : 0;
   const netAmount = Math.round((totalAmount - factoringFee + Number.EPSILON) * 100) / 100;
 
@@ -793,6 +786,10 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
     missingLoads: Array<{ load: Load; missing: string[] }>;
   }) => {
     const finalInvoiceNumber = (customInvoiceNumber || invoiceNumber).trim();
+    if (selectedLoads.length !== selectedLoadIds.length) {
+      alert('A selected load is no longer available. Review your selection and try again.');
+      return;
+    }
     const duplicate = invoices.some(
       inv => inv.invoiceNumber?.trim().toLowerCase() === finalInvoiceNumber.toLowerCase()
     );
@@ -1191,7 +1188,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
             <h3 className="text-lg font-semibold text-slate-900">No-Load Invoice</h3>
             <p className="text-sm text-slate-600 mt-1">
               This invoice is not linked to freight loads. Click Create No-Load Invoice and enter the
-              customer name and amount when prompted. Use Create Invoice from a customer group to bill delivered loads.
+              customer name and amount when prompted. Use Create Invoice from a customer group to bill delivered or TONU loads.
             </p>
           </div>
         ) : (
@@ -1268,7 +1265,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                     </td>
                     <td className="py-3 px-3 font-medium text-slate-900">{load.loadNumber}</td>
                     <td className="py-3 px-3">{formatDate(load.pickupDate)}</td>
-                    <td className="py-3 px-3">{formatDate(load.deliveryDate)}</td>
+                    <td className="py-3 px-3">{isTonuLoad(load) ? 'N/A' : formatDate(load.deliveryDate)}</td>
                     <td className="py-3 px-3">{load.originCity}, {load.originState}</td>
                     <td className="py-3 px-3">{load.destCity}, {load.destState}</td>
                     <td className="py-3 px-3 text-slate-600" title="Reference number only — not an uploaded file">
@@ -1277,9 +1274,9 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                     <td className="py-3 px-3">
                       <PaperworkBadges load={load} />
                     </td>
-                    <td className="py-3 px-3 text-right">{load.miles?.toLocaleString() || '-'}</td>
-                    <td className="py-3 px-3 text-right">{formatCurrency(load.rate || 0)}</td>
-                    <td className="py-3 px-3 text-right font-medium">{formatCurrency(load.grandTotal || load.rate || 0)}</td>
+                    <td className="py-3 px-3 text-right">{isTonuLoad(load) ? '0' : load.miles?.toLocaleString() || '-'}</td>
+                    <td className="py-3 px-3 text-right">{formatCurrency(isTonuLoad(load) ? load.tonuFee || load.rate || 0 : load.rate || 0)}</td>
+                    <td className="py-3 px-3 text-right font-medium">{formatCurrency(getLoadRevenue(load))}</td>
                   </tr>
                   );
                 })
