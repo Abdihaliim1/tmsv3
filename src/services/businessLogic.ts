@@ -243,7 +243,10 @@ export function getLumperCostForLoad(load: Load, expenses: Expense[]): number {
   if ((load.lumperPaidBy || 'company') === 'broker') return 0;
   const hasExpense = (expenses || []).some(exp => {
     if (String(exp.loadId || '') !== String(load.id)) return false;
-    if (['rejected', 'deleted', 'void'].includes(String(exp.status || ''))) return false;
+    // Only an expense the P&L actually counts replaces the load's lumper charge: not
+    // pending (not approved yet), rejected, deleted or void, and a positive amount.
+    if (['pending', 'rejected', 'deleted', 'void'].includes(String(exp.status || ''))) return false;
+    if (coerceMoney(exp.amount) <= 0) return false;
     if ((exp.paidBy || 'company') !== 'company') return false;
     return `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper');
   });
