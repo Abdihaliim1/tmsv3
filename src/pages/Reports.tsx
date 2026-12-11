@@ -11,7 +11,7 @@ import {
   getLoadRevenue,
   getReportingRevenue,
   getLumperCostForLoad,
-  isRevenueLoadStatus,
+  isFinancialRevenueLoad,
   calculateFactoringAccrual,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
@@ -217,7 +217,7 @@ const Reports: React.FC = () => {
   // Calculate report data
   const reportData = useMemo(() => {
     // Delivered through paid all count as revenue loads
-    const revenueLoads = filteredLoads.filter(l => isRevenueLoadStatus(l.status));
+    const revenueLoads = filteredLoads.filter(l => isFinancialRevenueLoad(l));
 
     // Calculate revenue by driver type
     let companyDriverRevenue = 0;
@@ -608,8 +608,8 @@ const Reports: React.FC = () => {
     const prev = getPreviousDateRange(reportPeriod);
     if (!prev) return null;
     const prevRevenue = loads
-      .filter(l => isRevenueLoadStatus(l.status))
-      .filter(l => isInPeriod(l.deliveryDate || l.pickupDate || '', prev.start, prev.end))
+      .filter(l => isFinancialRevenueLoad(l))
+      .filter(l => isInPeriod(getLoadBusinessDate(l), prev.start, prev.end))
       .reduce((sum, l) => sum + getLoadRevenue(l), 0);
     if (prevRevenue <= 0) return null;
     return ((reportData.revenue - prevRevenue) / prevRevenue) * 100;
@@ -1136,9 +1136,9 @@ const Reports: React.FC = () => {
                     const revenue = reportData.monthlyRevenue.values[i];
                     const [y, mo] = key.split('-').map(Number);
                     const monthLoadsList = filteredLoads.filter(l => {
-                      const date = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+                      const date = getLoadBusinessDate(l);
                       if (!date) return false;
-                      return date.getFullYear() === y && date.getMonth() + 1 === mo && isRevenueLoadStatus(l.status);
+                      return date.getFullYear() === y && date.getMonth() + 1 === mo && isFinancialRevenueLoad(l);
                     });
                     const monthLoads = monthLoadsList.length;
                     const monthMiles = monthLoadsList.reduce((sum, l) => sum + getLoadMiles(l), 0);

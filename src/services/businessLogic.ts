@@ -216,6 +216,7 @@ export function isFinancialRevenueLoad(load: Partial<Load>): boolean {
 
 /** Coerce load miles (handles string/number and common aliases). */
 export function getLoadMiles(load: Partial<Load> & { totalMiles?: number; distance?: number }): number {
+  if (isTonuLoad(load)) return 0;
   const raw = load.miles ?? load.totalMiles ?? load.distance ?? 0;
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw));
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -292,10 +293,10 @@ export function getLoadRevenue(load: Partial<Load>): number {
   return roundMoney(coerceMoney(load.rate));
 }
 
-/** Local business date for a load (delivery, else pickup). */
+/** TONU earned at pickup stays there through billing. Other delivered loads use delivery. */
 export function getLoadBusinessDate(load: Partial<Load>): Date | null {
   const status = String(load.status || '').toLowerCase();
-  const delivered = ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed'].includes(status);
+  const delivered = !isTonuLoad(load) && ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed'].includes(status);
   const raw = delivered ? (load.deliveryDate || load.pickupDate) : (load.pickupDate || load.deliveryDate);
   if (!raw) return null;
   return tryParseDateOnlyLocal(String(raw));
@@ -307,6 +308,7 @@ export function getLoadBusinessDate(load: Partial<Load>): Date | null {
  * other loads file by delivery date, else pickup.
  */
 export function getLoadMilesDate(load: Partial<Load>): Date | null {
+  if (isTonuLoad(load)) return null;
   const inTransit = String(load.status || '').toLowerCase() === 'in_transit';
   const raw = inTransit ? (load.pickupDate || load.deliveryDate) : (load.deliveryDate || load.pickupDate);
   return raw ? tryParseDateOnlyLocal(String(raw)) : null;

@@ -5,7 +5,8 @@ import { calculateIFTAReturn } from '../services/iftaService';
 import { buildEmptyMoveIftaRows } from '../services/emptyMoveMiles';
 import { getIFTARatesForQuarter } from '../services/iftaRates';
 import { rowsToCsv } from '../services/dataSafety';
-import { getLoadMiles } from '../services/businessLogic';
+import { LoadStatus } from '../types';
+import { getLoadMiles, isTonuLoad } from '../services/businessLogic';
 
 const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }> = ({ quarter: controlledQuarter, year: controlledYear }) => {
   const { loads, expenses, drivers, trucks, trips } = useTMS();
@@ -16,9 +17,9 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
   React.useEffect(() => { if (controlledQuarter) setQuarter(controlledQuarter); }, [controlledQuarter]);
   React.useEffect(() => { if (controlledYear) setYear(controlledYear); }, [controlledYear]);
   const report = useMemo(() => {
-    const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
     const stateMiles = loads
       .flatMap(load => {
+        const tonu = isTonuLoad(load);
         const driver = drivers.find(d => d.id === load.driverId);
         const truck = trucks.find(t => t.id === load.truckId);
         const isCompanyTruck = !!truck && truck.ownership !== 'owner_operator' && truck.ownerType !== 'owner_operator';
@@ -26,8 +27,9 @@ const IFTAReportPanel: React.FC<{ quarter?: 'Q1'|'Q2'|'Q3'|'Q4'; year?: number }
           ? load.stateMiles
           : [{ state: '', miles: getLoadMiles(load) }];
         return segments.map(sm => ({
-          date: load.deliveryDate || load.pickupDate || '', state: sm.state, miles: sm.miles,
-          loadId: load.id, status: load.status, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
+          date: (tonu ? load.pickupDate : load.deliveryDate) || load.pickupDate || load.deliveryDate || '',
+          state: sm.state, miles: sm.miles,
+          loadId: load.id, status: tonu ? LoadStatus.TONU : load.status, isOwnerOperator: driver?.type === 'OwnerOperator', isCompanyTruck,
         }));
       })
       .concat(buildEmptyMoveIftaRows(trips || [], drivers, trucks))

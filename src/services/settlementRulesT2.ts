@@ -1,5 +1,7 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
 import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { getLoadSettlementDate, settlementDates } from './settlementPeriod';
+import { formatLocalDate } from '../utils/dateOnly';
 import { computeSettlementPay } from './settlementMath';
 import { hasCarryConsumer, settlementNetDecision } from './settlementCarry';
 
@@ -59,13 +61,11 @@ export function isSettlementLocked(status?: string): boolean {
   return status === 'processed' || status === 'paid';
 }
 
-/** Monday 00:00 through Sunday 23:59:59.999 from the loads' delivery dates. */
+/** Monday 00:00 through Sunday 23:59:59.999 from the loads' settlement dates (TONU uses pickup). */
 export function settlementWeekFromLoads(loads: Load[]): { start: Date; end: Date; key: string } | null {
   const dates = (loads || [])
-    .map(load => load.deliveryDate || load.pickupDate)
-    .filter(Boolean)
-    .map(raw => new Date(raw!.includes('T') ? raw! : `${raw}T12:00:00`))
-    .filter(d => !Number.isNaN(d.getTime()))
+    .map(getLoadSettlementDate)
+    .filter((d): d is Date => !!d)
     .sort((a, b) => a.getTime() - b.getTime());
   if (!dates.length) return null;
   const first = dates[0];
@@ -251,17 +251,15 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     driverType: input.driver?.type,
   }, { includeDriverDeductions: !isDispatcher });
 
-  const startRaw = String(input.periodStart || '');
+  const dates = loads.map(getLoadSettlementDate).filter((d): d is Date => !!d).map(formatLocalDate).sort();
+  const startRaw = String(input.periodStart || dates[0] || '');
   const recoveryStart = /^\d{4}-\d{2}-\d{2}$/.test(startRaw)
     ? new Date(Number(startRaw.slice(0,4)), Number(startRaw.slice(5,7))-1, Number(startRaw.slice(8,10)), 0, 0, 0, 0)
-    : new Date(input.periodStart || (loads[0]?.deliveryDate ? `${loads[0].deliveryDate}T00:00:00` : 0));
-  const recoveryEndBase = input.periodEnd
-    ? new Date(input.periodEnd)
-    : (loads[loads.length - 1]?.deliveryDate ? new Date(`${loads[loads.length - 1].deliveryDate}T23:59:59.999`) : new Date(8640000000000000));
-  const endRaw = String(input.periodEnd || '');
+    : new Date(input.periodStart || 0);
+  const endRaw = String(input.periodEnd || dates[dates.length - 1] || '');
   const recoveryEnd = /^\d{4}-\d{2}-\d{2}$/.test(endRaw)
     ? new Date(Number(endRaw.slice(0,4)), Number(endRaw.slice(5,7))-1, Number(endRaw.slice(8,10)), 23, 59, 59, 999)
-    : recoveryEndBase;
+    : new Date(input.periodEnd || 8640000000000000);
   const newRecovered = (!isDispatcher && input.driver && input.driver.type === 'OwnerOperator')
     ? getRecoverableOOExpenses(input.expenses || [], input.driver, recoveryStart, recoveryEnd)
     : [];
@@ -295,18 +293,16 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
   const taxes = isDispatcher ? { federal: 0, state: 0, socialSecurity: 0, medicare: 0, total: 0 } : pay.taxes;
   const netPay = r2(pay.grossPay + pay.lumperReimbursement - totalDeductions - taxes.total);
 
-  const dates = loads.map(l => l.deliveryDate || l.pickupDate).filter(Boolean).sort() as string[];
   const snapshot = loads.map((load, i) => ({
     loadId: load.id,
     loadNumber: load.loadNumber,
-    deliveryDate: load.deliveryDate,
-    pickupDate: load.pickupDate,
+    ...settlementDates(load),
     originCity: load.originCity,
     originState: load.originState,
     destCity: load.destCity,
     destState: load.destState,
     companyGross: Number(load.grandTotal || load.rate || 0),
-    miles: load.miles,
+    miles: getLoadMiles(load),
     basePay: loadPays[i].basePay,
     detention: loadPays[i].detention,
     layover: loadPays[i].layover,
