@@ -51,7 +51,7 @@ import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, driverLoadPay, perMileZeroMileLoads } from '../services/settlementRulesT2';
-import { getOpenCarry, applyCarryPrompt } from '../services/settlementCarry';
+import { getOpenCarry, settlementNetDecision } from '../services/settlementCarry';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -480,7 +480,7 @@ const Settlements: React.FC = () => {
       customStart: customPeriodStart,
       customEnd: customPeriodEnd,
     });
-    const carry = driver?.type === 'OwnerOperator' ? getOpenCarry(settlements, driver.id) : { amount: 0, ids: [] };
+    const carry = driver?.type === 'OwnerOperator' ? getOpenCarry(settlements, driver.id, settlementWeekFromLoads(selected)?.key) : { amount: 0, ids: [] };
     const built = buildSettlementTotals({
       type: settlementType,
       driver,
@@ -514,6 +514,7 @@ const Settlements: React.FC = () => {
   }, [
     settlementType,
     selectedLoads,
+    settlements,
     availableLoads,
     drivers,
     employees,
@@ -1082,7 +1083,7 @@ const Settlements: React.FC = () => {
       }
     }
 
-    const carry = selectedDriver?.type === 'OwnerOperator' ? getOpenCarry(settlements, selectedDriver.id) : { amount: 0, ids: [] };
+    const carry = selectedDriver?.type === 'OwnerOperator' ? getOpenCarry(settlements, selectedDriver.id, loadWeek?.key) : { amount: 0, ids: [] };
     const built = buildSettlementTotals({
       type: settlementType,
       driver: selectedDriver,
@@ -1102,15 +1103,8 @@ const Settlements: React.FC = () => {
       periodStart: formatLocalDate(weekStart), periodEnd: formatLocalDate(weekEnd),
     });
 
-    let savedNetPay = built.netPay;
-    let carryForwardAmount = 0;
-    const carryPrompt = applyCarryPrompt(built.netPay, selectedDriver?.type === 'OwnerOperator');
-    if (carryPrompt.ask) {
-      const ok = window.confirm(`Net is -$${carryPrompt.carry.toFixed(2)}. Save this settlement with $0.00 paid and carry $${carryPrompt.carry.toFixed(2)} to the next settlement?`);
-      if (!ok) return;
-      savedNetPay = 0;
-      carryForwardAmount = carryPrompt.carry;
-    }
+    const decision = settlementNetDecision(built.netPay, selectedDriver?.type === 'OwnerOperator');
+    if (decision.confirmation && !window.confirm(decision.confirmation)) return;
     const newSettlement: Omit<Settlement, 'id'> = {
       settlementNumber,
       type: settlementType,
@@ -1135,8 +1129,8 @@ const Settlements: React.FC = () => {
       deductions: built.deductions,
       otherEarnings: otherEarnings.length > 0 ? otherEarnings : undefined,
       totalDeductions: built.totalDeductions,
-      netPay: savedNetPay,
-      carryForwardAmount: carryForwardAmount || undefined,
+      netPay: decision.netPay,
+      carryForwardAmount: decision.carryForwardAmount || undefined,
       carriedFromSettlementIds: carry.ids.length ? carry.ids : undefined,
       totalMiles,
       status: 'pending',

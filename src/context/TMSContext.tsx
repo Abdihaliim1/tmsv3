@@ -2541,10 +2541,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const driver = settlement.type === 'driver' ? employees.find(e => e.id === settlement.driverId) as Driver | undefined : undefined;
     const dispatcher = settlement.type === 'dispatcher' ? employees.find(e => e.id === (settlement.dispatcherId || settlement.payeeId)) : undefined;
     const plan = buildAddLoadsPlan({
-      settlement, allLoads: loads, addedLoadIds: newLoadIds,
+      settlement, settlements, allLoads: loads, addedLoadIds: newLoadIds,
       driver, dispatcher: dispatcher as never, expenses,
     });
     if (!plan.ok || !plan.updatedSettlement) throw new Error(plan.reason || 'Unable to add loads.');
+    if (plan.confirmation && !window.confirm(plan.confirmation)) {
+      throw Object.assign(new Error('Settlement unchanged.'), { userNotified: true });
+    }
     for (const link of plan.linkFields || []) {
       await updateLoad(link.loadId, link.fields);
     }

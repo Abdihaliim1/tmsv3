@@ -1,6 +1,7 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
 import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { computeSettlementPay } from './settlementMath';
+import { hasCarryConsumer, settlementNetDecision } from './settlementCarry';
 
 export type TaxType = 'w2' | '1099';
 
@@ -335,6 +336,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
 
 export type AddLoadsPlan = {
   ok: boolean;
+  confirmation?: string;
   reason?: string;
   linkFields?: Array<{ loadId: string; fields: Record<string, string | undefined> }>;
   updatedSettlement?: Settlement;
@@ -343,6 +345,7 @@ export type AddLoadsPlan = {
 
 export function buildAddLoadsPlan(input: {
   settlement: Settlement;
+  settlements?: Settlement[];
   allLoads: Load[];
   addedLoadIds: string[];
   driver?: Driver;
@@ -360,7 +363,19 @@ export function buildAddLoadsPlan(input: {
     : !!load.settlementId && load.settlementId !== settlement.id);
   if (conflict) return { ok: false, reason: 'One or more loads are already on another settlement.' };
 
-  const existingIds = settlement.loadIds || (settlement.loadId ? [settlement.loadId] : []);
+  // Legacy settlements may keep a load only in the saved detail lines.
+  // Never calculate a smaller check from a partial read of those loads.
+  const existingIds = [
+    ...(settlement.loadIds || []), ...(settlement.loadId ? [settlement.loadId] : []),
+    ...(settlement.loads || []).map(line => line.loadId),
+  ];
+  if ([...existingIds, ...input.addedLoadIds].some(id => !id || !allLoads.some(load => load.id === id))) {
+    return { ok: false, reason: 'A load is missing. Refresh all loads before changing the settlement.' };
+  }
+  const incoming = settlement.deductions?.carryForward ?? 0;
+  if (settlement.carriedFromSettlementIds?.length && (!Number.isFinite(incoming) || incoming <= 0)) {
+    return { ok: false, reason: 'The carried balance is missing. Review the previous settlement before adding loads.' };
+  }
   const allIds = [...new Set([...existingIds, ...added.map(l => l.id)])];
   const loads = allIds.map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
   const week = settlementWeekFromLoads(loads);
@@ -383,9 +398,16 @@ export function buildAddLoadsPlan(input: {
     insuranceEnabled: !!input.driver && input.driver.type === 'OwnerOperator' && !!input.driver.deductionPreferences?.insurance,
     recoveredExpenses: settlement.recoveredExpenses || [],
     settlementId: settlement.id,
+    // Earlier sources were already consumed by this pending settlement.
+    carryForward: settlement.deductions?.carryForward,
     periodStart,
     periodEnd,
   });
+  const decision = settlementNetDecision(built.netPay, settlement.type === 'driver' && input.driver?.type === 'OwnerOperator');
+  if (decision.carryForwardAmount !== (settlement.carryForwardAmount || 0) &&
+      hasCarryConsumer(input.settlements || [], settlement.id)) {
+    return { ok: false, reason: 'A later settlement already deducted this balance. Record a correction before adding loads.' };
+  }
   const updated: Settlement = {
     ...settlement,
     loadIds: built.loadIds,
@@ -398,7 +420,9 @@ export function buildAddLoadsPlan(input: {
     taxes: built.taxes,
     deductions: built.deductions,
     totalDeductions: built.totalDeductions,
-    netPay: built.netPay,
+    netPay: decision.netPay,
+    // Firestore merge would retain the old carry if we sent undefined.
+    carryForwardAmount: decision.carryForwardAmount,
     periodStart: built.periodStart || settlement.periodStart,
     periodEnd: built.periodEnd || settlement.periodEnd,
     updatedAt: new Date().toISOString(),
@@ -409,7 +433,7 @@ export function buildAddLoadsPlan(input: {
       ? { dispatcherSettlementId: settlement.id, dispatcherSettlementNumber: settlement.settlementNumber }
       : { settlementId: settlement.id, settlementNumber: settlement.settlementNumber },
   }));
-  return { ok: true, linkFields, updatedSettlement: updated, recoveredExpenseIds: built.recoveredExpenses.map(r => r.expenseId) };
+  return { ok: true, confirmation: decision.confirmation, linkFields, updatedSettlement: updated, recoveredExpenseIds: built.recoveredExpenses.map(r => r.expenseId) };
 }
 
 export function settlementDisplayNet(settlement: Settlement): number {
