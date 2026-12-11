@@ -51,6 +51,7 @@ import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, driverLoadPay, perMileZeroMileLoads } from '../services/settlementRulesT2';
+import { getOpenCarry, applyCarryPrompt } from '../services/settlementCarry';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -476,7 +477,10 @@ const Settlements: React.FC = () => {
       periodMode,
       selectedWeek,
       loadDates: selected.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+      customStart: customPeriodStart,
+      customEnd: customPeriodEnd,
     });
+    const carry = driver?.type === 'OwnerOperator' ? getOpenCarry(settlements, driver.id) : { amount: 0, ids: [] };
     const built = buildSettlementTotals({
       type: settlementType,
       driver,
@@ -491,6 +495,8 @@ const Settlements: React.FC = () => {
       taxType: driver?.taxType,
       weeklyInsurance: driver?.payment?.weeklyInsurance,
       insuranceEnabled: !!driver && driver.type === 'OwnerOperator' && !!driver.deductionPreferences?.insurance,
+      carryForward: carry.amount,
+      carriedFromSettlementIds: carry.ids,
       periodStart: summaryPeriod ? formatLocalDate(summaryPeriod.start) : undefined,
       periodEnd: summaryPeriod ? formatLocalDate(summaryPeriod.end) : undefined,
     });
@@ -884,6 +890,7 @@ const Settlements: React.FC = () => {
     });
     const validation = validateSettlementPay(payResult, submitInputs, {
       includeDriverDeductions: settlementType === 'driver',
+      allowNegativeNet: settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator',
     });
     if (!validation.valid) {
       showGenerateError(`Cannot save settlement:\n\n${validation.errors.join('\n')}`);
@@ -947,6 +954,8 @@ const Settlements: React.FC = () => {
       periodMode,
       selectedWeek,
       loadDates: selectedLoadObjs.map(getLoadSettlementDate).filter((d): d is Date => !!d),
+      customStart: customPeriodStart,
+      customEnd: customPeriodEnd,
     });
     if (!resolvedPeriod) {
       showGenerateError('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
@@ -1073,6 +1082,7 @@ const Settlements: React.FC = () => {
       }
     }
 
+    const carry = selectedDriver?.type === 'OwnerOperator' ? getOpenCarry(settlements, selectedDriver.id) : { amount: 0, ids: [] };
     const built = buildSettlementTotals({
       type: settlementType,
       driver: selectedDriver,
@@ -1087,9 +1097,20 @@ const Settlements: React.FC = () => {
       taxType: selectedDriver?.taxType,
       weeklyInsurance: selectedDriver?.payment?.weeklyInsurance,
       insuranceEnabled: !!selectedDriver && selectedDriver.type === 'OwnerOperator' && !!selectedDriver.deductionPreferences?.insurance,
+      carryForward: carry.amount,
+      carriedFromSettlementIds: carry.ids,
       periodStart: formatLocalDate(weekStart), periodEnd: formatLocalDate(weekEnd),
     });
 
+    let savedNetPay = built.netPay;
+    let carryForwardAmount = 0;
+    const carryPrompt = applyCarryPrompt(built.netPay, selectedDriver?.type === 'OwnerOperator');
+    if (carryPrompt.ask) {
+      const ok = window.confirm(`Net is -$${carryPrompt.carry.toFixed(2)}. Save this settlement with $0.00 paid and carry $${carryPrompt.carry.toFixed(2)} to the next settlement?`);
+      if (!ok) return;
+      savedNetPay = 0;
+      carryForwardAmount = carryPrompt.carry;
+    }
     const newSettlement: Omit<Settlement, 'id'> = {
       settlementNumber,
       type: settlementType,
@@ -1114,7 +1135,9 @@ const Settlements: React.FC = () => {
       deductions: built.deductions,
       otherEarnings: otherEarnings.length > 0 ? otherEarnings : undefined,
       totalDeductions: built.totalDeductions,
-      netPay: built.netPay,
+      netPay: savedNetPay,
+      carryForwardAmount: carryForwardAmount || undefined,
+      carriedFromSettlementIds: carry.ids.length ? carry.ids : undefined,
       totalMiles,
       status: 'pending',
       periodStart: built.periodStart || formatLocalDate(weekStart),
@@ -1699,6 +1722,7 @@ const Settlements: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-green-600">
                         {formatCurrency(settlementDisplayNet(settlement))}
+                        {(settlement.carryForwardAmount || 0) > 0 && <span className="block text-xs text-amber-700">Carry {formatCurrency(settlement.carryForwardAmount || 0)}</span>}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`px-2 py-1 text-xs rounded-full ${getStatusBadge(settlement.status)}`}>
@@ -2283,6 +2307,12 @@ const Settlements: React.FC = () => {
                         <span>Gross Pay:</span>
                         <span className="font-medium">{formatCurrency(settlementTotals.grossPay)}</span>
                       </div>
+                      {Number(settlementTotals.deductions?.carryForward || 0) > 0 && (
+                        <div className="flex justify-between text-slate-600">
+                          <span>Balance carried from earlier settlement:</span>
+                          <span className="font-medium">-{formatCurrency(settlementTotals.deductions.carryForward || 0)}</span>
+                        </div>
+                      )}
                       {Number(settlementTotals.deductions?.ownerDispatchFee || 0) > 0 && (
                         <div className="flex justify-between text-slate-600">
                           <span>Dispatch fee:</span>
@@ -2308,9 +2338,10 @@ const Settlements: React.FC = () => {
                         </span>
                       </div>
                       {settlementTotals.netPay < 0 && (
-                        <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-900">
-                          Deductions exceed gross by {formatCurrency(settlementTotals.totalDeductions - settlementTotals.grossPay)}.
-                          Reduce deductions before generating — save is blocked.
+                        <div className={`mt-3 p-3 border rounded-lg text-sm ${settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
+                          {settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator'
+                            ? <>Net is -{formatCurrency(Math.abs(settlementTotals.netPay))}. Generate will carry {formatCurrency(Math.abs(settlementTotals.netPay))} to the next settlement.</>
+                            : <>Deductions exceed gross by {formatCurrency(settlementTotals.totalDeductions - settlementTotals.grossPay)}. Reduce deductions before generating, save is blocked.</>}
                         </div>
                       )}
                       {settlementTotals.grossPay === 0 && selectedLoads.length > 0 && (

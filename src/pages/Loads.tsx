@@ -115,6 +115,10 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
               </div>
             </div>
 
+            {load.status === 'tonu' && !(Number(load.tonuFee) > 0) && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-sm">TONU fee not entered: billing the rate until a fee is entered</div>
+            )}
+
             {/* Schedule */}
             <div className="bg-slate-50 rounded-lg p-4">
               <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
@@ -399,6 +403,10 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (String(formData.status) === 'tonu' && !(Number(formData.tonuFee) > 0)) {
+      alert('Enter the TONU fee first');
+      return;
+    }
 
     // Handle trip linking/unlinking
     if (load) {
@@ -1140,6 +1148,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       <span className={`font-medium ${getStatusColor(load.status)}`}>
                         {load.status.replace('_', ' ').charAt(0).toUpperCase() + load.status.replace('_', ' ').slice(1)}
                       </span>
+                      {load.status === 'tonu' && !(Number(load.tonuFee) > 0) && (
+                        <span className="block text-xs text-amber-700" title="TONU fee not entered: billing the rate until a fee is entered">TONU fee not entered</span>
+                      )}
                       {isLateNotDelivered(load) && (
                         <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700" title="Delivery date has passed but the load is not marked delivered">
                           Late: not delivered

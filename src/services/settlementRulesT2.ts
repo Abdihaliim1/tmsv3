@@ -140,7 +140,7 @@ export function getRecoverableOOExpenses(
     const d = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
       ? new Date(Number(rawDate.slice(0, 4)), Number(rawDate.slice(5, 7)) - 1, Number(rawDate.slice(8, 10)), 12)
       : new Date(rawDate);
-    return !Number.isNaN(d.getTime()) && d >= start && d <= end;
+    return !Number.isNaN(d.getTime()) && d <= end;
   });
 }
 
@@ -191,6 +191,8 @@ export type BuildSettlementTotalsInput = {
   /** Only recover expenses for these newly-added loads. Defaults to all loads. */
   recoveryLoadIds?: string[];
   settlementId?: string;
+  carryForward?: number;
+  carriedFromSettlementIds?: string[];
   periodStart?: string;
   periodEnd?: string;
 };
@@ -244,6 +246,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     ownerDispatchFee: !isDispatcher && isOwnerDriver(input.driver) && input.driver?.payment?.deductDispatchFee
       ? loads.reduce((sum, load) => sum + getLoadDispatcherCommissionAmount(load), 0)
       : 0,
+    carryForward: isDispatcher ? 0 : (input.carryForward || 0),
     driverType: input.driver?.type,
   }, { includeDriverDeductions: !isDispatcher });
 
@@ -283,6 +286,7 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     escrow: 0,
     other: r2((pay.deductions.other || 0) + recoveredByType.other),
     ownerDispatchFee: pay.deductions.ownerDispatchFee || 0,
+    carryForward: pay.deductions.carryForward || 0,
     repairs: recoveredByType.maintenance || undefined,
   };
   const recoveredTotal = r2(recoveredExpenses.reduce((sum, r) => sum + r.amount, 0));
