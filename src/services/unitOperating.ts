@@ -11,7 +11,7 @@ export type UnitOperatingRow = { id:string; label:string; revenue:number; ooInsu
 export function buildUnitOperatingRows(input: {
   loads:Load[]; trucks:Truck[]; expenses:Expense[]; drivers:Driver[]; employees:Employee[];
   settlements:Settlement[]; invoices:Invoice[]; factoringCompanies:Array<{id:string;feePercentage?:number}>;
-  periodStart:Date; periodEnd:Date; accrueUnfactoredFactoring?: boolean;
+  periodStart:Date; periodEnd:Date; accrueUnfactoredFactoring?: boolean; defaultFactoringFeePercent?: number;
 }): { rows: UnitOperatingRow[]; totals: {revenue:number;expenses:number;driver:number;dispatcher:number;factoring:number;net:number} } {
   const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
   const periodLoads = loads.filter(l => {
@@ -26,7 +26,7 @@ export function buildUnitOperatingRows(input: {
     return !!d && d >= periodStart && d <= periodEnd;
   });
   const ooInsuranceByTruck = calculateOOInsuranceRecoveredByTruck(settlements, drivers, expenses, periodStart, periodEnd);
-  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, { accrueUnfactored: input.accrueUnfactoredFactoring });
+  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, { accrueUnfactored: input.accrueUnfactoredFactoring, defaultFeePercent: input.defaultFactoringFeePercent });
   const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
   const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
   const by = new Map<string, UnitOperatingRow>();
@@ -53,6 +53,7 @@ export function buildUnitOperatingRows(input: {
     const row = ensure(e.truckId || e.truckNumber || 'unassigned', truck?.number || truck?.truckNumber || e.truckNumber || 'Unassigned');
     row.expenses += Number(e.amount) || 0;
   });
+  const shared = calculatePeriodFinancials(input);
   const rows = [...by.values()].map(r => {
     const ooInsuranceRecovered = roundMoney(ooInsuranceByTruck[r.id] || 0);
     r.expenses = roundMoney(r.expenses - ooInsuranceRecovered);
@@ -63,7 +64,17 @@ export function buildUnitOperatingRows(input: {
   // Each unit is rounded to the cent on its own, so the units can differ from the company
   // P&L by a cent or two. That rounding (never more than a few cents) goes to Unassigned,
   // so the units always add up exactly to the P&L.
-  const pnlNet = calculatePeriodFinancials(input).netProfit;
+  const pnlNet = shared.netProfit;
+  const allocatedRecovery = rows.reduce((sum, r) => sum + (r.ooInsuranceRecovered || 0), 0);
+  const targetRecovery = shared.ooInsuranceRecovered;
+  if (Math.abs(allocatedRecovery - targetRecovery) > 0.005) {
+    let un = rows.find(r => r.id === 'unassigned');
+    if (!un) { un = { id:'unassigned', label:'Unassigned', revenue:0, ooInsuranceRecovered:0, expenses:0, driver:0, dispatcher:0, factoring:0, loads:0, miles:0, net:0 }; rows.push(un); }
+    const already = rows.filter(r => r.id !== 'unassigned').reduce((sum, r) => sum + (r.ooInsuranceRecovered || 0), 0);
+    un.ooInsuranceRecovered = roundMoney(targetRecovery - already);
+    un.expenses = roundMoney(un.expenses - un.ooInsuranceRecovered);
+    un.net = roundMoney(un.net + un.ooInsuranceRecovered);
+  }
   const unitsNet = rows.reduce((s, r) => s + Math.round(r.net * 100), 0);
   const residualCents = Math.round(pnlNet * 100) - unitsNet;
   if (residualCents !== 0 && Math.abs(residualCents) <= 5) {
