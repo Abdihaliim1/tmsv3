@@ -56,7 +56,18 @@ async function loadUserProfile(uid: string): Promise<UserProfile | null> {
 /**
  * Load user memberships from Firestore
  */
+/** Role kept on the user's own profile: used only for memberships saved without a role. */
+async function loadProfileRole(uid: string): Promise<string | null> {
+  try {
+    const snap = await getDocFromServer(doc(db, `users/${uid}`));
+    return snap.exists() ? (snap.data().role as string | undefined) || null : null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadUserMemberships(uid: string): Promise<UserMembership[]> {
+  const profileRole = await loadProfileRole(uid);
   const membershipsRef = collection(db, `users/${uid}/memberships`);
   // A transient read error at sign-in is not evidence that the roster is empty.
   // Retry once with the server. Never infer permissions from the cached profile.
@@ -66,7 +77,7 @@ async function loadUserMemberships(uid: string): Promise<UserMembership[]> {
   });
   const memberships: UserMembership[] = [];
   snapshot.forEach(docSnap => {
-    const member = activeMembership(docSnap.id, docSnap.data());
+    const member = activeMembership(docSnap.id, docSnap.data(), profileRole);
     if (member) memberships.push(member);
   });
   return memberships;
@@ -286,11 +297,23 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setMemberships([]);
       setError('Company access is unavailable. Sign in again or contact your administrator.');
     };
-    return onSnapshot(doc(db, 'users', user.uid, 'memberships', activeTenantId), { includeMetadataChanges: true }, snap => {
-      if (snap.metadata.fromCache || (!snap.exists() && isPlatformAdmin)) return;
-      const member = snap.exists() && activeMembership(activeTenantId, snap.data());
+    let profileRole: string | null = null;
+    let profileRoleLoaded: Promise<void> | null = null;
+    const apply = (exists: boolean, data: Partial<UserMembership> | undefined) => {
+      const member = exists && data && activeMembership(activeTenantId, data, profileRole);
       if (!member) return deny();
       setMemberships(current => current.map(m => m.tenantId === activeTenantId ? member : m));
+    };
+    return onSnapshot(doc(db, 'users', user.uid, 'memberships', activeTenantId), { includeMetadataChanges: true }, snap => {
+      if (snap.metadata.fromCache || (!snap.exists() && isPlatformAdmin)) return;
+      const data = snap.exists() ? (snap.data() as Partial<UserMembership>) : undefined;
+      // A membership saved without a role needs the profile role first (read once).
+      if (data && !data.role) {
+        profileRoleLoaded ||= loadProfileRole(user.uid).then(r => { profileRole = r; });
+        void profileRoleLoaded.then(() => apply(true, data));
+        return;
+      }
+      apply(snap.exists(), data);
     }, deny);
   }, [activeTenantId, user?.uid, isPlatformAdmin]);
 

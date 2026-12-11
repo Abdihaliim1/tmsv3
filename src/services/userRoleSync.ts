@@ -5,11 +5,19 @@ import type { UserMembership, UserRole } from '../types/tenant';
 
 const roles = new Set<UserRole>(['admin', 'accountant', 'dispatcher', 'driver', 'viewer']);
 
-/** The membership path identifies the company. A missing role or active flag grants nothing. */
-export function activeMembership(id: string, data: Partial<UserMembership>): UserMembership | null {
-  if (data.active !== true || !data.role || !roles.has(data.role)) return null;
+/**
+ * The membership path identifies the company. Same as the database rules:
+ * - a missing active flag means active (memberships saved before the flag existed); false suspends;
+ * - a membership with no role (saved before company roles existed) uses `profileRole`, the role
+ *   kept on the user's own profile, which users cannot change themselves.
+ */
+export function activeMembership(id: string, data: Partial<UserMembership>, profileRole?: string | null): UserMembership | null {
+  if (data.active === false) return null;
   if (data.tenantId !== undefined && data.tenantId !== id) return null;
-  return { tenantId: id, role: data.role, tenantName: data.tenantName || 'Unknown Company', active: true, joinedAt: data.joinedAt };
+  const role = data.role && roles.has(data.role) ? data.role
+    : profileRole && roles.has(profileRole as UserRole) ? (profileRole as UserRole) : null;
+  if (!role) return null;
+  return { tenantId: id, role, tenantName: data.tenantName || 'Unknown Company', active: true, joinedAt: data.joinedAt };
 }
 
 /** Registration and the auth listener can run together. Never replace an existing profile. */

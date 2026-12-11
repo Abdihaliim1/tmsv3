@@ -10,11 +10,24 @@ service cloud.firestore {
     function membershipPath(tenantId, uid) {
       return /databases/$(database)/documents/users/$(uid)/memberships/$(tenantId);
     }
+    function validRole(role) {
+      return role in ['admin', 'accountant', 'dispatcher', 'driver', 'viewer'];
+    }
+    // Role at this company: the membership role. Memberships saved before company roles
+    // existed have none; for those only, the role kept on the user's own profile counts
+    // (users can no longer change that field, so it is the role an admin gave them).
+    function membershipRole(tenantId, uid) {
+      let m = get(membershipPath(tenantId, uid)).data;
+      return validRole(m.get('role', '')) ? m.get('role', '')
+        : get(/databases/$(database)/documents/users/$(uid)).data.get('role', '');
+    }
+    // A missing active flag means active (memberships saved before the flag existed);
+    // only an explicit false suspends.
     function isTenantMember(tenantId, uid) {
       let path = membershipPath(tenantId, uid);
-      return exists(path) && get(path).data.get('active', false) == true &&
+      return exists(path) && get(path).data.get('active', true) != false &&
         get(path).data.get('tenantId', tenantId) == tenantId &&
-        get(path).data.get('role', '') in ['admin', 'accountant', 'dispatcher', 'driver', 'viewer'];
+        validRole(membershipRole(tenantId, uid));
     }
     function canAccessTenant(tenantId, uid) {
       return request.auth != null && request.auth.uid == uid &&
@@ -23,7 +36,7 @@ service cloud.firestore {
     }
     // Called after canAccessTenant. A support session uses a trusted Auth claim.
     function getUserRole(tenantId, uid) {
-      return isPlatformAdmin(uid) ? 'admin' : get(membershipPath(tenantId, uid)).data.get('role', '');
+      return isPlatformAdmin(uid) ? 'admin' : membershipRole(tenantId, uid);
     }
     function isAdmin(tenantId, uid) {
       return getUserRole(tenantId, uid) == 'admin';

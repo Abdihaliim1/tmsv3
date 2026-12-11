@@ -9,12 +9,20 @@ service firebase.storage {
 
     function memberHasRole(tenantId, uid, roles) {
       let path = /databases/(default)/documents/users/$(uid)/memberships/$(tenantId);
-      return firestore.exists(path) && matchesCompany(firestore.get(path).data, tenantId, roles);
+      return firestore.exists(path) && matchesCompany(firestore.get(path).data, tenantId, uid, roles);
     }
 
-    function matchesCompany(member, tenantId, roles) {
-      return member.active == true && member.role in roles &&
-        (!('tenantId' in member) || member.tenantId == tenantId);
+    // Same as the database rules: a missing active flag means active, and a membership
+    // saved before company roles existed uses the role kept on the user's own profile.
+    function matchesCompany(member, tenantId, uid, roles) {
+      return member.get('active', true) != false &&
+        (!('tenantId' in member) || member.tenantId == tenantId) &&
+        companyRole(member, uid) in roles;
+    }
+    function companyRole(member, uid) {
+      return member.get('role', '') in ['admin', 'accountant', 'dispatcher', 'driver', 'viewer']
+        ? member.get('role', '')
+        : firestore.get(/databases/(default)/documents/users/$(uid)).data.get('role', '');
     }
 
     function validFile(fileName) {

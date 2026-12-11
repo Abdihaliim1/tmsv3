@@ -112,7 +112,9 @@ describe('Identity and company access', () => {
   });
 
   it('denies business data to inactive, malformed and missing memberships', async () => {
-    for (const uid of ['inactive', 'legacy', 'mismatch', 'no-active', 'stranger']) {
+    // R2b-1: 'no-active' (role on the membership, no active flag) is a membership saved
+    // before the flag existed and keeps its access; see legacyMembership.r2b.
+    for (const uid of ['inactive', 'legacy', 'mismatch', 'stranger']) {
       const db = account(uid);
       await assertFails(getDoc(doc(db, 'tenants/a')));
       await assertFails(getDoc(doc(db, 'tenants/a/loads/existing')));
@@ -120,6 +122,7 @@ describe('Identity and company access', () => {
       await assertFails(getDocs(collection(db, 'tenants/a/members')));
     }
     await assertFails(getDoc(doc(account('inactive', { isPlatformAdmin: true }), 'tenants/a')));
+    await assertSucceeds(getDoc(doc(account('no-active'), 'tenants/a/loads/existing')));
   });
 
   it('binds each index key and UID to the verified token email and refuses spoofed lookups', async () => {
