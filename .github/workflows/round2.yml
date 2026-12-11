@@ -1,0 +1,65 @@
+name: Round 2 emulator replay
+on:
+  push:
+    branches: ['fix/codex-r1-r2']
+    paths: ['firestore.rules', 'storage.rules', 'src/**', 'tests/**', 'scripts/**', '.github/workflows/round2.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        finding: ['01', '02', '04', '20']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the exact revision for this finding
+        env:
+          FINDING: ${{ matrix.finding }}
+        run: |
+          rev=$(git log -1 --format=%H --grep="^R2 $FINDING:" HEAD)
+          test -n "$rev"
+          echo "Testing $rev"
+          mkdir "$RUNNER_TEMP/round2"
+          git archive "$rev" | tar -x -C "$RUNNER_TEMP/round2"
+          cp scripts/r2-* "$RUNNER_TEMP/round2/scripts/"
+          rule=firestore.rules
+          if [ "$FINDING" = 02 ]; then rule=storage.rules; fi
+          git show "$rev^:$rule" > "$RUNNER_TEMP/parent.rules"
+          echo "REPLAY_REV=$rev" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: tms-demo-java21-${{ hashFiles('package-lock.json') }}
+      - name: Test five roles, then compare current and previous policies
+        env:
+          FINDING: ${{ matrix.finding }}
+          NO_COLOR: '1'
+        run: |
+          cd "$RUNNER_TEMP/round2"
+          HUSKY=0 npm ci --no-audit --no-fund
+          npm install --prefix .qa-browser --no-audit --no-fund --no-save playwright@1.56.1
+          bash scripts/r2-check.sh run "$FINDING"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: round2-${{ matrix.finding }}
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/round2/QA-EVIDENCE/round2-browser/
+            ${{ runner.temp }}/round2/fixed.log
+            ${{ runner.temp }}/round2/undo.log
+            ${{ runner.temp }}/round2/vite.log
