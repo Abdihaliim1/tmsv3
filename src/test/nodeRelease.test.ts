@@ -20,3 +20,11 @@ it('declares a supported engine range in both npm manifests', () => {
   expect(engines.node).toBe('^22.12.0 || >=24.0.0');
   expect(JSON.parse(read('package-lock.json')).packages[''].engines).toEqual(engines);
 });
+
+it('runs the same emulator checks on audit/codex without triggering deployment', () => {
+  const checks = read('.github/workflows/checks.yml');
+  expect(checks).toMatch(/branches:.*'audit\/codex'/);
+  expect(checks).toContain('npm run test:rules');
+  expect(checks).not.toMatch(/firebase deploy|secrets\./);
+  expect(read('.github/workflows/deploy-gcp.yml')).not.toMatch(/^\s+(push|pull_request):/m);
+});
