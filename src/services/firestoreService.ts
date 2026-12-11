@@ -770,3 +770,45 @@ export async function commitSettlementTransaction(params: {
     claimRefs.forEach((r, i) => tx.set(r, { kind: 'carryConsumed', value: carrySourceIds[i], entityId: settlement.id, createdAt: now, updatedAt: now }));
   });
 }
+
+/**
+ * Record something on an invoice and its loads in ONE transaction, computed from the
+ * CURRENT saved invoice and loads (not a copy held by this screen). Two people recording
+ * payments at once both count; a missing linked load stops everything.
+ * `compute` gets the fresh invoice and its loads and returns what to write.
+ */
+export async function commitInvoiceTransaction<TInv extends { id: string }, TLoad extends { id: string }>(params: {
+  tenantId: string;
+  invoiceId: string;
+  /** false: a load that no longer exists is skipped instead of stopping the save (plain edits). */
+  requireLoads?: boolean;
+  compute: (invoice: TInv, loads: TLoad[]) => { invoice: TInv; loadPatches: Array<{ id: string; patch: Record<string, unknown> }> };
+}): Promise<{ invoice: TInv; loads: TLoad[] }> {
+  const { tenantId, invoiceId, compute, requireLoads = true } = params;
+  const invoiceRef = getDocRef(tenantId, 'invoices', invoiceId);
+  return runTransaction(db, async tx => {
+    const invSnap = await tx.get(invoiceRef);
+    if (!invSnap.exists()) throw new Error('Invoice not found. Reload the page.');
+    const invoice = { ...(invSnap.data() as Record<string, unknown>), id: invoiceId } as unknown as TInv;
+    const raw = invoice as unknown as { loadId?: string; loadIds?: string[] };
+    const loadIds = Array.from(new Set([...(raw.loadId ? [raw.loadId] : []), ...(raw.loadIds || [])]));
+    const loadSnaps = await Promise.all(loadIds.map(id => tx.get(getDocRef(tenantId, 'loads', id))));
+    const missing = loadIds.filter((_, i) => !loadSnaps[i].exists());
+    if (missing.length > 0 && requireLoads) throw new Error(`A load on this invoice is missing (${missing.join(', ')}). Nothing was saved.`);
+    const loads = loadSnaps
+      .map((s, i) => (s.exists() ? ({ ...(s.data() as Record<string, unknown>), id: loadIds[i] }) as unknown as TLoad : null))
+      .filter((l): l is TLoad => l !== null);
+    const result = compute(invoice, loads);
+    const now = new Date().toISOString();
+    tx.set(invoiceRef, removeUndefinedValues({ ...result.invoice, updatedAt: now }));
+    for (const p of result.loadPatches) {
+      if (!loads.some(l => l.id === p.id)) throw new Error('Only loads on this invoice can be changed with it.');
+      tx.update(getDocRef(tenantId, 'loads', p.id), removeUndefinedValues({ ...p.patch, updatedAt: now }));
+    }
+    const patched = loads.map(l => {
+      const p = result.loadPatches.find(x => x.id === l.id);
+      return p ? ({ ...l, ...p.patch } as TLoad) : l;
+    });
+    return { invoice: result.invoice, loads: patched };
+  });
+}

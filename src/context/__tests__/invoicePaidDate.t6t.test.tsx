@@ -11,6 +11,13 @@ vi.mock('../../services/firestoreService', async (orig) => {
   out.loadInvoices = vi.fn(async () => [{ id: 'i1', invoiceNumber: 'INV-1', amount: 1000, status: 'pending', loadIds: ['l1'], date: '2026-03-03', isFactored: true }]);
   out.saveInvoice = vi.fn(async () => {});
   out.saveDocument = vi.fn(async () => {});
+  // Stand-in for the invoice transaction: computes from the saved invoice and its load.
+  out.commitInvoiceTransaction = vi.fn(async (a: any) => {
+    const inv = (await out.loadInvoices())[0];
+    const loads = await out.loadLoads();
+    const r = a.compute(inv, loads);
+    return { invoice: r.invoice, loads: loads.map((l: any) => ({ ...l, ...(r.loadPatches.find((p: any) => p.id === l.id)?.patch || {}) })) };
+  });
   return out;
 });
 vi.mock('../../services/brokerSeed', () => ({ autoSeedBrokers: vi.fn(async () => []) }));

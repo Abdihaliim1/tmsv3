@@ -10,6 +10,13 @@ vi.mock('../../services/firestoreService', async (orig) => {
   for (const k of Object.keys(m)) if (k.startsWith('load')) out[k] = vi.fn(async () => []);
   out.loadInvoices = vi.fn(async () => [{ id: 'inv1', invoiceNumber: 'INV-1', amount: 2500, status: 'pending', loadIds: [], isFactored: true, fundingStatus: 'submitted' }]);
   out.saveInvoice = vi.fn(async (_t: string, inv: any) => { saved.push({ ...inv }); });
+  // Stand-in for the invoice transaction: works on the last saved copy, like the database.
+  out.commitInvoiceTransaction = vi.fn(async (a: any) => {
+    const base = saved.length ? saved[saved.length - 1] : (await out.loadInvoices())[0];
+    const r = a.compute({ ...base }, []);
+    saved.push({ ...r.invoice });
+    return { invoice: r.invoice, loads: [] };
+  });
   return out;
 });
 vi.mock('../../services/brokerSeed', () => ({ autoSeedBrokers: vi.fn(async () => []) }));

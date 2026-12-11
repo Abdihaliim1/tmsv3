@@ -15,7 +15,7 @@ import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { render, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ writes: [] as Array<{ fn: string; data: any }> }));
+const h = vi.hoisted(() => ({ writes: [] as Array<{ fn: string; data: any }>, ctx: (() => null) as () => any }));
 vi.mock('../../services/firestoreService', async (orig) => {
   const m: any = await orig();
   const out: any = { ...m };
@@ -32,6 +32,16 @@ vi.mock('../../services/firestoreService', async (orig) => {
   out.loadTrucks = vi.fn(async () => [{ id: 'T1', number: '101', truckNumber: '101', ownership: 'owned' }, { id: 'T9', number: '901', truckNumber: '901', ownership: 'owner_operator' }]);
   out.loadFactoringCompanies = vi.fn(async () => [{ id: 'F1', name: 'Factor One', feePercentage: 2.5 }]);
   out.getLoadById = vi.fn(async () => null);
+  // Stand-in for the invoice transaction: computes from the app's current invoice and loads.
+  out.commitInvoiceTransaction = vi.fn(async (a: any) => {
+    const c = h.ctx();
+    const inv = c.invoices.find((i: any) => i.id === a.invoiceId);
+    const ids = [...(inv.loadId ? [inv.loadId] : []), ...(inv.loadIds || [])].filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i);
+    const loads = c.loads.filter((l: any) => ids.includes(l.id));
+    const r = a.compute(inv, loads);
+    h.writes.push({ fn: 'commitInvoiceTransaction', data: JSON.parse(JSON.stringify([r])) });
+    return { invoice: r.invoice, loads: loads.map((l: any) => ({ ...l, ...(r.loadPatches.find((p: any) => p.id === l.id)?.patch || {}) })) };
+  });
   return out;
 });
 vi.mock('../../services/brokerSeed', () => ({ autoSeedBrokers: vi.fn(async () => []) }));
@@ -58,6 +68,7 @@ const docs = [
 const who = { changedByName: 'Admin', changedByRole: 'admin' as const };
 let ctx: any;
 const latest = () => ctx;
+h.ctx = () => ctx;
 const load = (id: string) => latest().loads.find((l: any) => l.loadNumber === id || l.id === id);
 const MARCH = { start: new Date(2026, 2, 1), end: new Date(2026, 2, 31, 23, 59, 59, 999) };
 

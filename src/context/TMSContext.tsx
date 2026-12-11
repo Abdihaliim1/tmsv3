@@ -35,6 +35,7 @@ import { sanitizeText } from '../security/sanitize';
 // Firestore persistence
 import {
   commitSettlementTransaction,
+  commitInvoiceTransaction,
   loadLoads, loadInvoices, loadSettlements, loadEmployees, loadTrucks, loadTrailers,
   loadExpenses, loadFactoringCompanies, loadFactoringTransactions, loadBrokers, loadCustomers, loadPlannedLoads, loadTrips,
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
@@ -2186,12 +2187,35 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const invoice = invoicesRef.current.find(inv => inv.id === id);
     if (!invoice) return false;
 
-    const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
+    const becomesPaid = updates.status === 'paid' && invoice.status !== 'paid';
+    // Keep the date the money really came in (factor funding or payment date);
+    // today only when no date was given.
+    const paidAtForLoads = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
+    let updatedInvoice: Invoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
     invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
     try {
-      await saveInvoice(tenantId || 'default', updatedInvoice);
+      // One transaction on the CURRENT saved invoice: an edit never wipes a payment someone
+      // else just recorded, and when the invoice becomes paid its loads are saved paid in the
+      // same step (Codex 08).
+      const result = await commitInvoiceTransaction<Invoice, Load>({
+        tenantId: tenantId || 'default',
+        invoiceId: id,
+        requireLoads: becomesPaid,
+        compute: (fresh, invoiceLoads) => ({
+          invoice: { ...fresh, ...updates, updatedAt: new Date().toISOString() },
+          loadPatches: becomesPaid
+            ? invoiceLoads.map(l => ({
+                id: l.id,
+                patch: { status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidDateOnly(paidAtForLoads) },
+              }))
+            : [],
+        }),
+      });
+      updatedInvoice = result.invoice;
+      invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
+      setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
     } catch (e) {
       invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? invoice : inv);
       setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
@@ -2202,9 +2226,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
-      // Keep the date the money really came in (factor funding or payment date);
-      // today only when no date was given.
-      const paidAt = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
+      const paidAt = paidAtForLoads;
       const invoiceLoadIds = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
 
       // Update Loads to 'paid' status
@@ -2245,59 +2267,47 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     invoiceId: string,
     payment: Omit<Payment, 'id' | 'invoiceId' | 'createdAt'>
   ): Promise<Invoice> => {
-    // Read the ref, not render state: a second payment from the same closure
-    // must build on the first one.
-    const invoice = invoicesRef.current.find(inv => inv.id === invoiceId);
-    if (!invoice) throw new Error('Invoice not found');
-
-    const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
-    const updated: Invoice = {
-      ...withPayment,
-      ...(payment.method ? { paymentMethod: payment.method } : {}),
-      ...(payment.reference ? { paymentReference: payment.reference } : {}),
-    };
-    const loadIds = Array.from(
-      new Set([
-        ...(invoice.loadId ? [invoice.loadId] : []),
-        ...(invoice.loadIds || []),
-      ])
-    );
-    const allocations = allocatePaymentAcrossLoads(
-      invoice.amount || 0,
-      updated.paidAmount || 0,
-      loadIds.map(loadId => {
-        const load = loads.find(l => l.id === loadId);
-        return { loadId, revenue: load ? getLoadRevenue(load) : 0 };
-      })
-    );
-    const isPaidInFull = updated.status === 'paid';
-    const paidAt = updated.paidAt || payment.date || new Date().toISOString();
-
-    const linkedLoadDocs: Load[] = [];
-    const nextLoads = loads.map(load => {
-      if (!loadIds.includes(load.id)) return load;
-      const alloc = allocations.find(a => a.loadId === load.id);
-      const linked: Load = {
-        ...load,
-        paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
-        paymentReceived: isPaidInFull,
-        paymentReceivedDate: isPaidInFull ? paidAt : load.paymentReceivedDate,
-        status: isPaidInFull ? LoadStatus.Paid : load.status,
-      };
-      linkedLoadDocs.push(linked);
-      return linked;
-    });
-
-    await commitParentWithLinkedLoads({
+    if (!invoicesRef.current.find(inv => inv.id === invoiceId)) throw new Error('Invoice not found');
+    // One transaction on the CURRENT saved invoice and loads: a payment recorded at the same
+    // time by someone else is kept, and invoice and loads are saved together (Codex 08).
+    const result = await commitInvoiceTransaction<Invoice, Load>({
       tenantId: tenantId || 'default',
-      parentCollection: 'invoices',
-      parent: updated as unknown as { id: string } & Record<string, unknown>,
-      linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+      invoiceId,
+      compute: (invoice, invoiceLoads) => {
+        const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
+        const updated: Invoice = {
+          ...withPayment,
+          ...(payment.method ? { paymentMethod: payment.method } : {}),
+          ...(payment.reference ? { paymentReference: payment.reference } : {}),
+        };
+        const allocations = allocatePaymentAcrossLoads(
+          invoice.amount || 0,
+          updated.paidAmount || 0,
+          invoiceLoads.map(load => ({ loadId: load.id, revenue: getLoadRevenue(load) }))
+        );
+        const isPaidInFull = updated.status === 'paid';
+        const paidAt = updated.paidAt || payment.date || new Date().toISOString();
+        return {
+          invoice: updated,
+          loadPatches: invoiceLoads.map(load => {
+            const alloc = allocations.find(a => a.loadId === load.id);
+            return {
+              id: load.id,
+              patch: {
+                paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
+                paymentReceived: isPaidInFull,
+                ...(isPaidInFull ? { paymentReceivedDate: paidAt, status: LoadStatus.Paid } : {}),
+              },
+            };
+          }),
+        };
+      },
     });
-
+    const updated = result.invoice;
     invoicesRef.current = invoicesRef.current.map(inv => (inv.id === invoiceId ? updated : inv));
     setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? updated : inv)));
-    if (linkedLoadDocs.length > 0) setLoads(nextLoads);
+    const fresh = new Map(result.loads.map(l => [l.id, l]));
+    if (fresh.size > 0) setLoads(prev => prev.map(l => fresh.get(l.id) ? { ...l, ...fresh.get(l.id)! } : l));
     return updated;
   };
 
