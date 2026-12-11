@@ -60,6 +60,21 @@ export function buildUnitOperatingRows(input: {
     const dispatcher = roundMoney(r.dispatcher), factoring = roundMoney(r.factoring);
     return { ...r, revenue, expenses, ooInsuranceRecovered, driver, dispatcher, factoring, net: roundMoney(revenue - expenses - driver - dispatcher - factoring) };
   });
+  // Each unit is rounded to the cent on its own, so the units can differ from the company
+  // P&L by a cent or two. That rounding (never more than a few cents) goes to Unassigned,
+  // so the units always add up exactly to the P&L.
+  const pnlNet = calculatePeriodFinancials(input).netProfit;
+  const unitsNet = rows.reduce((s, r) => s + Math.round(r.net * 100), 0);
+  const residualCents = Math.round(pnlNet * 100) - unitsNet;
+  if (residualCents !== 0 && Math.abs(residualCents) <= 5) {
+    let un = rows.find(r => r.id === 'unassigned');
+    if (!un) {
+      un = { id: 'unassigned', label: 'Unassigned', revenue: 0, ooInsuranceRecovered: 0, expenses: 0, driver: 0, dispatcher: 0, factoring: 0, loads: 0, miles: 0, net: 0 };
+      rows.push(un);
+    }
+    un.expenses = roundMoney(un.expenses - residualCents / 100);
+    un.net = roundMoney(un.net + residualCents / 100);
+  }
   const totals = rows.reduce((s,r) => ({
     revenue: roundMoney(s.revenue+r.revenue), expenses: roundMoney(s.expenses+r.expenses),
     driver: roundMoney(s.driver+r.driver), dispatcher: roundMoney(s.dispatcher+r.dispatcher),
