@@ -147,9 +147,13 @@ describe('04. Paid invoices and reverse load links', () => {
   ] as const)('refuses changing %s on a paid invoice', async (field, value) => {
     await assertFails(updateDoc(accountant('invoices/paid'), { [field]: value }));
   });
-  it('refuses paid invoice removal or replacement by an admin', async () => {
+  it('refuses paid invoice replacement; R2b-4: only an admin may delete a paid invoice (app confirms first)', async () => {
     await assertFails(setDoc(admin('invoices/paid'), { status: 'pending' }));
-    await assertFails(deleteDoc(admin('invoices/paid')));
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), tenant + '/invoices/paid-delete'), { status: 'paid', amount: 1000 });
+    });
+    await assertFails(deleteDoc(accountant('invoices/paid-delete')));
+    await assertSucceeds(deleteDoc(admin('invoices/paid-delete')));
   });
   it('prevents dropping final links via the load while preserving normal notes', async () => {
     await assertSucceeds(updateDoc(admin('loads/l'), { notes: 'POD filed' }));

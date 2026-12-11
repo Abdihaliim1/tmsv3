@@ -103,7 +103,9 @@ describe('20: screen controls match role permissions', () => {
     const onSubmit = vi.fn();
     const editingLoad = { ...load, status: LoadStatus.Delivered, isFactored: true, factoringFee: 30 };
     render(<AddLoadModal isOpen onClose={vi.fn()} onSubmit={onSubmit} editingLoad={editingLoad} />);
-    expect(screen.queryByRole('option', { name: 'INVOICED' })).toBeNull();
+    // R2b-4 (owner): the Invoiced status step is offered to a dispatcher again; the billing
+    // and factoring FIELDS stay out of the dispatcher's form and patch.
+    expect(screen.queryByRole('option', { name: 'INVOICED' })).not.toBeNull();
     expect(screen.queryByLabelText('Is Factored?')).toBeNull();
     const status = screen.getByLabelText('Status');
     fireEvent.change(screen.getByLabelText(/Origin City/), { target: { value: 'Cleveland' } });
@@ -157,15 +159,21 @@ describe('20: driver fuel reports', () => {
     for (const amount of ['0', '3000.01']) expect(validateDriverFuelReport({ ...row, amount })).toMatch(/amount/i);
   });
 
-  it('does not use an unrelated employee or open a report when unassigned', () => {
+  it('does not use an unrelated employee; R2b-4: a driver without a truck still reports, with no truck', async () => {
     data.employees = [{ ...me, linkedUserId: 'someone-else' }];
     const view = render(<DriverFuelReport />);
     expect(screen.queryByText('Report a fuel stop')).toBeNull();
     data.employees = [{ ...me, currentTruckId: '', truckId: '' }];
     view.rerender(<DriverFuelReport />);
-    expect(screen.queryByText('Report a fuel stop')).toBeNull();
-    expect(screen.getByText(/assign a truck/i)).toBeTruthy();
-    expect(data.addExpense).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Report a fuel stop'));
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'oh' } });
+    fireEvent.change(screen.getByLabelText('Gallons'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Amount ($)'), { target: { value: '350' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
+    await waitFor(() => expect(data.addExpense).toHaveBeenCalledTimes(1));
+    const sent = data.addExpense.mock.calls[0][0];
+    expect(sent).not.toHaveProperty('truckId');
+    expect(sent).not.toHaveProperty('truckNumber');
   });
 
   it('sends only the driver report fields and the currently assigned truck', async () => {

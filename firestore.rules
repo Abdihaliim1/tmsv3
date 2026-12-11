@@ -71,11 +71,16 @@ service cloud.firestore {
       let employee = get(/databases/$(database)/documents/tenants/$(tenantId)/employees/$(d.driverId)).data;
       let current = employee.get('currentTruckId', '');
       let assigned = current is string && current != '' ? current : employee.get('truckId', '');
-      let truck = /databases/$(database)/documents/tenants/$(tenantId)/trucks/$(d.truckId);
+      let hasTruck = assigned is string && assigned != '';
+      let truck = /databases/$(database)/documents/tenants/$(tenantId)/trucks/$(hasTruck ? assigned : 'none');
+      // With an assigned truck the report must name it. Without one (owner rule, R2b-4) the
+      // driver still reports fuel, with no truck on the report.
       return employee.get('linkedUserId', '') == request.auth.uid &&
-        d.truckId == assigned && exists(truck) &&
-        (!('truckNumber' in d) ||
-          d.truckNumber == get(truck).data.get('number', get(truck).data.get('truckNumber', ''))) &&
+        (hasTruck
+          ? (d.get('truckId', '') == assigned && exists(truck) &&
+             (!('truckNumber' in d) ||
+               d.truckNumber == get(truck).data.get('number', get(truck).data.get('truckNumber', ''))))
+          : (d.get('truckId', '') == '' && !('truckNumber' in d))) &&
         (d.get('paidBy', 'company') == 'company' ||
           (d.paidBy == 'owner_operator' && employee.get('type', '') == 'OwnerOperator'));
     }
@@ -94,7 +99,7 @@ service cloud.firestore {
         d.amount is number && d.amount > 0 && d.amount <= 3000 &&
         validFuelDate(d.date) && d.state is string && d.state.matches('^[A-Z]{2}$') &&
         d.driverId is string && d.driverId.matches('^[^/]+$') &&
-        d.truckId is string && d.truckId.matches('^[^/]+$') &&
+        d.get('truckId', '') is string && d.get('truckId', '').matches('^[^/]*$') &&
         ownFuelTruck(tenantId, d);
     }
     // A month is closed when the company profile lists it in closedMonths.
@@ -154,9 +159,12 @@ service cloud.firestore {
       return exists(parent) && get(parent).data.get('status', '') != 'paid' && !existsAfter(parent);
     }
     function allowedLoadMove(tenantId, role, oldStatus, newStatus) {
+      // R2b-4 (owner): a dispatcher may still move Delivered to Invoiced and Invoiced to Paid
+      // on the status list (billing and payment FIELDS stay admin/accountant only), and an
+      // accountant may move Invoiced or Paid back to Delivered (invoice removed).
       return oldStatus == newStatus ||
-        (billingStep(oldStatus, newStatus) &&
-          (role != 'dispatcher' || !(newStatus in ['invoiced', 'paid']))) ||
+        billingStep(oldStatus, newStatus) ||
+        (role in ['admin', 'accountant'] && (oldStatus + '>' + newStatus) in ['invoiced>delivered', 'paid>delivered']) ||
         (role in ['admin', 'dispatcher'] && (
           (oldStatus + '>' + newStatus) in [
             'available>dispatched', 'available>cancelled', 'dispatched>in_transit',
@@ -498,10 +506,11 @@ service cloud.firestore {
         canAccessTenant(tenantId, request.auth.uid) &&
         resource.data.get('status', '') != 'paid' &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
+      // Only admins delete. A paid invoice too: the app asks for confirmation first
+      // (owner rule, R2b-4); edits to a paid invoice stay refused.
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        resource.data.get('status', '') != 'paid' &&
-        isAdmin(tenantId, request.auth.uid); // Only admins can delete
+        isAdmin(tenantId, request.auth.uid);
     }
     
     // Settlements

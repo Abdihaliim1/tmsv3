@@ -49,7 +49,7 @@ const DriverFuelReport: React.FC = () => {
   const isOO = me.type === 'OwnerOperator';
 
   const save = async () => {
-    if (!myTruck || saving || uploading) return;
+    if (saving || uploading) return;
     const problem = validateDriverFuelReport(form);
     if (problem) { setError(problem); return; }
     setSaving(true);
@@ -66,8 +66,9 @@ const DriverFuelReport: React.FC = () => {
         ...(form.city.trim() && { vendor: form.city.trim() }),
         driverId: me.id,
         driverName: `${me.firstName || ''} ${me.lastName || ''}`.trim(),
-        truckId: myTruck.id,
-        ...(myTruck.number && { truckNumber: myTruck.number }),
+        // R2b-4 (owner): a driver without an assigned truck can still report fuel.
+        ...(myTruck && { truckId: myTruck.id }),
+        ...(myTruck?.number && { truckNumber: myTruck.number }),
         paidBy: isOO ? form.paidBy : 'company',
         ...(form.receipt && { receipt: form.receipt }),
         status: 'pending',
@@ -103,11 +104,9 @@ const DriverFuelReport: React.FC = () => {
           <h2 className="text-lg font-bold text-slate-900">Fuel stops</h2>
           <p className="text-sm text-slate-500">Report every fill with state and gallons, for IFTA.</p>
         </div>
-        {myTruck ? <button type="button" onClick={() => { setError(null); setOpen(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg flex items-center gap-2">
+        <button type="button" onClick={() => { setError(null); setOpen(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg flex items-center gap-2">
           <Fuel size={16} /> Report a fuel stop
-        </button> : (
-          <p className="text-sm text-slate-600">Ask dispatch to assign a truck before reporting fuel.</p>
-        )}
+        </button>
       </div>
       {mine.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-100 text-sm" aria-label="My recent fuel reports">
@@ -121,7 +120,7 @@ const DriverFuelReport: React.FC = () => {
           ))}
         </ul>
       )}
-      {open && myTruck && (
+      {open && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div role="dialog" aria-modal="true" aria-label="Report a fuel stop" className="bg-white rounded-xl w-full max-w-md p-5 space-y-3 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center">

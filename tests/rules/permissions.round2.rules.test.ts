@@ -62,6 +62,13 @@ beforeAll(async () => {
 
 afterAll(async () => { await env?.cleanup(); });
 
+// R2b-4: a fresh load per check, so status changes do not leak into later checks.
+const fresh = async (id: string, status: string) => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), tenant + '/loads/' + id), { ...open, status });
+  });
+};
+
 describe('Load permissions at the database boundary', () => {
   it('accepts booking defaults and the normal dispatch, document, billing and payment flow', async () => {
     const dispatch = load('dispatcher', 'journey');
@@ -82,7 +89,8 @@ describe('Load permissions at the database boundary', () => {
     }));
     await assertSucceeds(updateDoc(acct, { factoringStatus: 'funded', actualReceived: 975 }));
     await assertSucceeds(updateDoc(acct, { status: 'paid', paymentReceived: true }));
-    await assertFails(updateDoc(acct, { status: 'delivered' }));
+    // R2b-4 (owner): the accountant may move Paid back to Delivered (invoice removed).
+    await assertSucceeds(updateDoc(acct, { status: 'delivered' }));
   });
 
   it.each(['admin', 'dispatcher'] as const)('%s cannot create a terminal load or skip the lifecycle', async role => {
@@ -129,18 +137,24 @@ describe('Load permissions at the database boundary', () => {
     await assertSucceeds(updateDoc(acct, { status: 'paid', paymentReceived: true }));
   });
 
-  it('does not permit a status-only reversal of a paid or invoiced load', async () => {
-    for (const role of ['admin', 'accountant', 'dispatcher'] as const) {
-      for (const before of ['invoiced', 'paid']) {
-        await assertFails(updateDoc(load(role, before), { status: 'delivered' }));
+  it('R2b-4: admin and accountant may move Invoiced or Paid back to Delivered; a dispatcher may not', async () => {
+    for (const before of ['invoiced', 'paid']) {
+      await fresh('rev-' + before, before);
+      await assertFails(updateDoc(load('dispatcher', 'rev-' + before), { status: 'delivered' }));
+      for (const role of ['admin', 'accountant'] as const) {
+        await fresh('rev-' + role + before, before);
+        await assertSucceeds(updateDoc(load(role, 'rev-' + role + before), { status: 'delivered' }));
       }
     }
   });
 
   it('blocks dispatcher billing and settlement fields at creation and on updates', async () => {
     const dispatcher = load('dispatcher', 'delivered');
-    await assertFails(updateDoc(dispatcher, { status: 'invoiced' }));
-    await assertFails(updateDoc(load('dispatcher', 'invoiced'), { status: 'paid' }));
+    // R2b-4 (owner): the status steps stay open to a dispatcher; the billing fields below do not.
+    await fresh('disp-step-1', 'delivered');
+    await fresh('disp-step-2', 'invoiced');
+    await assertSucceeds(updateDoc(load('dispatcher', 'disp-step-1'), { status: 'invoiced' }));
+    await assertSucceeds(updateDoc(load('dispatcher', 'disp-step-2'), { status: 'paid' }));
     for (const patch of [
       { invoiceId: 'i' }, { paymentReceived: true }, { factoringStatus: 'funded' },
       { actualReceived: 700 }, { settlementId: 's' }, { dispatcherPaid: true },

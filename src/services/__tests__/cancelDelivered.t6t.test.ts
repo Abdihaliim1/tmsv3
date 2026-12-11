@@ -14,9 +14,8 @@ describe('T6t Delivered to Cancelled is admin only (owner rule)', () => {
       expect(getAllowedLoadStatusOptions('delivered', role)).not.toContain('cancelled');
     }
   });
-  it('a dispatcher may cancel in transit but cannot bypass billing', () => {
+  it('other moves are unchanged for a dispatcher', () => {
     expect(canTransitionLoadStatus('in_transit', 'cancelled', 'dispatcher').ok).toBe(true);
-    expect(canTransitionLoadStatus('delivered', 'invoiced', 'dispatcher').ok).toBe(false);
-    expect(canTransitionLoadStatus('invoiced', 'paid', 'dispatcher').ok).toBe(false);
+    expect(canTransitionLoadStatus('delivered', 'invoiced', 'dispatcher').ok).toBe(true);
   });
 });
