@@ -62,17 +62,17 @@ const Expenses: React.FC = () => {
     }
   };
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
+  // An upload may finish after the user cancels or starts another draft.
+  const pendingReceipt = React.useRef<symbol | null>(null);
+  const saving = React.useRef(false);
+  useEffect(() => () => { pendingReceipt.current = null; }, []);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const expenseDialogRef = React.useRef<HTMLDivElement>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const { errors: expenseFieldErrors, validate: validateExpenseFields, clear: clearExpenseFieldErrors } = useFormErrors();
   React.useEffect(() => { if (!isAddModalOpen && !isEditModalOpen) clearExpenseFieldErrors(); }, [isAddModalOpen, isEditModalOpen, clearExpenseFieldErrors]);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
-  useModalKeyboard(isAddModalOpen || isEditModalOpen, () => {
-    setIsAddModalOpen(false);
-    setIsEditModalOpen(false);
-    setEditingExpenseId(null);
-  }, expenseDialogRef);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -237,6 +237,17 @@ const Expenses: React.FC = () => {
     setSelectedTruckId('');
     setSelectedLoadId('');
   };
+
+  const cancelDraft = () => {
+    if (saving.current) return;
+    pendingReceipt.current = null;
+    setUploadingReceipt(false);
+    setIsAddModalOpen(false);
+    setIsEditModalOpen(false);
+    setEditingExpenseId(null);
+    resetForm();
+  };
+  useModalKeyboard(isAddModalOpen || isEditModalOpen, cancelDraft, expenseDialogRef);
 
   const periodBounds = useMemo((): { start: Date | null; end: Date | null; label: string } => {
     const now = new Date();
@@ -684,20 +695,14 @@ const Expenses: React.FC = () => {
 
       {/* Add/Edit Expense Modal */}
       {(isAddModalOpen || isEditModalOpen) && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => {
-          setIsAddModalOpen(false);
-          setIsEditModalOpen(false);
-          setEditingExpenseId(null);
-        }}>
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={cancelDraft}>
           <div ref={expenseDialogRef} role="dialog" aria-modal="true" aria-label={isEditModalOpen ? 'Edit Expense' : 'Add New Expense'} className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-xl">
               <h2 className="text-lg font-semibold text-slate-900">{isEditModalOpen ? 'Edit Expense' : 'Add New Expense'}</h2>
               <button 
-                onClick={() => {
-                  setIsAddModalOpen(false);
-                  setIsEditModalOpen(false);
-                  setEditingExpenseId(null);
-                }}
+                onClick={cancelDraft}
+                disabled={savingExpense}
+                aria-label="Close expense dialog"
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <X size={20} />
@@ -705,6 +710,7 @@ const Expenses: React.FC = () => {
             </div>
             <form noValidate onSubmit={async (e) => {
               e.preventDefault();
+              if (pendingReceipt.current || saving.current) return;
               // Field errors show in the dialog, not as the browser's pop-up.
               if (!validateExpenseFields(e.currentTarget)) return;
               const amount = Number(formData.amount);
@@ -738,6 +744,8 @@ const Expenses: React.FC = () => {
                 category: formData.category || formData.type || 'other',
               };
               const assignment = buildAssignmentFields();
+              saving.current = true;
+              setSavingExpense(true);
               try {
                 if (isEditModalOpen && editingExpenseId) {
                   const previousReceipt = expenses.find(expense => expense.id === editingExpenseId)?.receipt;
@@ -761,6 +769,9 @@ const Expenses: React.FC = () => {
                 resetForm();
               } catch (err) {
                 alertOnce(err, err instanceof Error ? err.message : 'Failed to save expense.');
+              } finally {
+                saving.current = false;
+                setSavingExpense(false);
               }
             }} className="p-6 space-y-6">
               <FormErrorSummary errors={expenseFieldErrors} />
@@ -933,10 +944,10 @@ const Expenses: React.FC = () => {
                 <input id="expense-receipt-optional"
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
-                  disabled={uploadingReceipt}
+                  disabled={uploadingReceipt || savingExpense}
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (!file) return;
+                    if (!file || saving.current || pendingReceipt.current) return;
                     const mimeOk = ALLOWED_RECEIPT_TYPES.has(file.type)
                       || /\.(jpe?g|png|webp|gif|pdf)$/i.test(file.name);
                     if (!mimeOk || file.type === 'text/plain') {
@@ -944,6 +955,8 @@ const Expenses: React.FC = () => {
                       e.target.value = '';
                       return;
                     }
+                    const upload = Symbol();
+                    pendingReceipt.current = upload;
                     setUploadingReceipt(true);
                     try {
                       const tenant = activeTenantId || 'default';
@@ -951,14 +964,21 @@ const Expenses: React.FC = () => {
                       const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${safeName}`;
                       const storageRef = ref(storage, path);
                       await uploadBytes(storageRef, file, { contentType: file.type || 'application/octet-stream' });
+                      if (pendingReceipt.current !== upload) return;
                       const url = await getDownloadURL(storageRef);
-                      setFormData({ ...formData, receipt: url });
+                      if (pendingReceipt.current === upload) {
+                        setFormData(current => ({ ...current, receipt: url }));
+                      }
                     } catch (err) {
+                      if (pendingReceipt.current !== upload) return;
                       console.error('Receipt upload failed:', err);
                       alert('Receipt upload failed. Please try again with an image or PDF.');
                       e.target.value = '';
                     } finally {
-                      setUploadingReceipt(false);
+                      if (pendingReceipt.current === upload) {
+                        pendingReceipt.current = null;
+                        setUploadingReceipt(false);
+                      }
                     }
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -992,19 +1012,16 @@ const Expenses: React.FC = () => {
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsAddModalOpen(false);
-                    setIsEditModalOpen(false);
-                    setEditingExpenseId(null);
-                    resetForm();
-                  }}
+                  onClick={cancelDraft}
+                  disabled={savingExpense}
                   className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn-primary px-4 py-2 rounded-lg transition-colors"
+                  disabled={uploadingReceipt || savingExpense}
+                  className="btn-primary px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
                 >
                   {isEditModalOpen ? 'Update Expense' : 'Save Expense'}
                 </button>
