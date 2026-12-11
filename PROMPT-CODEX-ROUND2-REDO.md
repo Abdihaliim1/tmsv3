@@ -15,7 +15,7 @@ current `rules/t6t`. You may cherry pick your own commits as a start.
   value. If you believe one must change, stop and ask the owner first.
 - Write `FIXES-CODEX.md` (it was asked for and is missing): per fix, what changed, the test,
   the undo result.
-- No em dashes anywhere, including UI text (Loads.tsx added `'—'` as an empty placeholder).
+- No em dashes anywhere, including UI text (Loads.tsx added the long dash character as an empty placeholder; use a plain hyphen or leave it blank).
 
 ## What must change before this can merge
 
