@@ -60,7 +60,8 @@ describe('02: company files use live Firestore memberships', () => {
     expect((await getMetadata(file('storage-a'))).size).toBe(bytes.length);
   });
 
-  it.each(['storage-b', 'storage-stranger', 'storage-inactive', 'storage-mismatch', 'storage-viewer', null])(
+  // R2b-3: storage-viewer moved to its own test below: it may open the BOL (read only).
+  it.each(['storage-b', 'storage-stranger', 'storage-inactive', 'storage-mismatch', null])(
     'denies receipt and load access for %s, including signed-in nonmembers', async uid => {
       await denied(listAll(file(uid, receipts)));
       await denied(uploadBytes(file(uid, `${receipts}/new.pdf`), bytes, pdf));
@@ -74,6 +75,17 @@ describe('02: company files use live Firestore memberships', () => {
       }
     },
   );
+
+  it('R2b-3: a viewer opens operating documents only, never receipts, and changes nothing', async () => {
+    const uid = 'storage-viewer';
+    await denied(getBytes(file(uid, receipt)));
+    await denied(listAll(file(uid, receipts)));
+    expect(new Uint8Array(await getBytes(file(uid, bol)))).toEqual(bytes);
+    const target = file(uid, bol);
+    await denied(uploadBytes(target, bytes, pdf));
+    await denied(updateMetadata(target, { contentType: 'application/pdf' }));
+    await denied(deleteObject(target));
+  });
 
   it('rejects a 30 MiB object on both upload and replacement', async () => {
     const oversized = new Uint8Array(30 * 1024 * 1024);

@@ -60,7 +60,10 @@ service firebase.storage {
       function financial() {
         return collection in ['invoices', 'settlements'];
       }
-      allow get: if (operations() && allowed(tenantId, ['admin', 'dispatcher', 'accountant']))
+      // Operations documents (rate confirmation, BOL, POD, truck papers) can be opened by
+      // every member of the company, as the load data itself can (R2b-3: drivers lost their
+      // BOLs). Invoice and settlement files stay with admins and accountants.
+      allow get: if (operations() && allowed(tenantId, ['admin', 'dispatcher', 'accountant', 'driver', 'viewer']))
         || (financial() && allowed(tenantId, ['admin', 'accountant']));
       allow create, update: if validFile(fileName)
         && ((operations() && allowed(tenantId, ['admin', 'dispatcher']))
