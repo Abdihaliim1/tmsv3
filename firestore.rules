@@ -527,7 +527,10 @@ service cloud.firestore {
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        settlementUpdateOk() && settlementNetOk() &&
+        // Processed to paid changes no money (settlementUpdateOk allows only payment details),
+        // so a settlement processed before today's net check can still be paid (R2b-5).
+        settlementUpdateOk() &&
+        (resource.data.get('status', 'pending') == 'processed' || settlementNetOk()) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&

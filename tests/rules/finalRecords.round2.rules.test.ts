@@ -124,7 +124,8 @@ describe('04. Finalize only recorded advances or nonnegative pay', () => {
     }));
     await assertFails(updateDoc(accountant('settlements/pending'), { netPay: -1, carryForwardAmount: 0 }));
     await assertFails(updateDoc(admin('settlements/legacy-negative'), { status: 'processed' }));
-    await assertFails(updateDoc(admin('settlements/legacy-processed'), paid));
+    // R2b-5: an old processed settlement is not stuck: paying it changes no money.
+    await assertSucceeds(updateDoc(admin('settlements/legacy-processed'), paid));
   });
   it.each([
     ['partial coverage', { deductions: { cashAdvance: 1, other: 299 }, manualEntries: { cashAdvance: 1, other: 299 } }],
