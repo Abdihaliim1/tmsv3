@@ -1,0 +1,24 @@
+{
+  "build": "5561a66",
+  "project": "demo-l10-refusal",
+  "backup": "emulator-data-backup-2026-12-08-pre-restart",
+  "testLoad": "O2-01-09",
+  "eligibleCount": 10,
+  "initialStatus": "dispatched",
+  "initialFeeAbsent": true,
+  "trigger": "Enter in unmodified Load Number field with TONU selected, no Save button clicked",
+  "browserEvent": {
+    "at": "2026-12-11T21:32:57.846Z",
+    "type": "alert",
+    "message": "Enter the TONU fee first",
+    "origin": "http://127.0.0.1:14442"
+  },
+  "editRemainedOpen": true,
+  "canceled": true,
+  "finalStatus": "dispatched",
+  "finalFeeAbsent": true,
+  "documentIdentical": true,
+  "updateTimeIdentical": true,
+  "documentsCompared": 100,
+  "allIdentical": true
+}
