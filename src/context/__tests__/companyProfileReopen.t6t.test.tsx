@@ -16,6 +16,8 @@ vi.mock('firebase/firestore', () => {
     doc: () => ({}),
     getDoc: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(store.data)) }),
     setDoc: async (_ref: unknown, value: any, opts?: { merge?: boolean; mergeFields?: string[] }) => {
+      // Like Firestore: undefined anywhere is refused.
+      if (JSON.stringify(value, (_k, v) => (v === undefined ? '__UNDEF__' : v)).includes('__UNDEF__')) throw new Error('Unsupported field value: undefined');
       if (opts?.mergeFields) { for (const f of opts.mergeFields) store.data[f] = JSON.parse(JSON.stringify(value[f])); }
       else if (opts?.merge) store.data = deepMerge(store.data, JSON.parse(JSON.stringify(value)));
       else store.data = JSON.parse(JSON.stringify(value));
@@ -38,5 +40,14 @@ describe('T6t reopening a closed month is saved (tester: January closed again af
     await act(async () => { await ctx.updateCompanyProfile({ closedMonths: next }); });
     expect(Object.keys(store.data.closedMonths)).toEqual(['2026-02']);
     expect(store.data.companyName).toBe('Co');
+  });
+  it('closing a month with no note is saved (an undefined note used to make the save fail silently)', async () => {
+    store.data = { companyName: 'Co' };
+    let ctx: any;
+    const Grab = () => { ctx = useCompany(); return null; };
+    render(<CompanyProvider><Grab /></CompanyProvider>);
+    await waitFor(() => expect(ctx?.companyProfile.companyName).toBe('Co'));
+    await act(async () => { await ctx.updateCompanyProfile({ closedMonths: { '2026-10': { closedAt: 'x', closedBy: 'a', note: undefined } } }); });
+    expect(store.data.closedMonths).toEqual({ '2026-10': { closedAt: 'x', closedBy: 'a' } });
   });
 });
