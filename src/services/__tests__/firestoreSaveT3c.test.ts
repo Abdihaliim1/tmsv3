@@ -67,14 +67,29 @@ describe('T3c Firestore save payloads', () => {
     expect(h.txSetMock).not.toHaveBeenCalled();
   });
 
-  it('skips the version check when no form version is passed', async () => {
-    await updateDocumentWithVersion('t1', 'loads', { id: 'l1', updatedAt: 'v2' } as never);
+  it('refuses an unversioned edit when the server already has a version', async () => {
+    await expect(updateDocumentWithVersion('t1', 'loads', { id: 'l1', updatedAt: 'v2' }))
+      .rejects.toThrow('changed by someone else');
+    expect(h.txSetMock).not.toHaveBeenCalled();
+  });
+
+  it('permits the first version on a legacy record, without recreating a missing load', async () => {
+    h.cloudData.value = { rate: 1000 };
+    await updateDocumentWithVersion('t1', 'loads', { id: 'l1', updatedAt: 'v2' });
+    h.cloudData.value = null;
+    await expect(updateDocumentWithVersion('t1', 'loads', { id: 'l1', updatedAt: 'v3' }))
+      .rejects.toThrow();
     expect(h.txSetMock).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to a normal save when the transaction is offline', async () => {
+  it('does not queue a blind overwrite offline and checks for changes on retry', async () => {
     h.offline.value = true;
-    await updateDocumentWithVersion('t1', 'loads', { id: 'l1' } as never, 'v1');
-    expect(h.setDocMock).toHaveBeenCalledTimes(1);
+    const save = () => updateDocumentWithVersion('t1', 'loads', { id: 'l1', updatedAt: 'v2' }, 'v1');
+    await expect(save()).rejects.toThrow();
+    expect(h.setDocMock).not.toHaveBeenCalled();
+    h.offline.value = false;
+    h.cloudData.value = { updatedAt: 'other' };
+    await expect(save()).rejects.toThrow('changed by someone else');
+    expect(h.txSetMock).not.toHaveBeenCalled();
   });
 });

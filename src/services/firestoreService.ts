@@ -5,7 +5,7 @@
  * Data is stored at: tenants/{tenantId}/{collection}/{docId}
  */
 
-import { assertCurrentVersion, ssnLast4 } from './dataSafety';
+import { STALE_RECORD_MESSAGE, ssnLast4 } from './dataSafety';
 import {
   collection,
   doc,
@@ -185,7 +185,7 @@ export async function updateDocument(
 
     const cleanUpdates = removeUndefinedValues({
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt: (collectionName === 'loads' && updates.updatedAt) || new Date().toISOString(),
     });
 
     await updateDoc(docRef, cleanUpdates);
@@ -334,7 +334,7 @@ export async function batchPatchLoads(
           docRef,
           removeUndefinedValues({
             ...updates,
-            updatedAt: new Date().toISOString(),
+            updatedAt: updates.updatedAt || new Date().toISOString(),
           }) as Record<string, unknown>
         );
       });
@@ -358,7 +358,17 @@ export async function batchPatchLoads(
 // Type-specific loaders
 // =============================================
 
-export const loadLoads = (tenantId: string) => loadCollection<Load>(tenantId, 'loads');
+// Uploads use Firestore server timestamps. Keep the same version format after refresh and reload.
+function readVersion(value: unknown): string | undefined {
+  const timestamp = value as { toDate?: () => Date };
+  if (typeof timestamp?.toDate === 'function') return timestamp.toDate().toISOString();
+  return value == null ? undefined : String(value);
+}
+
+export async function loadLoads(tenantId: string): Promise<Load[]> {
+  const loads = await loadCollection<Load>(tenantId, 'loads');
+  return loads.map(load => ({ ...load, updatedAt: readVersion(load.updatedAt) }));
+}
 export const loadInvoices = (tenantId: string) => loadCollection<Invoice>(tenantId, 'invoices');
 export const loadSettlements = (tenantId: string) => loadCollection<Settlement>(tenantId, 'settlements');
 export const loadEmployees = (tenantId: string) => loadCollection<Employee>(tenantId, 'employees');
@@ -417,15 +427,16 @@ export async function updateDocumentWithVersion<T extends { id: string; updatedA
   try {
     await runTransaction(db, async transaction => {
       const snapshot = await transaction.get(ref);
-      const current = snapshot.exists() ? (snapshot.data() as T) : null;
-      if (expectedUpdatedAt !== undefined) assertCurrentVersion(current?.updatedAt, expectedUpdatedAt);
+      // A versionless legacy load can be upgraded only while it is still versionless.
+      if (!snapshot.exists() || readVersion(snapshot.data().updatedAt) !== expectedUpdatedAt) {
+        throw new Error(STALE_RECORD_MESSAGE);
+      }
       transaction.set(ref, payload, { merge: true });
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message.toLowerCase() : '';
-    if (error && typeof error === 'object' && ((error as { code?: string }).code === 'unavailable' || message.includes('offline'))) {
-      await setDoc(ref, payload, { merge: true });
-      return;
+    // A blind queued write could undo a newer rate after reconnecting.
+    if ((error as { code?: string })?.code === 'unavailable' || (error instanceof Error && /offline/i.test(error.message))) {
+      throw new Error('Could not verify this load. Reconnect and reload before trying again.');
     }
     throw error;
   }
@@ -565,11 +576,10 @@ export const deletePlannedLoad = (tenantId: string, id: string) => deleteDocumen
 /** Fetch one load, for example after a document upload changed it on the server. */
 export async function getLoadById(tenantId: string, id: string): Promise<Load | null> {
   const snap = await getDoc(getDocRef(tenantId, 'loads', id));
+  if (snap.metadata?.fromCache) throw new Error('Could not verify the latest load.');
   if (!snap.exists()) return null;
   const data = snap.data() as Record<string, unknown>;
-  const ts = data.updatedAt as { toDate?: () => Date } | undefined;
-  // The upload writes a server timestamp; the app keeps updatedAt as text.
-  const updatedAt = ts && typeof ts.toDate === 'function' ? ts.toDate().toISOString() : data.updatedAt;
+  const updatedAt = readVersion(data.updatedAt);
   return { ...data, updatedAt, id: snap.id } as Load;
 }
 
@@ -625,10 +635,10 @@ export async function commitParentWithLinkedLoads(params: {
   );
 
   for (const load of linkedLoads) {
-    batch.set(
+    // Link patches require an existing load. A missing load must fail the whole batch.
+    batch.update(
       getDocRef(tenantId, 'loads', load.id),
-      removeUndefinedValues({ ...load, updatedAt: now }),
-      { merge: true }
+      removeUndefinedValues({ ...load, updatedAt: load.updatedAt || now })
     );
   }
 

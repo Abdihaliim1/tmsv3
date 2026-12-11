@@ -91,7 +91,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
         };
       }
 
-      await updateLoad(load.id, updates);
+      await updateLoad(load.id, { ...updates, updatedAt: load.updatedAt });
 
       if (onAssign && driver) {
         onAssign(selectedDriverId, `${driver.firstName} ${driver.lastName}`);
