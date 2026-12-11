@@ -1,4 +1,10 @@
 import { parseCsv } from './importCsv';
+import { IFTA_STATES } from './iftaRates';
+
+// Providers can include Canadian provinces or US jurisdictions outside the
+// default rate table. Their rates still need to be supplied before filing.
+const jurisdictions = new Set([...IFTA_STATES, 'AK', 'HI', 'DC',
+  'AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT']);
 
 /**
  * Fuel card statement import (EFS, Comdata, WEX, TCS and similar CSV exports).
@@ -57,16 +63,15 @@ function findColumns(header: string[]): Record<string, number> {
 /** MM/DD/YYYY, M/D/YY, YYYY-MM-DD, with or without a time. */
 export function toIsoDate(raw: string): string | null {
   const s = raw.trim().split(/[ T]/)[0];
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/.exec(s);
-  if (m) {
-    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
-    const mo = Number(m[1]); const d = Number(m[2]);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  }
-  return null;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/.exec(s);
+  if (!iso && !us) return null;
+  const year = iso ? Number(iso[1]) : Number(us[3]) + (us[3].length === 2 ? 2000 : 0);
+  const month = Number(iso ? iso[2] : us[1]);
+  const day = Number(iso ? iso[3] : us[2]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
 }
 
 const num = (raw: string) => {
@@ -74,13 +79,15 @@ const num = (raw: string) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-/** Diesel lines count; DEF, reefer, oil, cash and fees do not. An empty product column means fuel. */
+/** Explicit products must identify road diesel. Some diesel-only cards omit this column. */
 export function isDieselProduct(product: string): { ok: boolean; reason?: string } {
   const p = product.toLowerCase();
-  if (!p.trim()) return { ok: true };
   if (/\bdef\b|exhaust fluid/.test(p)) return { ok: false, reason: 'DEF is not fuel for IFTA' };
   if (/reefer|rfr|off.?road|dyed/.test(p)) return { ok: false, reason: 'Reefer or off-road fuel is not road fuel for IFTA' };
   if (/cash|advance|fee|oil|scale|parking|wash|tire|food|merch/.test(p)) return { ok: false, reason: `Not fuel (${product.trim()})` };
+  if (!/\b(diesel|ulsd|dsl|dsl2|d2|b5|b10|b20|biodiesel)\b/.test(p) || /\b(gasoline|gas|petrol|unleaded|additive|treatment|filter|antigel)\b/.test(p)) {
+    return { ok: false, reason: 'Review fuel product: ' + (product.trim() || 'missing product') };
+  }
   return { ok: true };
 }
 
@@ -103,14 +110,15 @@ export function parseFuelCardCsv(text: string): FuelCardParse {
   for (let i = headerAt + 1; i < all.length; i++) {
     const r = all[i];
     const rowNo = i + 1;
-    const product = get(r, 'product');
-    const dieselCheck = isDieselProduct(product);
-    if (!dieselCheck.ok) { skipped.push({ row: rowNo, reason: dieselCheck.reason! }); continue; }
     if (/^total/i.test(get(r, 'date')) || /^total/i.test(r[0] || '')) { skipped.push({ row: rowNo, reason: 'Total line' }); continue; }
+    const product = get(r, 'product');
+    const dieselCheck = 'product' in cols ? isDieselProduct(product) : { ok: true };
+    if (!dieselCheck.ok) { skipped.push({ row: rowNo, reason: dieselCheck.reason! }); continue; }
     const date = toIsoDate(get(r, 'date'));
     if (!date) { skipped.push({ row: rowNo, reason: `Date not readable: "${get(r, 'date')}"` }); continue; }
     const state = get(r, 'state').toUpperCase();
     if (!/^[A-Z]{2}$/.test(state)) { skipped.push({ row: rowNo, reason: `State must be 2 letters: "${get(r, 'state')}"` }); continue; }
+    if (!jurisdictions.has(state)) { skipped.push({ row: rowNo, reason: 'Unknown state or province: ' + state }); continue; }
     const gallons = num(get(r, 'gallons'));
     if (!(gallons > 0)) { skipped.push({ row: rowNo, reason: `Gallons missing or not more than 0: "${get(r, 'gallons')}"` }); continue; }
     const amount = num(get(r, 'amount'));

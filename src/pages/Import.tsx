@@ -1,4 +1,4 @@
-import { importedExpenseExtras } from '../services/importCsv';
+import { importedExpenseExtras, MAX_CSV_BYTES } from '../services/importCsv';
 import { stripCsvGuard } from '../services/dataSafety';
 import { isDuplicateLoadNumber, duplicateSkipResult } from '../services/importDuplicates';
 import { defaultExpenseDate } from '../utils/dateOnly';
@@ -94,9 +94,8 @@ const Import: React.FC = () => {
   };
 
   const handleFiles = (files: File[]) => {
-    const validFiles = files.filter(f => f.name.toLowerCase().endsWith('.csv'));
-    const rejected = files.filter(f => !f.name.toLowerCase().endsWith('.csv'));
-    if (rejected.length) alert('CSV only. Excel files are not supported.');
+    const validFiles = files.filter(f => f.name.toLowerCase().endsWith('.csv') && f.size <= MAX_CSV_BYTES);
+    if (validFiles.length < files.length) alert('Only CSV files up to 50 MB can be imported. Other files were skipped.');
     if (validFiles.length) setSelectedFiles(prev => [...prev, ...validFiles]);
   };
 
@@ -108,7 +107,7 @@ const Import: React.FC = () => {
         try {
           const text = e.target?.result as string;
           
-          if (file.name.endsWith('.csv')) {
+          if (file.name.toLowerCase().endsWith('.csv')) {
             const data = csvRowsToObjects(text).map(row =>
               Object.fromEntries(Object.entries(row).map(([k, v]) => [k, stripCsvGuard(v)]))
             );
@@ -128,7 +127,7 @@ const Import: React.FC = () => {
       
       reader.onerror = reject;
       
-      if (file.name.endsWith('.csv')) {
+      if (file.name.toLowerCase().endsWith('.csv')) {
         reader.readAsText(file);
       } else {
         reader.readAsBinaryString(file);

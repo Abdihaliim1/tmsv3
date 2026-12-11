@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { MAX_CSV_BYTES } from '../services/importCsv';
 import { useTMS } from '../context/TMSContext';
 import { parseFuelCardCsv, splitNewFuelRows, FuelCardParse, FuelCardRow } from '../services/fuelCardImport';
 
@@ -12,6 +13,8 @@ import { parseFuelCardCsv, splitNewFuelRows, FuelCardParse, FuelCardRow } from '
 const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { expenses, trucks, drivers, addExpense } = useTMS();
   const [parsed, setParsed] = useState<FuelCardParse | null>(null);
+  const readVersion = React.useRef(0);
+  const [fileError, setFileError] = useState('');
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ added: number; failed: Array<{ row: number; reason: string }> } | null>(null);
@@ -30,13 +33,25 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   const readFile = async (file: File | undefined) => {
     if (!file) return;
+    const version = ++readVersion.current;
     setResult(null);
+    setParsed(null);
+    setFileError('');
     setFileName(file.name);
+    if (file.size > MAX_CSV_BYTES) {
+      setFileError('This statement exceeds 50 MB. Split it into smaller files and try again.');
+      return;
+    }
     if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') {
       setParsed({ rows: [], skipped: [], missingColumns: ['a CSV file (in Excel: File > Save As > CSV)'] });
       return;
     }
-    setParsed(parseFuelCardCsv(await file.text()));
+    try {
+      const contents = await file.text();
+      if (readVersion.current === version) setParsed(parseFuelCardCsv(contents));
+    } catch {
+      if (readVersion.current === version) setFileError('Could not read this statement. Check the CSV file and try again.');
+    }
   };
 
   const importRows = async () => {
@@ -78,9 +93,10 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           with its state and gallons for IFTA. DEF, reefer fuel, cash advances and fees are skipped. Lines imported before are not added twice.
         </p>
         <label className="block text-sm font-medium">Statement file (CSV)
-          <input type="file" accept=".csv,text/csv" onChange={e => void readFile(e.target.files?.[0])} className="mt-1 block w-full text-sm" />
+          <input type="file" disabled={busy} accept=".csv,text/csv" onChange={e => void readFile(e.target.files?.[0])} className="mt-1 block w-full text-sm" />
         </label>
 
+        {fileError && <p role="alert" className="text-sm text-red-700">{fileError}</p>}
         {parsed && parsed.missingColumns.length > 0 && (
           <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3">
             {fileName}: could not find {parsed.missingColumns.join(', ')}. The file needs columns for date, state, gallons and amount.
