@@ -641,10 +641,16 @@ export async function deleteSettlementWithUnlink(params: {
     loadId: string;
     fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
   }>;
+  /** Company expenses this settlement took back: released in the same save. */
+  expenseIds?: string[];
+  /** Carried balances this settlement deducted: their claims are released in the same save. */
+  carrySourceIds?: string[];
 }): Promise<void> {
-  const { tenantId, settlementId, loadClears } = params;
+  const { tenantId, settlementId, loadClears, expenseIds = [], carrySourceIds = [] } = params;
   const batch = writeBatch(db);
   batch.delete(getDocRef(tenantId, 'settlements', settlementId));
+  for (const id of expenseIds) batch.update(getDocRef(tenantId, 'expenses', id), { settlementId: deleteField(), updatedAt: new Date().toISOString() });
+  for (const id of carrySourceIds) batch.delete(doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
   for (const clear of loadClears) {
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     clear.fields.forEach(f => {
@@ -692,3 +698,75 @@ export async function deleteInvoiceWithUnlink(params: {
 }
 
 
+
+/** Claim marker that a carried owner operator balance was taken by one settlement (never twice). */
+export function carryClaimDocId(sourceSettlementId: string): string {
+  return `carryConsumed_${sourceSettlementId.replace(/[/#[\]]/g, '_')}`;
+}
+
+/**
+ * Save a settlement and everything it claims in ONE transaction: the settlement,
+ * its load links, the company expenses it takes back, and the carried balances it
+ * deducts. Every claimed item is re-read first; if another settlement already has
+ * it (two people clicking Generate at once), nothing at all is written.
+ *
+ * mode 'create': the settlement must not exist yet (create only).
+ * mode 'append': the settlement must exist and still be pending.
+ */
+export async function commitSettlementTransaction(params: {
+  tenantId: string;
+  mode: 'create' | 'append';
+  settlement: { id: string; settlementNumber?: string } & Record<string, unknown>;
+  linkAs: 'driver' | 'dispatcher';
+  loadIds: string[];
+  expenseIds: string[];
+  carrySourceIds: string[];
+}): Promise<void> {
+  const { tenantId, mode, settlement, linkAs, loadIds, expenseIds, carrySourceIds } = params;
+  const idField = linkAs === 'dispatcher' ? 'dispatcherSettlementId' : 'settlementId';
+  const numberField = linkAs === 'dispatcher' ? 'dispatcherSettlementNumber' : 'settlementNumber';
+  const settlementRef = getDocRef(tenantId, 'settlements', settlement.id);
+  const loadRefs = loadIds.map(id => getDocRef(tenantId, 'loads', id));
+  const expenseRefs = expenseIds.map(id => getDocRef(tenantId, 'expenses', id));
+  const claimRefs = carrySourceIds.map(id => doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
+  const now = new Date().toISOString();
+
+  await runTransaction(db, async tx => {
+    // Reads first (Firestore requires every read before any write).
+    const sSnap = await tx.get(settlementRef);
+    const loadSnaps = await Promise.all(loadRefs.map(r => tx.get(r)));
+    const expenseSnaps = await Promise.all(expenseRefs.map(r => tx.get(r)));
+    const claimSnaps = await Promise.all(claimRefs.map(r => tx.get(r)));
+
+    if (mode === 'create' && sSnap.exists()) throw new Error('This settlement was already saved. Reload the page.');
+    if (mode === 'append') {
+      if (!sSnap.exists()) throw new Error('Settlement not found. Reload the page.');
+      if ((sSnap.data()?.status || 'pending') !== 'pending') throw new Error('Only a pending settlement can get more loads.');
+    }
+    loadSnaps.forEach((snap, i) => {
+      if (!snap.exists()) throw new Error('A selected load no longer exists. Reload the page.');
+      const owner = snap.data()?.[idField];
+      if (owner && owner !== settlement.id) {
+        const num = snap.data()?.loadNumber || loadIds[i];
+        throw new Error(`Load ${num} is already on settlement ${snap.data()?.[numberField] || owner}. Reload the page and try again.`);
+      }
+    });
+    expenseSnaps.forEach(snap => {
+      if (!snap.exists()) throw new Error('An expense to take back no longer exists. Reload the page.');
+      const owner = snap.data()?.settlementId;
+      if (owner && owner !== settlement.id) throw new Error('An expense in this settlement was already taken back by another settlement. Reload the page and try again.');
+    });
+    claimSnaps.forEach(snap => {
+      const owner = snap.exists() ? snap.data()?.entityId : undefined;
+      if (owner && owner !== settlement.id) throw new Error('A carried balance in this settlement was already taken by another settlement. Reload the page and try again.');
+    });
+
+    // Writes: all or nothing.
+    const clean = removeUndefinedValues({ ...settlement, updatedAt: now });
+    if (mode === 'create') tx.set(settlementRef, clean);
+    else tx.set(settlementRef, clean, { merge: true });
+    loadRefs.forEach(r => tx.update(r, { [idField]: settlement.id, [numberField]: settlement.settlementNumber || '', updatedAt: now }));
+    expenseRefs.forEach(r => tx.update(r, { settlementId: settlement.id, updatedAt: now }));
+    claimRefs.forEach((r, i) => tx.set(r, { kind: 'carryConsumed', value: carrySourceIds[i], entityId: settlement.id, createdAt: now, updatedAt: now }));
+  });
+}

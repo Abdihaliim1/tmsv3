@@ -1152,13 +1152,12 @@ const Settlements: React.FC = () => {
 
     try {
       // Atomic create + load links (all-or-nothing)
-      const createdSettlementId = await addSettlement(newSettlement, {
+      // Settlement, load links, taken-back expenses and carried balances in one save.
+      await addSettlement(newSettlement, {
         linkLoadIds: loadsToSettle,
         linkAs: settlementType,
+        recoveredExpenseIds: built.recoveredExpenses.map(exp => exp.expenseId),
       });
-      for (const exp of built.recoveredExpenses) {
-        await updateExpense(exp.expenseId, { settlementId: createdSettlementId });
-      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create settlement';
       alertOnce(error, message);

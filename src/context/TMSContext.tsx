@@ -34,6 +34,7 @@ import { errorHandler, ErrorSeverity } from '../services/errorHandler';
 import { sanitizeText } from '../security/sanitize';
 // Firestore persistence
 import {
+  commitSettlementTransaction,
   loadLoads, loadInvoices, loadSettlements, loadEmployees, loadTrucks, loadTrailers,
   loadExpenses, loadFactoringCompanies, loadFactoringTransactions, loadBrokers, loadCustomers, loadPlannedLoads, loadTrips,
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
@@ -160,7 +161,7 @@ interface TMSContextType {
   ) => Promise<Invoice>;
   addSettlement: (
     settlement: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ) => Promise<string>;
   updateSettlement: (id: string, settlement: Partial<Settlement>) => void;
   markSettlementPaid: (id: string) => void;
@@ -2391,7 +2392,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addSettlement = async (
     input: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ): Promise<string> => {
     guardClosedMonth(settlementMonthKey(input));
     const settlementId = generateRecordId();
@@ -2482,12 +2483,18 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           })
         : loads;
 
+    const recoveredIds = options?.recoveredExpenseIds || (settlementToSave.recoveredExpenses || []).map(r => r.expenseId);
     try {
-      await commitParentWithLinkedLoads({
+      // One transaction: re-reads every load, expense and carried balance and refuses if
+      // another settlement already claimed one (two people clicking Generate at once).
+      await commitSettlementTransaction({
         tenantId: tenantId || 'default',
-        parentCollection: 'settlements',
-        parent: settlementToSave as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+        mode: 'create',
+        settlement: settlementToSave as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+        linkAs,
+        loadIds: linkLoadIds,
+        expenseIds: recoveredIds,
+        carrySourceIds: settlementToSave.carriedFromSettlementIds || [],
       });
     } catch (e) {
       await releaseUniqueKey({
@@ -2501,6 +2508,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     setSettlements(prev => [settlementToSave, ...prev]);
     if (linkLoadIds.length > 0) setLoads(nextLoads);
+    if (recoveredIds.length > 0) {
+      setExpenses(prev => prev.map(exp => recoveredIds.includes(exp.id) ? { ...exp, settlementId: settlementToSave.id } : exp));
+    }
+    void linkedLoadDocs;
     return settlementToSave.id;
   };
 
@@ -2545,14 +2556,26 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       driver, dispatcher: dispatcher as never, expenses,
     });
     if (!plan.ok || !plan.updatedSettlement) throw new Error(plan.reason || 'Unable to add loads.');
-    for (const link of plan.linkFields || []) {
-      await updateLoad(link.loadId, link.fields);
-    }
-    for (const expenseId of plan.recoveredExpenseIds || []) {
-      await updateExpense(expenseId, { settlementId });
-    }
+    const addedLoadIds = (plan.linkFields || []).map(l => l.loadId);
+    const addedExpenseIds = plan.recoveredExpenseIds || [];
+    const before = new Set(settlement.carriedFromSettlementIds || []);
+    const newCarryIds = (plan.updatedSettlement.carriedFromSettlementIds || []).filter(id => !before.has(id));
+    // One transaction: the updated settlement, the new load links and the expenses taken back.
+    await commitSettlementTransaction({
+      tenantId: tenantId || 'default',
+      mode: 'append',
+      settlement: plan.updatedSettlement as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+      linkAs: settlement.type === 'dispatcher' ? 'dispatcher' : 'driver',
+      loadIds: addedLoadIds,
+      expenseIds: addedExpenseIds,
+      carrySourceIds: newCarryIds,
+    });
+    const linkPatch = settlement.type === 'dispatcher'
+      ? { dispatcherSettlementId: settlementId, dispatcherSettlementNumber: settlement.settlementNumber }
+      : { settlementId, settlementNumber: settlement.settlementNumber };
+    setLoads(prev => prev.map(l => addedLoadIds.includes(l.id) ? { ...l, ...linkPatch } : l));
+    setExpenses(prev => prev.map(exp => addedExpenseIds.includes(exp.id) ? { ...exp, settlementId } : exp));
     setSettlements(prev => prev.map(s => s.id === settlementId ? plan.updatedSettlement! : s));
-    await saveSettlement(tenantId || 'default', plan.updatedSettlement);
   };
 
   const deleteSettlement = (id: string, force: boolean = false) => {
@@ -2624,12 +2647,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         ? { ...exp, settlementId: undefined }
         : exp
     ));
-    for (const rec of settlement.recoveredExpenses || []) {
-      clearExpenseFields(tid, rec.expenseId, ['settlementId']).catch(error =>
-        alert('Failed to release recovered expense: ' + (error instanceof Error ? error.message : 'Unknown error'))
-      );
-    }
-    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears }).catch(e => {
+    // Loads, taken-back expenses and carried-balance claims are released in the same save.
+    void deleteSettlementWithUnlink({
+      tenantId: tid, settlementId: id, loadClears,
+      expenseIds: recoveredExpenseIds(settlement),
+      carrySourceIds: settlement.carriedFromSettlementIds || [],
+    }).catch(e => {
       console.error('Failed atomic settlement delete; falling back', e);
       firestoreDeleteSettlement(tid, id).catch(() => {});
       loadClears.forEach(clear => {
