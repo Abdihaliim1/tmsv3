@@ -41,7 +41,7 @@ You're seeing:
 Create `.env` in project root with:
 
 ```env
-VITE_FIREBASE_API_KEY=AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
@@ -99,7 +99,7 @@ ls -la .env
 
 ```env
 # Firebase Configuration
-VITE_FIREBASE_API_KEY=AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz1234567
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=tms-pro-abc123.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=tms-pro-abc123
 VITE_FIREBASE_STORAGE_BUCKET=tms-pro-abc123.appspot.com

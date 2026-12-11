@@ -13,7 +13,7 @@
 
 1. In Google Cloud Console (project: `somtms-fec81`)
 2. Go to **"APIs & Services"** → **"Credentials"**
-3. Find your API key: `AIzaSyA9zsiv0-Gxdon_-51H0q2Ct4TBE8L5YJc`
+3. Find your API key: `your_firebase_web_api_key`
 4. **Click on it** to edit
 
 ---

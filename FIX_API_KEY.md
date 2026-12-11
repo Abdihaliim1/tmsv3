@@ -6,7 +6,7 @@ API key not valid. Please pass a valid API key.
 auth/api-key-not-valid
 ```
 
-**Your API Key**: `AIzaSyA9zsiv0-Gxdon_-51H0q2Ct4TBE8L5YJc`
+**Your API Key**: `your_firebase_web_api_key`
 
 ---
 
@@ -52,7 +52,7 @@ The API key exists but needs to have the right APIs enabled and restrictions con
 ## 🔧 **Step 3: Configure API Key Restrictions**
 
 1. Go to **"APIs & Services"** → **"Credentials"**
-2. Find your API key: `AIzaSyA9zsiv0-Gxdon_-51H0q2Ct4TBE8L5YJc`
+2. Find your API key: `your_firebase_web_api_key`
 3. Click on it to edit
 
 ### Set Application Restrictions:

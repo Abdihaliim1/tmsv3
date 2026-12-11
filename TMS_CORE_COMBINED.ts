@@ -2218,35 +2218,10 @@ interface AuthContextType {
   logout: () => void;
 }
 
-// Hardcoded credentials
-const VALID_CREDENTIALS = {
-  username: 'Abdihaliim',
-  password: 'Abdi1234',
-  name: 'Abdihaliim',
-  role: 'admin' as UserRole
-};
-
 const STORAGE_KEY = 'tms_auth_user';
 
-// Core login function (simplified for combined file - real implementation uses React hooks)
-export function loginUser(username: string, password: string): boolean {
-  const normalizedUsername = username.trim();
-  const normalizedValidUsername = VALID_CREDENTIALS.username.trim();
-
-  if (
-    normalizedUsername.toLowerCase() === normalizedValidUsername.toLowerCase() &&
-    password === VALID_CREDENTIALS.password
-  ) {
-    const userData: User = {
-      username: normalizedUsername,
-      name: VALID_CREDENTIALS.name,
-      role: VALID_CREDENTIALS.role
-    };
-    
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
-    return true;
-  }
-  
+// Archived example only. Authentication is handled by src/context/AuthContext.tsx.
+export function loginUser(_username: string, _password: string): boolean {
   return false;
 }
 

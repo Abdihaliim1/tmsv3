@@ -701,23 +701,7 @@ const getStorageKey = (key: string, tenantId: string | null): string => {
 
 ## Authentication
 
-### Authentication System
-- **Type**: Basic authentication with hardcoded credentials
-- **Location**: `src/context/AuthContext.tsx`
-- **Session**: Stored in `localStorage` as `tms_auth_user`
-
-### Valid Credentials
-```typescript
-const VALID_CREDENTIALS = {
-  username: 'Abdihaliim',
-  password: 'Abdi1234'
-};
-```
-
-### Session Management
-- **Login**: Stores user data in `localStorage`
-- **Logout**: Clears user data from state and `localStorage`
-- **Session Check**: Validates session on app mount
+The current app uses Firebase Authentication in `src/context/AuthContext.tsx`. Each person signs in with their own email and password. The archived login example is disabled.
 
 ### Route Protection
 - **Location**: `src/App.tsx`
