@@ -9,7 +9,7 @@ import { autoSeedFactoringCompanies } from '../services/factoringCompanySeed';
 import { generateSearchKey, generatePrefixes } from '../services/brokerUtils';
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { generateUniqueLoadNumber } from '../services/counterService';
-import { generateShortId, generateStopId } from '../utils/idGenerator';
+import { generateRecordId, generateShortId, generateStopId } from '../utils/idGenerator';
 import { triggerLoadCreated, triggerLoadStatusChanged, triggerLoadDelivered, triggerInvoiceCreated } from '../services/workflow/workflowEngine';
 import {
   updateTask,
@@ -738,7 +738,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     inFlightLoadNumbers.add(loadKey);
 
-    const newLoadId = generateShortId();
+    const newLoadId = generateRecordId();
     try {
       await claimUniqueKey({
         tenantId: tid,
@@ -1623,7 +1623,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     const newEmployee: Employee = {
       ...sanitizeDriverSsn(input as Driver),
-      id: generateShortId(),
+      id: generateRecordId(),
       employeeNumber: input.employeeNumber || input.driverNumber || `EMP-${employees.length + 101}`,
       employeeType: input.employeeType || 'driver', // Default to driver if not specified
       // Set legacy type field based on employeeType
@@ -1783,7 +1783,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...input,
       number,
       truckNumber: number,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     const previous = trucks;
@@ -1832,7 +1832,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addTrailer = (input: NewTrailerInput): string => {
     const newTrailer: Trailer = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     setTrailers([...trailers, newTrailer]);
@@ -1973,7 +1973,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       }
     }
 
-    const invoiceId = generateShortId();
+    const invoiceId = generateRecordId();
     const invoiceNumber = input.invoiceNumber || generateUniqueInvoiceNumber(tenantId, invoices);
 
     // Transactional uniqueness claim (cross-tab / concurrent create)
@@ -2394,7 +2394,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
   ): Promise<string> => {
     guardClosedMonth(settlementMonthKey(input));
-    const settlementId = generateShortId();
+    const settlementId = generateRecordId();
     let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
     // Settlement numbers are never reused: a deleted settlement keeps its number,
@@ -2654,7 +2654,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       description: input.description || '',
       amount: Number(input.amount) || 0,
       date: input.date || defaultExpenseDate(),
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
 
@@ -2768,7 +2768,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newCompany: FactoringCompany = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       aliases: aliases.length > 0 ? aliases : undefined,
@@ -2830,7 +2830,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addFactoringTransaction = async (
     input: NewFactoringTransactionInput
   ): Promise<string> => {
-    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateShortId();
+    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateRecordId();
     const tx: FactoringTransaction = {
       ...input,
       id,
@@ -2901,7 +2901,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         const newExpense: Expense = {
           ...exp,
-          id: generateShortId(),
+          id: generateRecordId(),
           createdAt: new Date().toISOString(),
         };
 
@@ -2958,7 +2958,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newBroker: Broker = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       createdAt: new Date().toISOString(),
@@ -3019,7 +3019,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newCustomer: CustomerEntity = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       isActive: input.isActive !== false,
@@ -3173,7 +3173,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     assertEmptyMoveDate(input.isEmptyMove, input.pickupDate);
 
     const now = new Date();
-    const id = generateShortId();
+    const id = generateRecordId();
     const tripNumber = input.tripNumber || generateTripNumber();
     const newTrip: Trip = buildNewTripForSave({
       trip: input as unknown as { pickupDate: string; deliveryDate: string },
@@ -3536,7 +3536,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const originalPlannedSnapshots = loadsToDispatch.map(pl => ({ ...pl }));
     // A unique claim is durable across browser sessions, unlike the in-memory guard.
     // Generate the trip id now so a retry cannot take ownership of a prior dispatch.
-    const dispatchClaimEntityId = existingTripId || generateShortId();
+    const dispatchClaimEntityId = existingTripId || generateRecordId();
     const claimedPlannedDispatches: PlannedLoad[] = [];
     let newTrip: Trip | null = null;
     let createdLoadIds: string[] = [];
@@ -3620,7 +3620,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                     ? 'POD'
                     : 'OTHER';
             return {
-              id: d.id || generateShortId(),
+              id: d.id || generateRecordId(),
               type,
               fileName: d.name || `${type}.pdf`,
               url: d.url,
@@ -3633,7 +3633,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'RATE_CON')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'RATE_CON',
             fileName: 'rate-con.pdf',
             url: plannedLoad.rateConUrl,
@@ -3646,7 +3646,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'BOL')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'BOL',
             fileName: 'bol.pdf',
             url: plannedLoad.bolUrl,
@@ -3656,7 +3656,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         }
 
         const draftLoad: Load = {
-          id: generateShortId(),
+          id: generateRecordId(),
           loadNumber: plannedLoad.customLoadNumber || plannedLoad.systemLoadNumber,
           status: LoadStatus.Dispatched,
           customerName: plannedLoad.customer?.name || '',

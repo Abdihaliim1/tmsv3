@@ -139,3 +139,8 @@ export function generatePaymentId(): string {
 export function generateStopId(): string {
   return `${Date.now()}-${generateShortId()}`;
 }
+
+/** Permanent record ID. Full UUID, never the short display value. */
+export function generateRecordId(): string {
+  return generateUUID();
+}
