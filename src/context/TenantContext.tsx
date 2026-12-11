@@ -6,10 +6,11 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocsFromServer, doc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Tenant, UserMembership, UserProfile } from '../types';
-import { useAuth } from './AuthContext';
+import { CompanyAuthScope, useAuth } from './AuthContext';
+import { activeMembership } from '../services/userRoleSync';
 
 interface TenantContextType {
   activeTenantId: string | null;
@@ -29,11 +30,11 @@ const SESSION_STORAGE_KEY = 'somtms_activeTenantId';
 const ADMIN_VIEWING_KEY = 'somtms_adminViewingTenant';
 
 /**
- * Load user profile from Firestore (includes defaultTenantId and isPlatformAdmin)
+ * A default company is a navigation preference, never proof of membership.
  */
 async function loadUserProfile(uid: string): Promise<UserProfile | null> {
   try {
-    const profileDoc = await getDoc(doc(db, `users/${uid}`));
+    const profileDoc = await getDocFromServer(doc(db, `users/${uid}`));
     if (profileDoc.exists()) {
       const data = profileDoc.data();
       return {
@@ -41,7 +42,6 @@ async function loadUserProfile(uid: string): Promise<UserProfile | null> {
         email: data.email || null,
         displayName: data.displayName || null,
         defaultTenantId: data.defaultTenantId,
-        isPlatformAdmin: data.isPlatformAdmin === true,
         createdAt: data.createdAt,
         updatedAt: data.updatedAt,
       };
@@ -57,32 +57,19 @@ async function loadUserProfile(uid: string): Promise<UserProfile | null> {
  * Load user memberships from Firestore
  */
 async function loadUserMemberships(uid: string): Promise<UserMembership[]> {
-  try {
-    const membershipsRef = collection(db, `users/${uid}/memberships`);
-    const snapshot = await getDocs(membershipsRef);
-
-    const memberships: UserMembership[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data();
-      // Use tenantId from data field if available, otherwise use document ID
-      const tenantId = data.tenantId || docSnap.id;
-      if (data.active !== false) {
-        // Only active memberships (missing active = active)
-        memberships.push({
-          tenantId: tenantId,
-          tenantName: data.tenantName || 'Unknown Company',
-          role: data.role || 'viewer',
-          active: data.active !== false,
-          joinedAt: data.joinedAt,
-        });
-      }
-    });
-
-    return memberships;
-  } catch (error) {
-    console.error('Error loading user memberships:', error);
-    return [];
-  }
+  const membershipsRef = collection(db, `users/${uid}/memberships`);
+  // A transient read error at sign-in is not evidence that the roster is empty.
+  // Retry once with the server. Never infer permissions from the cached profile.
+  const snapshot = await getDocsFromServer(membershipsRef).catch(async () => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return getDocsFromServer(membershipsRef);
+  });
+  const memberships: UserMembership[] = [];
+  snapshot.forEach(docSnap => {
+    const member = activeMembership(docSnap.id, docSnap.data());
+    if (member) memberships.push(member);
+  });
+  return memberships;
 }
 
 /**
@@ -90,7 +77,7 @@ async function loadUserMemberships(uid: string): Promise<UserMembership[]> {
  */
 async function loadTenantData(tenantId: string): Promise<Tenant | null> {
   try {
-    const tenantDoc = await getDoc(doc(db, `tenants/${tenantId}`));
+    const tenantDoc = await getDocFromServer(doc(db, `tenants/${tenantId}`));
     if (tenantDoc.exists()) {
       const data = tenantDoc.data();
       return {
@@ -163,7 +150,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [memberships, setMemberships] = useState<UserMembership[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const isPlatformAdmin = user?.isPlatformAdmin === true;
 
   /**
    * Load memberships and AUTO-SELECT tenant (no picker for normal users)
@@ -173,7 +160,6 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setActiveTenantId(null);
       setActiveTenant(null);
       setMemberships([]);
-      setIsPlatformAdmin(false);
       setIsLoading(false);
       return;
     }
@@ -182,10 +168,9 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setIsLoading(true);
       setError(null);
 
-      // Load user profile (for defaultTenantId and isPlatformAdmin)
+      // Load the optional company preference.
       const profile = await loadUserProfile(user.uid);
-      const platformAdmin = profile?.isPlatformAdmin === true;
-      setIsPlatformAdmin(platformAdmin);
+      const platformAdmin = isPlatformAdmin;
 
       // Load user memberships
       const userMemberships = await loadUserMemberships(user.uid);
@@ -233,7 +218,10 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setIsLoading(false);
     } catch (err) {
       console.error('Error loading tenant:', err);
-      setError('Failed to load. Please refresh.');
+      setMemberships([]);
+      setActiveTenantId(null);
+      setActiveTenant(null);
+      setError('Could not verify company access. Refresh to try again.');
       setIsLoading(false);
     }
   };
@@ -247,25 +235,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         throw new Error('User not authenticated');
       }
 
-      // Re-read profile so we don't rely on stale state after login
-      const profile = await loadUserProfile(user.uid);
-      const platformAdmin = profile?.isPlatformAdmin === true;
-      setIsPlatformAdmin(platformAdmin);
-
-      if (!platformAdmin) {
-        throw new Error('Only platform admins can switch companies');
-      }
-
-      // Reload memberships (optional for platform admins)
       const currentMemberships = await loadUserMemberships(user.uid);
       setMemberships(currentMemberships);
 
-      // Platform admins may enter any tenant (impersonation) without a membership row
-      const membership = currentMemberships.find(m => m.tenantId === tenantId);
-      if (!membership) {
-        console.info(
-          `[TenantContext] Platform admin entering ${tenantId} without local membership (impersonation).`
-        );
+      if (!isPlatformAdmin && !currentMemberships.some(m => m.tenantId === tenantId)) {
+        throw new Error('Company access is unavailable.');
       }
 
       // Load tenant data
@@ -301,7 +275,24 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Load tenant when auth state changes
   useEffect(() => {
     loadTenant();
-  }, [isAuthenticated, user?.uid]);
+  }, [isAuthenticated, user?.uid, isPlatformAdmin]);
+
+  // Reflect suspensions and role changes while the company is open.
+  useEffect(() => {
+    if (!activeTenantId || !user?.uid) return;
+    const deny = () => {
+      setActiveTenantId(null);
+      setActiveTenant(null);
+      setMemberships([]);
+      setError('Company access is unavailable. Sign in again or contact your administrator.');
+    };
+    return onSnapshot(doc(db, 'users', user.uid, 'memberships', activeTenantId), { includeMetadataChanges: true }, snap => {
+      if (snap.metadata.fromCache || (!snap.exists() && isPlatformAdmin)) return;
+      const member = snap.exists() && activeMembership(activeTenantId, snap.data());
+      if (!member) return deny();
+      setMemberships(current => current.map(m => m.tenantId === activeTenantId ? member : m));
+    }, deny);
+  }, [activeTenantId, user?.uid, isPlatformAdmin]);
 
   return (
     <TenantContext.Provider
@@ -317,7 +308,9 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         refreshMemberships,
       }}
     >
-      {children}
+      <CompanyAuthScope tenantId={activeTenantId} role={memberships.find(m => m.tenantId === activeTenantId)?.role}>
+        {children}
+      </CompanyAuthScope>
     </TenantContext.Provider>
   );
 };

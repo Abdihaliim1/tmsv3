@@ -43,19 +43,21 @@ const USERS = [
 const userIds = {};
 for (const [email, password, role] of USERS) {
   try {
-    const u = await auth.createUser({ email, password, displayName: role });
+    const u = await auth.createUser({ email, password, displayName: role, emailVerified: true });
     userIds[email] = u.uid;
   } catch (e) {
     if (e.code !== 'auth/email-already-exists') throw e;
     userIds[email] = (await auth.getUserByEmail(email)).uid;
+    await auth.updateUser(userIds[email], { emailVerified: true });
   }
   const isOtherAdmin = email === 'other-admin@test.local';
   const userTenant = isOtherAdmin ? OTHER : TENANT;
   await db.doc(`users/${userIds[email]}`).set({
-    email, role, tenantId: userTenant, defaultTenantId: userTenant,
-    isPlatformAdmin: false, updatedAt: iso(now), createdAt: iso(now),
+    email, role: 'viewer', defaultTenantId: userTenant, updatedAt: iso(now), createdAt: iso(now),
   }, { merge: true });
   for (const tenant of [userTenant]) {
+    await db.doc(`tenants/${tenant}/members/${userIds[email]}`).set({ email });
+
     await db.doc(`users/${userIds[email]}/memberships/${tenant}`).set({
       tenantId: tenant, tenantName: tenant === TENANT ? 'Test Company' : 'Other Test Company',
       role, active: true, joinedAt: iso(now),

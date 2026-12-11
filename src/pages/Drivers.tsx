@@ -2,8 +2,9 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { Plus, UserCheck, Clock, Route, Shield, Search, Edit, Trash2, Eye, X, Download, UserX } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
+import { CompanyMembers } from '../components/CompanyMembers';
 import { useCompany } from '../context/CompanyContext';
-import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInput, EmployeeType, AppRole } from '../types';
+import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInput, EmployeeType } from '../types';
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
 import { hydrateDriverPaymentForm, buildNormalizedPaymentSave } from '../services/driverPaymentNormalize';
@@ -20,12 +21,11 @@ interface DriversProps {
 const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
   const { employees, loads, trucks, addEmployee, updateEmployee, deleteEmployee } = useTMS();
   const { user } = useAuth();
-  const role = (user?.role || 'admin') as UserRole;
+  const role = (user?.role || 'viewer') as UserRole;
   const canCreate = canPerformAction(role, 'employees', 'create') || canPerformAction(role, 'drivers', 'create');
   const canUpdate = canPerformAction(role, 'employees', 'update') || canPerformAction(role, 'drivers', 'update');
   const canDelete = canPerformAction(role, 'employees', 'delete') || canPerformAction(role, 'drivers', 'delete');
   const canConfigurePay = canPerformAction(role, 'employees', 'configure_pay') || canPerformAction(role, 'employees', 'update') || role === 'admin';
-  const canManageRoles = canPerformAction(role, 'employees', 'manage_roles') || role === 'admin';
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
@@ -218,6 +218,10 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
           </button>
         )}
       </div>
+
+      {role === 'admin' && user?.tenantId && (
+        <CompanyMembers key={user.tenantId} tenantId={user.tenantId} uid={user.uid} />
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -508,7 +512,6 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
                               alert(
                                 `Employee: ${employee.firstName} ${employee.lastName}\n` +
                                 `Type: ${getEmployeeTypeLabel(employee.employeeType)}\n` +
-                                `App Role: ${employee.appRole || '—'}\n` +
                                 `Status: ${employee.status}\n\n` +
                                 `Recent changes:\n${hist}`
                               );
@@ -596,7 +599,6 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
           defaultEmployeeType={defaultEmployeeType}
           lockEmployeeType={mode !== 'all'}
           canConfigurePay={canConfigurePay}
-          canManageRoles={canManageRoles}
           onClose={() => {
             setIsModalOpen(false);
             setEditingDriver(null);
@@ -630,7 +632,6 @@ interface DriverModalProps {
   defaultEmployeeType?: EmployeeType;
   lockEmployeeType?: boolean;
   canConfigurePay?: boolean;
-  canManageRoles?: boolean;
   onClose: () => void;
   onSave: (driver: NewDriverInput) => void;
 }
@@ -640,7 +641,6 @@ const DriverModal: React.FC<DriverModalProps> = ({
   defaultEmployeeType = 'driver',
   lockEmployeeType = false,
   canConfigurePay = true,
-  canManageRoles = true,
   onClose,
   onSave,
 }) => {
@@ -654,7 +654,6 @@ const DriverModal: React.FC<DriverModalProps> = ({
     lastName: driver?.lastName || '',
     status: driver?.status || 'active',
     employeeType: driver?.employeeType || defaultEmployeeType,
-    appRole: driver?.appRole || (defaultEmployeeType === 'dispatcher' ? 'dispatcher' : defaultEmployeeType === 'driver' || defaultEmployeeType === 'owner_operator' ? 'driver' : 'viewer'),
     type: driver?.type || 'Company',
     email: driver?.email || '',
     phone: driver?.phone || '',
@@ -722,7 +721,6 @@ const DriverModal: React.FC<DriverModalProps> = ({
   );
   const [driverType, setDriverType] = useState<DriverType>(formData.type || 'Company');
   const [employeeType, setEmployeeType] = useState<EmployeeType>(formData.employeeType || defaultEmployeeType);
-  const [appRole, setAppRole] = useState<AppRole>(formData.appRole || 'viewer');
 
   const isDriverOrOwnerOperator = employeeType === 'driver' || employeeType === 'owner_operator';
 
@@ -785,7 +783,6 @@ const DriverModal: React.FC<DriverModalProps> = ({
     e.preventDefault();
 
     formData.employeeType = employeeType;
-    formData.appRole = appRole;
     if (driverType === 'Company' && !formData.taxType && !formData.payment?.ownerDriver) {
       alert('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
@@ -934,29 +931,9 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     <option value="other">Other</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">App Role (permissions)</label>
-                  <select
-                    name="appRole"
-                    value={appRole}
-                    disabled={!canManageRoles}
-                    onChange={(e) => {
-                      const role = e.target.value as AppRole;
-                      setAppRole(role);
-                      setFormData(prev => ({ ...prev, appRole: role }));
-                    }}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
-                  >
-                    <option value="admin">Admin — full access</option>
-                    <option value="dispatcher">Dispatcher — loads/ops</option>
-                    <option value="accountant">Accountant — AR/pay</option>
-                    <option value="driver">Driver — limited</option>
-                    <option value="viewer">Viewer — read only</option>
-                  </select>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Controls application permissions. Separate from employee type (one person = one employee record).
-                  </p>
-                </div>
+                <p className="text-sm text-slate-600">
+                  Employee details do not change sign-in access. Company admins can review accounts under Company access.
+                </p>
                 {isDriverOrOwnerOperator && (
                   <>
                     <div>

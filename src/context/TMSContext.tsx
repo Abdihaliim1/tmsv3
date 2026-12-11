@@ -80,7 +80,6 @@ import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPer
 import { appendEmployeeHistory } from '../services/employeeHistory';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles';
-import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
 import { notifications, saveFailMessage } from '../services/notifications';
@@ -1664,19 +1663,6 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save employee');
     }
-    // Sync appRole → Auth user when email matches
-    if (newEmployee.email && newEmployee.appRole) {
-      syncEmployeeAppRoleToUser({
-        email: newEmployee.email,
-        appRole: newEmployee.appRole,
-        linkedUserId: newEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid) return;
-        const linked = { ...newEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === newEmployee.id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
@@ -1721,22 +1707,6 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
     });
 
-    if (
-      (updates.appRole != null || updates.email != null) &&
-      (updatedEmployee.email || updatedEmployee.linkedUserId) &&
-      updatedEmployee.appRole
-    ) {
-      syncEmployeeAppRoleToUser({
-        email: updatedEmployee.email,
-        appRole: updatedEmployee.appRole,
-        linkedUserId: updatedEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid || uid === updatedEmployee.linkedUserId) return;
-        const linked = { ...updatedEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
   };
 
   const deleteEmployee = (id: string) => {

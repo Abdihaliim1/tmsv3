@@ -1,116 +1,60 @@
-/**
- * Sync employee.appRole → users/{uid}.role when emails match.
- */
-
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  limit,
-  doc,
-  setDoc,
-  getDoc,
-} from 'firebase/firestore';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { collection, doc, getDocsFromServer, getDocFromServer, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import type { AppRole } from '../types';
+import type { UserMembership, UserRole } from '../types/tenant';
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+const roles = new Set<UserRole>(['admin', 'accountant', 'dispatcher', 'driver', 'viewer']);
+
+/** The membership path identifies the company. A missing role or active flag grants nothing. */
+export function activeMembership(id: string, data: Partial<UserMembership>): UserMembership | null {
+  if (data.active !== true || !data.role || !roles.has(data.role)) return null;
+  if (data.tenantId !== undefined && data.tenantId !== id) return null;
+  return { tenantId: id, role: data.role, tenantName: data.tenantName || 'Unknown Company', active: true, joinedAt: data.joinedAt };
 }
 
-/**
- * Resolve Firebase Auth uid for an email via:
- * 1) emailIndex/{email} document
- * 2) users collection query where email == (requires admin read rule)
- */
-export async function resolveUidByEmail(email: string): Promise<string | null> {
-  const normalized = normalizeEmail(email);
-  if (!normalized) return null;
-
-  try {
-    const indexRef = doc(db, 'emailIndex', normalized);
-    const indexSnap = await getDoc(indexRef);
-    if (indexSnap.exists() && indexSnap.data()?.uid) {
-      return String(indexSnap.data().uid);
+/** Registration and the auth listener can run together. Never replace an existing profile. */
+export async function ensureViewerProfile(user: FirebaseUser, displayName?: string) {
+  const ref = doc(db, 'users', user.uid);
+  await runTransaction(db, async tx => {
+    const existing = await tx.get(ref);
+    const now = new Date().toISOString();
+    if (!existing.exists()) {
+      tx.set(ref, { email: user.email, displayName: displayName ?? user.displayName ?? '',
+        role: 'viewer', createdAt: now, updatedAt: now });
+    } else if (displayName !== undefined) {
+      tx.update(ref, { displayName, updatedAt: now });
     }
-  } catch {
-    // index may be missing / permission denied — fall through
-  }
-
-  try {
-    const q = query(
-      collection(db, 'users'),
-      where('email', '==', normalized),
-      limit(1)
-    );
-    const snap = await getDocs(q);
-    if (!snap.empty) return snap.docs[0].id;
-  } catch {
-    // query requires admin read on users
-  }
-
-  // Also try original casing stored on some user docs
-  try {
-    const q2 = query(collection(db, 'users'), where('email', '==', email.trim()), limit(1));
-    const snap2 = await getDocs(q2);
-    if (!snap2.empty) return snap2.docs[0].id;
-  } catch {
-    /* ignore */
-  }
-
-  return null;
+  });
 }
 
-/** Ensure emailIndex entry exists for the signed-in user (call on login). */
-export async function upsertEmailIndex(uid: string, email: string | null | undefined): Promise<void> {
-  if (!email) return;
-  const normalized = normalizeEmail(email);
-  if (!normalized) return;
-  try {
-    await setDoc(
-      doc(db, 'emailIndex', normalized),
-      { uid, email: normalized, updatedAt: new Date().toISOString() },
-      { merge: true }
-    );
-  } catch (e) {
-    console.warn('Failed to upsert emailIndex', e);
-  }
+/** UID and email are from the current Auth session. This private index never grants a role. */
+export async function upsertEmailIndex(user: FirebaseUser): Promise<void> {
+  const email = user.email?.toLowerCase();
+  if (!user.emailVerified || !email || email.includes('/')) return;
+  await setDoc(doc(db, 'emailIndex', email), { uid: user.uid, email, updatedAt: new Date().toISOString() }, { merge: true });
 }
 
-/**
- * Push employee.appRole onto the matching Auth user document.
- * Returns linked uid if sync succeeded.
- */
-export async function syncEmployeeAppRoleToUser(params: {
-  email?: string | null;
-  appRole?: AppRole | string | null;
-  linkedUserId?: string | null;
-}): Promise<string | null> {
-  const role = params.appRole;
-  if (!role) return null;
+export interface CompanyMember {
+  uid: string;
+  email: string;
+  role: UserRole;
+  active: boolean;
+}
 
-  let uid = params.linkedUserId || null;
-  if (!uid && params.email) {
-    uid = await resolveUidByEmail(params.email);
-  }
-  if (!uid) return null;
-
-  try {
-    await setDoc(
-      doc(db, 'users', uid),
-      {
-        role,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
-    );
-    if (params.email) {
-      await upsertEmailIndex(uid, params.email);
+/** Names come from the trusted company directory. Access comes from the current membership. */
+export async function loadCompanyMembers(tenantId: string): Promise<CompanyMember[]> {
+  const list = await getDocsFromServer(collection(db, 'tenants', tenantId, 'members'));
+  return Promise.all(list.docs.map(async row => {
+    const member = await getDocFromServer(doc(db, 'users', row.id, 'memberships', tenantId));
+    const data = member.data();
+    if (!data || !roles.has(data.role) || (data.tenantId !== undefined && data.tenantId !== tenantId)) {
+      throw new Error('Company access records need review.');
     }
-    return uid;
-  } catch (e) {
-    console.warn('Failed to sync employee appRole to user', e);
-    return null;
-  }
+    return { uid: row.id, email: row.data().email, role: data.role, active: data.active === true };
+  }));
+}
+
+/** No browser write can grant a role or restore a suspended account. */
+export function suspendCompanyMember(tenantId: string, uid: string) {
+  return updateDoc(doc(db, 'users', uid, 'memberships', tenantId), { active: false });
 }

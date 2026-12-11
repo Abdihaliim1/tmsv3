@@ -11,7 +11,7 @@ const PROJECT = 'demo-tmsv3-rules-t6t-fuel';
 let env: RulesTestEnvironment;
 const drv = () => env.authenticatedContext('drv-uid').firestore();
 const T = 'tenants/co';
-const report = (extra: Record<string, unknown> = {}) => ({ type: 'fuel', status: 'pending', submittedByDriver: true, driverId: 'emp-drv', date: '2026-12-08', state: 'TX', gallons: 150, amount: 520, ...extra });
+const report = (extra: Record<string, unknown> = {}) => ({ type: 'fuel', status: 'pending', submittedByDriver: true, driverId: 'emp-drv', truckId: 'truck-drv', date: '2026-12-08', state: 'TX', gallons: 150, amount: 520, ...extra });
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
@@ -22,10 +22,11 @@ beforeAll(async () => {
     const d = ctx.firestore();
     for (const [uid, role] of [['drv-uid', 'driver'], ['acct-uid', 'accountant']]) {
       await setDoc(doc(d, `users/${uid}`), { role });
-      await setDoc(doc(d, `users/${uid}/memberships/co`), { active: true });
+      await setDoc(doc(d, `users/${uid}/memberships/co`), { role, active: true });
     }
     await setDoc(doc(d, 'tenants/co'), { name: 'Co' });
-    await setDoc(doc(d, `${T}/employees/emp-drv`), { firstName: 'Wendy', linkedUserId: 'drv-uid' });
+    await setDoc(doc(d, `${T}/employees/emp-drv`), { firstName: 'Wendy', linkedUserId: 'drv-uid', truckId: 'truck-drv' });
+    await setDoc(doc(d, `${T}/trucks/truck-drv`), { number: '101' });
     await setDoc(doc(d, `${T}/employees/emp-other`), { firstName: 'Other', linkedUserId: 'someone-else' });
     await setDoc(doc(d, `${T}/expenses/existing`), report());
   });

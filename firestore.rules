@@ -2,35 +2,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Helper function: Get user role from users collection
-    function getUserRole(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.get('role', 'viewer');
-    }
-    
-    // Helper function: Check if user is admin (tenant-level role)
-    function isAdmin(uid) {
-      return getUserRole(uid) == 'admin';
-    }
-
-    // Platform admin (users/{uid}.isPlatformAdmin == true) — support / multi-tenant ops
+    // A profile field (including an old isPlatformAdmin flag) never grants authority.
     function isPlatformAdmin(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.get('isPlatformAdmin', false) == true;
+      return request.auth != null && request.auth.uid == uid &&
+        request.auth.token.get('isPlatformAdmin', false) == true;
     }
-    
-    // Helper function: Check tenant membership (new membership model)
-    // Treat missing `active` as active (legacy docs); only explicit false blocks.
+    function membershipPath(tenantId, uid) {
+      return /databases/$(database)/documents/users/$(uid)/memberships/$(tenantId);
+    }
     function isTenantMember(tenantId, uid) {
-      let membershipPath = /databases/$(database)/documents/users/$(uid)/memberships/$(tenantId);
-      return exists(membershipPath) && get(membershipPath).data.get('active', true) != false;
+      let path = membershipPath(tenantId, uid);
+      return exists(path) && get(path).data.get('active', false) == true &&
+        get(path).data.get('tenantId', tenantId) == tenantId &&
+        get(path).data.get('role', '') in ['admin', 'accountant', 'dispatcher', 'driver', 'viewer'];
     }
-    
-    // Helper function: Check if user can access tenant
     function canAccessTenant(tenantId, uid) {
-      return request.auth != null && 
-        request.auth.uid == uid &&
-        (isPlatformAdmin(uid) || isTenantMember(tenantId, uid));
+      return request.auth != null && request.auth.uid == uid &&
+        (isTenantMember(tenantId, uid) ||
+         (isPlatformAdmin(uid) && !exists(membershipPath(tenantId, uid))));
     }
-    
+    // Called after canAccessTenant. A support session uses a trusted Auth claim.
+    function getUserRole(tenantId, uid) {
+      return isPlatformAdmin(uid) ? 'admin' : get(membershipPath(tenantId, uid)).data.get('role', '');
+    }
+    function isAdmin(tenantId, uid) {
+      return getUserRole(tenantId, uid) == 'admin';
+    }
 
     // ---------- Month close (owner rule, T6t) ----------
     // "2026-01-15" -> "2026-01". Anything else -> "" (never closed).
@@ -52,7 +49,7 @@ service cloud.firestore {
     // expense marked submittedByDriver, for the driver record linked to this login.
     function driverOwnFuelReport(tenantId) {
       let d = request.resource.data;
-      return getUserRole(request.auth.uid) == 'driver' &&
+      return getUserRole(tenantId, request.auth.uid) == 'driver' &&
         d.get('type', '') == 'fuel' && d.get('status', '') == 'pending' &&
         d.get('submittedByDriver', false) == true &&
         d.get('driverId', '') is string && d.get('driverId', '') != '' &&
@@ -112,55 +109,71 @@ service cloud.firestore {
         ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed', 'tonu'];
     }
 
-    // Users collection (global)
+    // Private profile. A user's global document can contain legacy fields about
+    // multiple companies. Company admins manage only company membership below.
+    function harmlessProfileFields(data) {
+      return data.get('displayName', '') is string && data.get('displayName', '').size() <= 200 &&
+        data.get('photoURL', '') is string && data.get('photoURL', '').size() <= 2048 &&
+        data.get('updatedAt', '') is string;
+    }
     match /users/{userId} {
-      // Users can read their own document; admins can read all (for email→role sync)
-      allow read: if request.auth != null && (
-        request.auth.uid == userId ||
-        isAdmin(request.auth.uid)
-      );
-
-      // Users can create their own document on first login (with default role)
-      allow create: if request.auth != null &&
-        request.auth.uid == userId &&
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['email', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt']) &&
+        request.resource.data.email is string &&
         request.resource.data.email == request.auth.token.email &&
-        request.resource.data.role == 'viewer' && // Default role for new users
-        request.resource.data.tenants.size() == 0; // No tenants initially
-
-      // Only admins can update other users OR change sensitive fields
-      allow update: if request.auth != null && (
-        // Admin can update anything
-        isAdmin(request.auth.uid) ||
-        // Users can update only their own displayName and non-sensitive fields
-        (request.auth.uid == userId &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
-      );
-
-      // Only admins can delete users
-      allow delete: if request.auth != null && isAdmin(request.auth.uid);
+        request.resource.data.get('role', 'viewer') == 'viewer' &&
+        request.resource.data.get('createdAt', '') is string &&
+        harmlessProfileFields(request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == userId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']) &&
+        harmlessProfileFields(request.resource.data);
+      allow list, delete: if false;
     }
 
-    // Email → uid index for employee appRole sync
+    // This index is private and optional. Never use it to provision access.
     match /emailIndex/{emailKey} {
-      allow read: if request.auth != null && isAdmin(request.auth.uid);
-      allow create, update: if request.auth != null && (
-        request.resource.data.uid == request.auth.uid ||
-        isAdmin(request.auth.uid)
-      );
-      allow delete: if request.auth != null && isAdmin(request.auth.uid);
+      function verifiedOwner() {
+        return request.auth != null && request.auth.token.get('email_verified', false) == true &&
+          request.auth.token.email is string && request.auth.token.email.lower() == emailKey;
+      }
+      function ownMapping() {
+        return verifiedOwner() &&
+          request.resource.data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.email == emailKey &&
+          request.resource.data.get('updatedAt', '') is string;
+      }
+      allow get: if verifiedOwner() && resource.data.uid == request.auth.uid;
+      allow create: if ownMapping();
+      allow update: if ownMapping() && resource.data.uid == request.auth.uid;
+      allow list, delete: if false;
     }
-    
-    // User memberships (new model: users/{uid}/memberships/{tenantId})
+
+    // Only trusted provisioning creates memberships, changes roles or restores access.
     match /users/{uid}/memberships/{tenantId} {
-      // Users can read their own memberships
-      allow read: if request.auth != null && request.auth.uid == uid;
-      
-      // Only admins can manage memberships (must be admin of the target tenant)
-      allow write: if request.auth != null && 
-        canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid);
+      function managesCompany() {
+        return request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+          isAdmin(tenantId, request.auth.uid);
+      }
+      allow get: if request.auth != null && (request.auth.uid == uid ||
+        (managesCompany() && resource.data.get('tenantId', tenantId) == tenantId));
+      allow list: if request.auth != null && request.auth.uid == uid;
+      allow update: if managesCompany() && request.auth.uid != uid &&
+        resource.data.get('tenantId', tenantId) == tenantId &&
+        resource.data.get('role', '') in ['accountant', 'dispatcher', 'driver', 'viewer'] &&
+        resource.data.get('active', false) == true && request.resource.data.active == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+      allow create, delete: if false;
     }
-    
+
+    // Only the trusted provisioner writes the minimal per-company directory.
+    match /tenants/{tenantId}/members/{uid} {
+      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+        isAdmin(tenantId, request.auth.uid);
+      allow write: if false;
+    }
+
     // Global tenant directory for Admin Console (platform admins only)
     match /tenantsIndex/{tenantId} {
       allow read: if request.auth != null && isPlatformAdmin(request.auth.uid);
@@ -169,13 +182,10 @@ service cloud.firestore {
 
     // Tenant documents (for tenant metadata)
     match /tenants/{tenantId} {
-      allow read: if request.auth != null && (
-        canAccessTenant(tenantId, request.auth.uid) ||
-        isPlatformAdmin(request.auth.uid)
-      );
+      allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid));
+        (isAdmin(tenantId, request.auth.uid));
     }
     
     // Company Profile
@@ -183,7 +193,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'owner');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'owner');
     }
     
     // Counters — creators need write for atomic number generation
@@ -191,9 +201,9 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' ||
-         getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) ||
+         getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
+         getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
 
     // Uniqueness claims for load/invoice numbers (transactional)
@@ -201,9 +211,9 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create, update, delete: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' ||
-         getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) ||
+         getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
+         getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
     
     // Loads
@@ -212,20 +222,20 @@ service cloud.firestore {
       
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher') &&
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher') &&
         !(request.resource.data.get('status', 'available') in ['paid', 'invoiced', 'completed']) &&
         (request.resource.data.get('status', 'available') != 'delivered' ||
-          (isAdmin(request.auth.uid) && request.resource.data.get('importedAsDelivered', false) == true)) &&
+          (isAdmin(tenantId, request.auth.uid) && request.resource.data.get('importedAsDelivered', false) == true)) &&
         !loadMonthClosed(tenantId, request.resource.data);
       
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
         // Only an admin moves a Delivered load to Cancelled (owner rule).
         !(resource.data.get('status', '') == 'delivered' && request.resource.data.get('status', '') == 'cancelled' &&
-          !isAdmin(request.auth.uid) && !isPlatformAdmin(request.auth.uid)) &&
+          !isAdmin(tenantId, request.auth.uid)) &&
         loadMonthLockOk(tenantId) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher' ||
-         (getUserRole(request.auth.uid) == 'accountant' &&
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
+         (getUserRole(tenantId, request.auth.uid) == 'accountant' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status','statusHistory','invoiceId','invoiceNumber','invoicedAt','isFactored','factoredDate',
             'factoringCompanyId','factoringCompanyName','factoringFeePercent','factoringFee',
@@ -239,7 +249,7 @@ service cloud.firestore {
       
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid)) &&
+        (isAdmin(tenantId, request.auth.uid)) &&
         !loadMonthClosed(tenantId, resource.data);
       
       // Load adjustments
@@ -247,10 +257,10 @@ service cloud.firestore {
         allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
         allow create: if request.auth != null && 
           canAccessTenant(tenantId, request.auth.uid) &&
-          (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant');
+          (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher' || getUserRole(tenantId, request.auth.uid) == 'accountant');
         allow update: if request.auth != null && 
           canAccessTenant(tenantId, request.auth.uid) &&
-          isAdmin(request.auth.uid); // Only admins can approve/reject
+          isAdmin(tenantId, request.auth.uid); // Only admins can approve/reject
       }
     }
     
@@ -259,48 +269,51 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid); // Only admins can delete
+        isAdmin(tenantId, request.auth.uid); // Only admins can delete
     }
     
     // Settlements
     match /tenants/{tenantId}/settlements/{settlementId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant' ||
          resource.data.get('userId', '') == request.auth.uid ||
-         (getUserRole(request.auth.uid) == 'dispatcher' && resource.data.get('type', '') == 'driver' &&
+         (getUserRole(tenantId, request.auth.uid) == 'dispatcher' && resource.data.get('type', '') == 'driver' &&
           dispatchersSeeDriverPay(tenantId)));
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid); // Only admins can delete
+        isAdmin(tenantId, request.auth.uid); // Only admins can delete
     }
     
     // Employees/Drivers
     match /tenants/{tenantId}/employees/{employeeId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant' ||
-         getUserRole(request.auth.uid) == 'dispatcher' ||
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant' ||
+         getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
          employeeId == request.auth.uid || resource.data.get('linkedUserId', '') == request.auth.uid);
-      allow create: if request.auth != null && 
+      // Account links are provisioned by UID. Editing employee data cannot grant account access.
+      allow create: if request.auth != null &&
+        !request.resource.data.keys().hasAny(['linkedUserId', 'appRole']) &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
-      allow update: if request.auth != null && 
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
+      allow update: if request.auth != null &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['linkedUserId', 'appRole']) &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid); // Only admins can delete
+        isAdmin(tenantId, request.auth.uid); // Only admins can delete
     }
     
     // Trucks
@@ -308,10 +321,10 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid);
+        isAdmin(tenantId, request.auth.uid);
     }
     
     // Trailers
@@ -319,10 +332,10 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid);
+        isAdmin(tenantId, request.auth.uid);
     }
     
     // Expenses
@@ -330,29 +343,25 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' || getUserRole(request.auth.uid) == 'accountant' ||
+        (isAdmin(tenantId, request.auth.uid) ||
+         getUserRole(tenantId, request.auth.uid) == 'dispatcher' || getUserRole(tenantId, request.auth.uid) == 'accountant' ||
          driverOwnFuelReport(tenantId)) &&
         !monthClosed(tenantId, request.resource.data.get('date', ''));
       // Closed month: only the settlement link, notes and receipt may change.
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant') &&
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant') &&
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settlementId', 'settlementNumber', 'notes', 'receipt', 'receiptUrl', 'updatedAt']) ||
           (!monthClosed(tenantId, resource.data.get('date', '')) && !monthClosed(tenantId, request.resource.data.get('date', ''))));
-      // Platform admins can delete even without tenant membership; tenant admins/accountants need membership.
-      allow delete: if request.auth != null && (
-        isPlatformAdmin(request.auth.uid) ||
-        (canAccessTenant(tenantId, request.auth.uid) &&
-          (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant'))
-      );
+      allow delete: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
     
     // Audit Logs (read-only, no updates/deletes)
     match /tenants/{tenantId}/auditLogs/{logId} {
       allow read: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow create: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       // NO updates or deletes - audit logs are immutable
       allow update, delete: if false;
@@ -363,7 +372,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        isAdmin(request.auth.uid);
+        isAdmin(tenantId, request.auth.uid);
     }
     
     // Tasks
@@ -374,7 +383,7 @@ service cloud.firestore {
       // FIXED: Use resource.data (existing doc) not request.resource.data (undefined on delete)
       allow delete: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || resource.data.get('assignedTo', '') == request.auth.uid);
+        (isAdmin(tenantId, request.auth.uid) || resource.data.get('assignedTo', '') == request.auth.uid);
     }
     
     // Brokers
@@ -382,7 +391,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
     }
     
     // Factoring Companies
@@ -390,7 +399,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
 
     // Factoring Transactions
@@ -398,7 +407,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
 
     // Planned Loads (Load Planner staging)
@@ -406,10 +415,10 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create, update: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid));
+        (isAdmin(tenantId, request.auth.uid));
     }
 
     // Trips
@@ -417,10 +426,10 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create, update: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid));
+        (isAdmin(tenantId, request.auth.uid));
     }
 
     // Customers / shippers / consignees (Addresses)
@@ -428,7 +437,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) || getUserRole(request.auth.uid) == 'dispatcher');
+        (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
     }
 
     // Remit-to addresses for invoices
@@ -436,9 +445,9 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow write: if request.auth != null &&
         canAccessTenant(tenantId, request.auth.uid) &&
-        (isAdmin(request.auth.uid) || isPlatformAdmin(request.auth.uid) ||
-         getUserRole(request.auth.uid) == 'dispatcher' ||
-         getUserRole(request.auth.uid) == 'accountant');
+        (isAdmin(tenantId, request.auth.uid) ||
+         getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
+         getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
   }
 }
