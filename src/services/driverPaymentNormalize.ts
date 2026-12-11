@@ -68,6 +68,10 @@ export function buildNormalizedPaymentSave(
   rateOrSplit?: number;
   payPercentage?: number;
 } {
+  if (payment.ownerDriver) {
+    paymentType = 'percentage';
+    payPercentageInput = 100;
+  }
   if (paymentType === 'per_mile') {
     const rate = Number(payment.perMileRate) || 0;
     return {

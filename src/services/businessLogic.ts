@@ -851,12 +851,25 @@ export interface ResolvedDriverPayment {
   flatRate: number;
 }
 
+/** Owner driver applies only to a Company driver; the box is ignored on an owner operator. */
+export function isOwnerDriver(driver?: { type?: string; payment?: { ownerDriver?: boolean } } | null): boolean {
+  return !!driver?.payment?.ownerDriver && driver.type !== 'OwnerOperator' && driver.type !== 'owner_operator';
+}
+
+/** Older owner-driver loads can have a mileage or flat amount saved at delivery. */
+export function shouldRefreshOwnerPay(load: Load, driver?: Driver): boolean {
+  return isOwnerDriver(driver) && !load.settlementId && !isTonuLoad(load);
+}
+
 /**
  * Resolve driver pay type/rate from payment.* with legacy field fallbacks.
  * Heuristic: rateOrSplit ≤ 2 without an explicit % type → $/mi (e.g. 0.65).
  * rateOrSplit > 2 → percent (e.g. 65 or 88).
  */
 export function resolveDriverPayment(driver: Driver): ResolvedDriverPayment {
+  if (isOwnerDriver(driver)) {
+    return { type: 'percentage', perMileRate: 0, percentageFraction: 1, percentageDisplay: 100, flatRate: 0 };
+  }
   const payment = driver.payment;
   const explicitType = payment?.type;
   const perMileRate = Number(payment?.perMileRate) || 0;
@@ -962,6 +975,8 @@ export function formatDriverPayRate(driver: Driver): string {
 export function calculateDriverPay(load: Load, driver?: Driver): number {
   if (!driver) return 0;
 
+  if (shouldRefreshOwnerPay(load, driver)) return computeStoredDriverPayFields(load, driver).driverTotalGross;
+
   // PRIORITY 1: Use stored driver pay from load (most accurate)
   if (load.driverTotalGross !== undefined && load.driverTotalGross > 0) {
     return load.driverTotalGross;
@@ -1054,7 +1069,7 @@ export function calculateDriverBasePay(load: Load, driver?: Driver): number {
   if (!driver) return 0;
 
   // Use stored base pay if available
-  if (load.driverBasePay !== undefined && load.driverBasePay > 0) {
+  if (load.driverBasePay !== undefined && load.driverBasePay > 0 && !shouldRefreshOwnerPay(load, driver)) {
     return load.driverBasePay;
   }
 
