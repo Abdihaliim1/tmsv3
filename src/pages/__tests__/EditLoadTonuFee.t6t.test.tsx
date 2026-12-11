@@ -50,3 +50,22 @@ it('prefills a stored TONU fee and preserves it when saving a note', async () =>
     tms.loads[0] = old;
   }
 });
+
+it('keeps the corrected TONU fee available after a rejected save', async () => {
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  try {
+    tms.updateLoad.mockRejectedValueOnce(new Error('The month is closed.'));
+    window.sessionStorage.clear();
+    render(<Loads />);
+    fireEvent.click(screen.getByText('All loads'));
+    const row = screen.getAllByText(tms.loads[0].loadNumber).map(e => e.closest('tr')).find(Boolean)!;
+    fireEvent.click(row.querySelector('button[title="Edit"]')!);
+    const fee = screen.getByLabelText('TONU Fee *') as HTMLInputElement;
+    fireEvent.change(fee, { target: { value: '285' } });
+    fireEvent.submit(fee.form!);
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect((screen.getByLabelText('TONU Fee *') as HTMLInputElement).value).toBe('285');
+  } finally {
+    alert.mockRestore();
+  }
+});
