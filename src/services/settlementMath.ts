@@ -6,6 +6,7 @@
  * netPay = grossPay - totalDeductions
  */
 
+import type { Settlement } from '../types';
 import { calculateSettlementTaxes, type SettlementTaxes, type TaxType } from './settlementRulesT2';
 
 export type SettlementMoneyInputs = {
@@ -242,7 +243,8 @@ export function computeSettlementPay(
  * Validate that money inputs are clean and that saved totals are self-consistent.
  */
 export function validateSettlementPay(
-  result: SettlementPayResult,
+  result: Pick<SettlementPayResult, 'grossPay' | 'totalDeductions' | 'taxes' | 'lumperReimbursement' | 'netPay'> &
+    Pick<Settlement, 'deductions'>,
   inputs: SettlementMoneyInputs,
   options?: { includeDriverDeductions?: boolean; allowNegativeNet?: boolean }
 ): SettlementPayValidation {
@@ -267,15 +269,8 @@ export function validateSettlementPay(
     if (parsed.ok === false) errors.push(`${label}: ${parsed.error}`);
   }
 
-  const breakdownSum = roundCents(
-    result.deductions.insurance +
-      result.deductions.fuel +
-      result.deductions.dispatch +
-      result.deductions.cashAdvance +
-      result.deductions.other +
-      result.deductions.escrow +
-      (result.deductions.ownerDispatchFee || 0)
-  );
+  // The final settlement also includes incoming carry and any recovered repairs.
+  const breakdownSum = sumStoredDeductions(result.deductions);
 
   if (breakdownSum !== result.totalDeductions) {
     errors.push(
@@ -295,7 +290,7 @@ export function validateSettlementPay(
 
   if (!options?.allowNegativeNet && result.netPay < 0) {
     errors.push(
-      `Deductions ($${result.totalDeductions.toFixed(2)}) exceed gross pay ($${result.grossPay.toFixed(2)}) by $${(result.totalDeductions - result.grossPay).toFixed(2)}. Reduce deductions before saving.`
+      `Taxes and deductions exceed pay by $${(-result.netPay).toFixed(2)}. Reduce deductions before saving.`
     );
   }
 

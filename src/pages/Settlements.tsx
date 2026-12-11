@@ -13,21 +13,14 @@ import {
   formatDriverPayRate,
   resolveDriverPayment,
   getLoadMiles,
-  getLoadRevenue,
   resolveDispatcherCommission,
-  getLumperAmount,
-  getLoadDispatcherCommissionAmount,
   isTonuWithoutStoredPay,
   isTonuLoad,
   driverGetsTonu,
 } from '../services/businessLogic';
 import {
-  computeSettlementPay,
   sanitizeMoneyInput,
   sumStoredDeductions,
-  validateSettlementPay,
-  type SettlementLoadPay,
-  type SettlementMoneyInputs,
 } from '../services/settlementMath';
 import { formatDateOnly, formatLocalDate, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import {
@@ -38,7 +31,7 @@ import {
 } from '../utils/isoWeek';
 import { canPerformAction } from '../services/rbac';
 import { validateSettlementManualEntries, resetSettlementManualEntries, applySettlementPayeeChange, completeAddLoadsToSettlement } from '../services/part2T3d';
-import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, getRecoverableOOExpenses, buildSettlementTotals } from '../services/settlementRulesT2';
+import { loadsSpanMultipleWeeks, findPendingSettlementForWeek, settlementWeekFromLoads, isSettlementLocked, buildSettlementTotals, settlementSaveDecision } from '../services/settlementRulesT2';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -53,7 +46,7 @@ import { PaySummary } from '../components/PaySummary';
 import SettlementTableActions from '../components/SettlementTableActions';
 import { resolveSettlementPeriod } from '../services/settlementPeriodResolver';
 import { settlementDisplayNet, getOOSettlementInsuranceExpenses, isLoadEligibleForSettlement, driverLoadPayParts, driverLoadPay, perMileZeroMileLoads } from '../services/settlementRulesT2';
-import { getOpenCarry, settlementNetDecision } from '../services/settlementCarry';
+import { getOpenCarry } from '../services/settlementCarry';
 
 type SettlementType = 'driver' | 'dispatcher';
 
@@ -357,108 +350,7 @@ const Settlements: React.FC = () => {
     });
   }, [availableLoads]);
 
-  const moneyInputs: SettlementMoneyInputs = useMemo(() => {
-    const driver = drivers.find(d => d.id === selectedDriverId);
-    return {
-      insurance: insuranceDeduction,
-      fuel: fuelDeduction,
-      dispatch: dispatchDeduction,
-      advances: advancesDeduction,
-      other: otherDeduction,
-      tonu: tonuDeduction,
-      layover: layoverDeduction,
-      detention: detentionDeduction,
-      taxType: driver?.taxType,
-      driverType: driver?.type,
-      weeklyInsurance: driver?.payment?.weeklyInsurance,
-      insuranceEnabled: !!driver && (driver.type === 'OwnerOperator') && !!driver.deductionPreferences?.insurance,
-    };
-  }, [
-      drivers,
-      selectedDriverId,
-      insuranceDeduction,
-      fuelDeduction,
-      dispatchDeduction,
-      advancesDeduction,
-      otherDeduction,
-      tonuDeduction,
-      layoverDeduction,
-      detentionDeduction,
-    ]
-  );
-
-  /** Resolve per-load earnings used by settlement math (order-independent). */
-  const resolveLoadPays = (): { loadPays: SettlementLoadPay[]; totalMiles: number; settlementLoads: Settlement['loads'] } => {
-    const selectedLoadsData = availableLoads.filter(load => selectedLoads.includes(load.id));
-    const loadPays: SettlementLoadPay[] = [];
-    const settlementLoads: NonNullable<Settlement['loads']> = [];
-    let totalMiles = 0;
-
-    const snapshotMeta = (load: typeof selectedLoadsData[number]) => ({
-      loadNumber: load.loadNumber,
-      ...settlementDates(load),
-      originCity: load.originCity,
-      originState: load.originState,
-      destCity: load.destCity,
-      destState: load.destState,
-      companyGross: getLoadRevenue(load),
-      miles: getLoadMiles(load),
-    });
-
-    if (settlementType === 'dispatcher') {
-      const dispatcher = employees.find(e => e.id === selectedDispatcherId);
-      selectedLoadsData.forEach(load => {
-        // Prefer recomputed gross-base commission so locked snapshot matches P&L
-        const resolved = resolveDispatcherCommission(load, dispatcher, {
-          ignoreStored: true,
-        });
-        const commission = resolved.amount;
-        loadPays.push({ basePay: commission });
-        settlementLoads.push({
-          loadId: load.id,
-          ...snapshotMeta(load),
-          basePay: commission,
-          detention: 0,
-          tonu: 0,
-          layover: 0,
-          dispatchFee: commission,
-          commissionType: resolved.type,
-          commissionRate: resolved.rate,
-          commissionBase: resolved.base || dispatcher?.commissionBase || 'gross',
-        });
-        totalMiles += getLoadMiles(load);
-      });
-      return { loadPays, totalMiles, settlementLoads };
-    }
-
-    const driver = drivers.find(d => d.id === selectedDriverId);
-    selectedLoadsData.forEach(load => {
-      const parts = driverLoadPay(load, driver);
-      const basePay = parts.basePay;
-      const detentionPay = parts.detention;
-      const layoverPay = parts.layover;
-      const tonuPay = parts.tonu;
-
-      loadPays.push({
-        basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay,
-        lumperReimbursement: load.lumperPaidBy === 'driver' ? getLumperAmount(load) : 0,
-      });
-      settlementLoads.push({
-        loadId: load.id,
-        ...snapshotMeta(load),
-        basePay,
-        detention: detentionPay,
-        layover: layoverPay,
-        tonu: tonuPay,
-        dispatchFee: getLoadDispatcherCommissionAmount(load),
-      });
-      totalMiles += getLoadMiles(load);
-    });
-
-    return { loadPays, totalMiles, settlementLoads };
-  };
-
-  // Calculate settlement totals — every money field is a dependency; math is pure.
+  // Preview and Generate share the same visible loads, taxes, deductions and recoveries.
   const settlementTotals = useMemo(() => {
     const selected = availableLoads.filter(l => selectedLoads.includes(l.id));
     const driver = settlementType === 'driver' ? drivers.find(d => d.id === selectedDriverId) : undefined;
@@ -470,18 +362,22 @@ const Settlements: React.FC = () => {
       customStart: customPeriodStart,
       customEnd: customPeriodEnd,
     });
-    const carry = driver?.type === 'OwnerOperator' ? getOpenCarry(settlements, driver.id, settlementWeekFromLoads(selected)?.key) : { amount: 0, ids: [] };
+    const week = settlementWeekFromLoads(selected);
+    const payeeId = settlementType === 'driver' ? selectedDriverId : selectedDispatcherId;
+    const pending = week && findPendingSettlementForWeek(settlements, payeeId, settlementType, week.start);
+    const carry = driver?.type === 'OwnerOperator' ? getOpenCarry(settlements, driver.id, week?.key) : { amount: 0, ids: [] };
+    const manualEntries = {
+      insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
+      cashAdvance: advancesDeduction, other: otherDeduction,
+      tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
+    };
     const built = buildSettlementTotals({
       type: settlementType,
       driver,
       dispatcher: dispatcher as never,
       loads: selected,
       expenses,
-      manualEntries: {
-        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
-        cashAdvance: advancesDeduction, other: otherDeduction,
-        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
-      },
+      manualEntries,
       taxType: driver?.taxType,
       weeklyInsurance: driver?.payment?.weeklyInsurance,
       insuranceEnabled: !!driver && driver.type === 'OwnerOperator' && !!driver.deductionPreferences?.insurance,
@@ -492,6 +388,14 @@ const Settlements: React.FC = () => {
     });
     return {
       ...built,
+      manualEntries,
+      pending,
+      carriedFromSettlementIds: carry.ids,
+      decision: settlementSaveDecision(built, driver, manualEntries),
+      // An all-TONU week can legitimately earn nothing while insurance is due.
+      insuranceOnly: driver?.type === 'OwnerOperator' && built.grossPay === 0 &&
+        built.netPay < 0 && built.deductions.insurance > 0 && !driverGetsTonu(driver) &&
+        selected.length > 0 && selected.every(isTonuLoad),
       totalMiles: selected.reduce((sum, l) => sum + getLoadMiles(l), 0),
       earningsBreakdown: {
         basePay: built.loads.reduce((sum, l) => sum + (l.basePay || 0), 0),
@@ -521,6 +425,8 @@ const Settlements: React.FC = () => {
     detentionDeduction,
     periodMode,
     selectedWeek,
+    customPeriodStart,
+    customPeriodEnd,
   ]);
 
   // Update period display (custom mode prefers selected-load date span when available)
@@ -784,115 +690,9 @@ const Settlements: React.FC = () => {
       }
     }
 
-    // Recalculate using only visible selected loads (sync selection first)
-    setSelectedLoads(loadsToSettle);
-    const { loadPays, totalMiles, settlementLoads } = (() => {
-      // Temporarily resolve against loadsToSettle by filtering availableLoads
-      const selectedLoadsData = availableLoads.filter(load => loadsToSettle.includes(load.id));
-      const loadPaysLocal: SettlementLoadPay[] = [];
-      const settlementLoadsLocal: NonNullable<Settlement['loads']> = [];
-      let miles = 0;
-      const snapshotMeta = (load: typeof selectedLoadsData[number]) => ({
-        loadNumber: load.loadNumber,
-        ...settlementDates(load),
-        originCity: load.originCity,
-        originState: load.originState,
-        destCity: load.destCity,
-        destState: load.destState,
-        companyGross: getLoadRevenue(load),
-        miles: getLoadMiles(load),
-      });
-      if (settlementType === 'dispatcher') {
-        const dispatcher = employees.find(e => e.id === selectedDispatcherId);
-        selectedLoadsData.forEach(load => {
-          const resolved = resolveDispatcherCommission(load, dispatcher, {
-            ignoreStored: true,
-          });
-          const commission = resolved.amount;
-          loadPaysLocal.push({ basePay: commission });
-          settlementLoadsLocal.push({
-            loadId: load.id,
-            ...snapshotMeta(load),
-            basePay: commission,
-            detention: 0,
-            tonu: 0,
-            layover: 0,
-            dispatchFee: commission,
-            commissionType: resolved.type,
-            commissionRate: resolved.rate,
-            commissionBase: resolved.base || dispatcher?.commissionBase || 'gross',
-          });
-          miles += getLoadMiles(load);
-        });
-      } else {
-        const driver = drivers.find(d => d.id === selectedDriverId);
-        selectedLoadsData.forEach(load => {
-          let basePay = 0;
-          let detentionPay = 0;
-          let layoverPay = 0;
-          let tonuPay = 0;
-          const hasStoredPay =
-            (load.driverTotalGross !== undefined && load.driverTotalGross > 0) ||
-            (load.driverBasePay !== undefined && load.driverBasePay > 0);
-          if (hasStoredPay && load.driverTotalGross !== undefined && load.driverTotalGross > 0) {
-            basePay = load.driverTotalGross;
-          } else if (hasStoredPay) {
-            basePay = load.driverBasePay || 0;
-            detentionPay = load.driverDetentionPay || 0;
-            layoverPay = load.driverLayoverPay || 0;
-            tonuPay = load.tonuFee || 0;
-          } else if (driver) {
-            // Same split as the save path (TONU pays its fee once).
-            const parts = driverLoadPayParts(load, driver);
-            basePay = parts.basePay;
-            detentionPay = parts.detention;
-            layoverPay = parts.layover;
-            tonuPay = parts.tonu;
-          }
-          loadPaysLocal.push({ basePay, detention: detentionPay, layover: layoverPay, tonu: tonuPay });
-          settlementLoadsLocal.push({
-            loadId: load.id,
-            ...snapshotMeta(load),
-            basePay,
-            detention: detentionPay,
-            layover: layoverPay,
-            tonu: tonuPay,
-            dispatchFee: getLoadDispatcherCommissionAmount(load),
-          });
-          miles += getLoadMiles(load);
-        });
-      }
-      return { loadPays: loadPaysLocal, totalMiles: miles, settlementLoads: settlementLoadsLocal };
-    })();
-
-    const submitInputs: SettlementMoneyInputs = {
-      insurance: insuranceDeduction,
-      fuel: fuelDeduction,
-      dispatch: dispatchDeduction,
-      advances: advancesDeduction,
-      other: otherDeduction,
-      tonu: tonuDeduction,
-      layover: layoverDeduction,
-      detention: detentionDeduction,
-    };
-    const payResult = computeSettlementPay(loadPays, submitInputs, {
-      includeDriverDeductions: settlementType === 'driver',
-    });
-    const validation = validateSettlementPay(payResult, submitInputs, {
-      includeDriverDeductions: settlementType === 'driver',
-      allowNegativeNet: settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator',
-    });
-    if (!validation.valid) {
-      showGenerateError(`Cannot save settlement:\n\n${validation.errors.join('\n')}`);
-      return;
-    }
-
-    if (payResult.grossPay <= 0) {
-      showGenerateError(
-        settlementType === 'dispatcher'
-          ? 'Cannot create a dispatcher settlement with $0 commission. Set the dispatcher commission rate on their employee profile (and/or on each load), then try again.'
-          : 'Cannot create a settlement with $0 gross pay. Check driver pay rate and load miles/revenue.'
-      );
+    const built = settlementTotals;
+    if (built.grossPay <= 0 && !built.insuranceOnly) {
+      showGenerateError('Check the pay rate and load details before generating a settlement with no earnings.');
       return;
     }
 
@@ -929,7 +729,7 @@ const Settlements: React.FC = () => {
       const ok = window.confirm(
         `You are about to settle ${loadsToSettle.length} loads in one settlement.\n\n` +
           `Period: ${periodDisplay}\n` +
-          `Gross: ${formatCurrency(payResult.grossPay)}\n\n` +
+          `Gross: ${formatCurrency(built.grossPay)}\n\n` +
           `Settlements with many loads can distort weekly reports if dates span months. Continue?`
       );
       if (!ok) return;
@@ -954,11 +754,7 @@ const Settlements: React.FC = () => {
     const periodStartDate = resolvedPeriod.start;
     const periodEndDate = resolvedPeriod.end;
     const periodDisplaySaved = periodMode === 'custom' ? formatDateRange(periodStartDate, periodEndDate) : periodDisplay;
-    const manualCheck = validateSettlementManualEntries({
-      insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
-      cashAdvance: advancesDeduction, other: otherDeduction,
-      tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
-    });
+    const manualCheck = validateSettlementManualEntries(built.manualEntries);
     if (!manualCheck.ok) { showGenerateError(manualCheck.error); return; }
     const weekStart = periodStartDate;
     const weekEnd = periodEndDate;
@@ -972,77 +768,39 @@ const Settlements: React.FC = () => {
       showGenerateError('Set the tax type (W-2 or 1099) in the driver profile.');
       return;
     }
-    const loadWeek = settlementWeekFromLoads(selectedLoadObjs);
-    if (loadWeek && currentPayeeId) {
-      const existing = findPendingSettlementForWeek(settlements, currentPayeeId, settlementType, loadWeek.start);
-      if (existing) {
-        const add = window.confirm('A pending settlement already exists for this week. Add these loads to the existing settlement instead?');
-        if (add) {
-          try {
-            await addLoadsToSettlement(existing.id, loadsToSettle);
-            alert(`Added ${loadsToSettle.length} load(s) to ${existing.settlementNumber || 'the settlement'}.`);
-            completeAddLoadsToSettlement({
-              close: () => setIsModalOpen(false),
-              clearLoads: () => setSelectedLoads([]),
-              clearDriver: () => setSelectedDriverId(''),
-              clearDispatcher: () => setSelectedDispatcherId(''),
-            });
-          } catch (error) {
-            alertOnce(error, error instanceof Error ? error.message : 'Failed to add loads to settlement.');
-          }
+    const existing = built.pending;
+    if (existing) {
+      const add = window.confirm('A pending settlement already exists for this week. Add these loads to the existing settlement instead?');
+      if (add) {
+        try {
+          await addLoadsToSettlement(existing.id, loadsToSettle);
+          alert(`Added ${loadsToSettle.length} load(s) to ${existing.settlementNumber || 'the settlement'}.`);
+          completeAddLoadsToSettlement({
+            close: () => setIsModalOpen(false),
+            clearLoads: () => setSelectedLoads([]),
+            clearDriver: () => setSelectedDriverId(''),
+            clearDispatcher: () => setSelectedDispatcherId(''),
+          });
+        } catch (error) {
+          alertOnce(error, error instanceof Error ? error.message : 'Failed to add loads to settlement.');
         }
-        return;
       }
+      return;
     }
 
-    const recoveredExpenses = settlementType === 'driver' && selectedDriver && selectedDriver.type === 'OwnerOperator'
-      ? getRecoverableOOExpenses(expenses, selectedDriver, weekStart, weekEnd)
-      : [];
-    const recoveredByType = { fuel: 0, insurance: 0, maintenance: 0, other: 0 };
-    recoveredExpenses.forEach(exp => {
-      const type = String(exp.type || exp.category || '').toLowerCase();
-      if (type === 'fuel') recoveredByType.fuel += exp.amount;
-      else if (type === 'insurance') recoveredByType.insurance += exp.amount;
-      else if (type.includes('maintenance') || type.includes('repair')) recoveredByType.maintenance += exp.amount;
-      else recoveredByType.other += exp.amount;
-    });
-    const deductions: Settlement['deductions'] = {
-      insurance: settlementType === 'driver' ? payResult.deductions.insurance + recoveredByType.insurance : 0,
-      fuel: settlementType === 'driver' ? payResult.deductions.fuel + recoveredByType.fuel : 0,
-      dispatch: payResult.deductions.dispatch,
-      cashAdvance: payResult.deductions.cashAdvance,
-      escrow: 0,
-      other: payResult.deductions.other + recoveredByType.other,
-      repairs: recoveredByType.maintenance || undefined,
-    };
-    const recoveredTotal = recoveredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-    const finalTotalDeductions = Math.round((payResult.totalDeductions + recoveredTotal + Number.EPSILON) * 100) / 100;
-    const finalNetPay = Math.round((payResult.grossPay + payResult.lumperReimbursement - finalTotalDeductions - payResult.taxes.total + Number.EPSILON) * 100) / 100;
-
-    // Link company-paid driver expenses in this settlement period so they are
-    // available to downstream reconciliation without silently changing the
-    // deductions the user entered above.
-    const expenseIds = settlementType === 'driver'
-      ? expenses
-          .filter(expense => {
-            if (expense.driverId !== selectedDriverId) return false;
-            if (expense.status !== 'pending' && expense.status !== 'approved') return false;
-            if (expense.paidBy !== 'company') return false;
-            const expenseDate = tryParseDateOnlyLocal(expense.date || expense.createdAt || '');
-            return !!expenseDate && expenseDate >= weekStart && expenseDate <= weekEnd;
-          })
-          .map(expense => expense.id)
-      : [];
+    const { decision } = built;
+    if (decision.reason) return; // Shown inline with the pay breakdown.
+    if (decision.confirmation && !window.confirm(decision.confirmation)) return;
 
     const otherEarnings: Settlement['otherEarnings'] = [];
-    if (payResult.manualTonu > 0) {
-      otherEarnings.push({ type: 'tonu', description: 'TONU (manual)', amount: payResult.manualTonu });
+    if (built.manualEntries.tonu > 0) {
+      otherEarnings.push({ type: 'tonu', description: 'TONU (manual)', amount: built.manualEntries.tonu });
     }
-    if (payResult.manualLayover > 0) {
-      otherEarnings.push({ type: 'layover', description: 'Layover (manual)', amount: payResult.manualLayover });
+    if (built.manualEntries.layover > 0) {
+      otherEarnings.push({ type: 'layover', description: 'Layover (manual)', amount: built.manualEntries.layover });
     }
-    if (payResult.manualDetention > 0) {
-      otherEarnings.push({ type: 'detention', description: 'Detention (manual)', amount: payResult.manualDetention });
+    if (built.manualEntries.detention > 0) {
+      otherEarnings.push({ type: 'detention', description: 'Detention (manual)', amount: built.manualEntries.detention });
     }
 
     let payType: Settlement['payType'];
@@ -1072,28 +830,6 @@ const Settlements: React.FC = () => {
       }
     }
 
-    const carry = selectedDriver?.type === 'OwnerOperator' ? getOpenCarry(settlements, selectedDriver.id, loadWeek?.key) : { amount: 0, ids: [] };
-    const built = buildSettlementTotals({
-      type: settlementType,
-      driver: selectedDriver,
-      dispatcher: settlementType === 'dispatcher' ? employees.find(e => e.id === selectedDispatcherId) as never : null,
-      loads: selectedLoadObjs,
-      expenses,
-      manualEntries: {
-        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
-        cashAdvance: advancesDeduction, other: otherDeduction,
-        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
-      },
-      taxType: selectedDriver?.taxType,
-      weeklyInsurance: selectedDriver?.payment?.weeklyInsurance,
-      insuranceEnabled: !!selectedDriver && selectedDriver.type === 'OwnerOperator' && !!selectedDriver.deductionPreferences?.insurance,
-      carryForward: carry.amount,
-      carriedFromSettlementIds: carry.ids,
-      periodStart: formatLocalDate(weekStart), periodEnd: formatLocalDate(weekEnd),
-    });
-
-    const decision = settlementNetDecision(built.netPay, selectedDriver?.type === 'OwnerOperator');
-    if (decision.confirmation && !window.confirm(decision.confirmation)) return;
     const newSettlement: Omit<Settlement, 'id'> = {
       settlementNumber,
       type: settlementType,
@@ -1108,11 +844,7 @@ const Settlements: React.FC = () => {
       grossPay: built.grossPay,
       lumperReimbursement: built.lumperReimbursement,
       recoveredExpenses: built.recoveredExpenses,
-      manualEntries: {
-        insurance: insuranceDeduction, fuel: fuelDeduction, dispatch: dispatchDeduction,
-        cashAdvance: advancesDeduction, other: otherDeduction,
-        tonu: tonuDeduction, layover: layoverDeduction, detention: detentionDeduction,
-      },
+      manualEntries: built.manualEntries,
       taxType: selectedDriver?.taxType,
       taxes: built.taxes,
       deductions: built.deductions,
@@ -1120,8 +852,8 @@ const Settlements: React.FC = () => {
       totalDeductions: built.totalDeductions,
       netPay: decision.netPay,
       carryForwardAmount: decision.carryForwardAmount || undefined,
-      carriedFromSettlementIds: carry.ids.length ? carry.ids : undefined,
-      totalMiles,
+      carriedFromSettlementIds: built.carriedFromSettlementIds.length ? built.carriedFromSettlementIds : undefined,
+      totalMiles: built.totalMiles,
       status: 'pending',
       periodStart: built.periodStart || formatLocalDate(weekStart),
       periodEnd: built.periodEnd || formatLocalDate(weekEnd),
@@ -2320,14 +2052,20 @@ const Settlements: React.FC = () => {
                           {formatCurrency(settlementTotals.netPay)}
                         </span>
                       </div>
-                      {settlementTotals.netPay < 0 && (
-                        <div className={`mt-3 p-3 border rounded-lg text-sm ${settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-900'}`}>
-                          {settlementType === 'driver' && drivers.find(d => d.id === selectedDriverId)?.type === 'OwnerOperator'
-                            ? <>Net is -{formatCurrency(Math.abs(settlementTotals.netPay))}. Generate will carry {formatCurrency(Math.abs(settlementTotals.netPay))} to the next settlement.</>
-                            : <>Deductions exceed gross by {formatCurrency(settlementTotals.totalDeductions - settlementTotals.grossPay)}. Reduce deductions before generating, save is blocked.</>}
-                        </div>
+                      {settlementTotals.pending ? (
+                        <p className="mt-3 text-sm text-amber-900">
+                          Adding these loads to this week's pending settlement will keep its existing deductions and recalculate the combined pay.
+                        </p>
+                      ) : settlementTotals.decision.reason ? (
+                        <p role="alert" className="mt-3 p-3 border rounded-lg text-sm bg-red-50 border-red-200 text-red-900">
+                          {settlementTotals.decision.reason}
+                        </p>
+                      ) : settlementTotals.decision.confirmation && (
+                        <p className="mt-3 p-3 border rounded-lg text-sm bg-amber-50 border-amber-200 text-amber-900">
+                          {settlementTotals.decision.confirmation}
+                        </p>
                       )}
-                      {settlementTotals.grossPay === 0 && selectedLoads.length > 0 && (
+                      {settlementTotals.grossPay === 0 && selectedLoads.length > 0 && !settlementTotals.insuranceOnly && (
                         <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900">
                           {settlementType === 'dispatcher' ? (
                             <>Gross is $0 because this dispatcher has no commission type/rate on their employee profile, and loads have no stored commission. Edit the dispatcher under Employees, set Commission Type + Rate, then reload Settlements.</>
@@ -2396,7 +2134,8 @@ const Settlements: React.FC = () => {
                   disabled={
                     ((settlementType === 'driver' && !selectedDriverId) || (settlementType === 'dispatcher' && !selectedDispatcherId)) ||
                     selectedLoads.length === 0 ||
-                    settlementTotals.grossPay <= 0
+                    (settlementTotals.grossPay <= 0 && !settlementTotals.insuranceOnly) ||
+                    (!settlementTotals.pending && !!settlementTotals.decision.reason)
                   }
                   className="btn-primary px-6 py-2.5 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >

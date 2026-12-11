@@ -25,13 +25,31 @@ export function applyCarryPrompt(net: number, isOwnerOperator: boolean): { ask: 
 }
 
 /** Recompute the outgoing balance from the final net, never from a previous deficit. */
-export function settlementNetDecision(netPay: number, isOwnerOperator: boolean): {
+export function settlementNetDecision(netPay: number, isOwnerOperator: boolean, companyCashAdvance = 0): {
   netPay: number;
   carryForwardAmount: number;
   confirmation?: string;
+  reason?: string;
 } {
+  if (!Number.isFinite(netPay) || !Number.isFinite(companyCashAdvance)) {
+    return { netPay, carryForwardAmount: 0, reason: 'Check all pay and deduction amounts before saving.' };
+  }
+  if (netPay >= 0) return { netPay: netPay || 0, carryForwardAmount: 0 };
   const { ask, carry } = applyCarryPrompt(netPay, isOwnerOperator);
-  if (!ask) return { netPay, carryForwardAmount: 0 };
+  if (!ask) {
+    // A loan can create a deficit, but must never excuse unrelated over-deductions.
+    const beforeAdvanceCents = Math.round(netPay * 100) + Math.round(companyCashAdvance * 100);
+    if (beforeAdvanceCents < 0 || companyCashAdvance <= 0) {
+      return {
+        netPay, carryForwardAmount: 0,
+        reason: `Taxes and deductions exceed pay by $${(-beforeAdvanceCents / 100).toFixed(2)} before advances. Reduce deductions before saving.`,
+      };
+    }
+    return {
+      netPay, carryForwardAmount: 0,
+      confirmation: `The $${companyCashAdvance.toFixed(2)} cash advance leaves a balance of -$${(-netPay).toFixed(2)}. It will not be deducted again automatically. Save this balance?`,
+    };
+  }
   return {
     netPay: 0,
     carryForwardAmount: carry,
