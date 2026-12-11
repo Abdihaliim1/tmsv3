@@ -43,6 +43,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
   allocateSettlementToPeriod,
+  getLoadSettlementDate,
+  settlementDates,
   buildPeriodRepairPatch,
   deriveSettlementPeriodFromLoads,
   settlementHasPeriodMismatch,
@@ -103,17 +105,6 @@ function resolveSettlementLoads(
 
 const MAX_SETTLEMENT_TABLE_LOAD_BADGES = 3;
 const SETTLEMENT_BULK_CONFIRM_THRESHOLD = 25;
-
-/** Delivery/pickup date used for settlement period eligibility (date-only). */
-function getLoadSettlementDate(load: {
-  deliveryDate?: string;
-  pickupDate?: string;
-  createdAt?: string;
-}): Date | null {
-  const raw = load.deliveryDate || load.pickupDate || '';
-  if (!raw) return null;
-  return tryParseDateOnlyLocal(String(raw).split('T')[0]);
-}
 
 function formatSettlementLoadBadges(
   settlementLoads: Array<{ id: string; loadNumber?: string; isStub?: boolean }>
@@ -405,8 +396,7 @@ const Settlements: React.FC = () => {
 
     const snapshotMeta = (load: typeof selectedLoadsData[number]) => ({
       loadNumber: load.loadNumber,
-      deliveryDate: load.deliveryDate,
-      pickupDate: load.pickupDate,
+      ...settlementDates(load),
       originCity: load.originCity,
       originState: load.originState,
       destCity: load.destCity,
@@ -804,8 +794,7 @@ const Settlements: React.FC = () => {
       let miles = 0;
       const snapshotMeta = (load: typeof selectedLoadsData[number]) => ({
         loadNumber: load.loadNumber,
-        deliveryDate: load.deliveryDate,
-        pickupDate: load.pickupDate,
+        ...settlementDates(load),
         originCity: load.originCity,
         originState: load.originState,
         destCity: load.destCity,
@@ -928,7 +917,7 @@ const Settlements: React.FC = () => {
           `(${formatLocalDate(activePeriodBounds.start)} – ${formatLocalDate(activePeriodBounds.end)}):\n\n` +
           outsidePeriod
             .slice(0, 12)
-            .map(l => `• ${l.loadNumber} (${l.deliveryDate || l.pickupDate || 'no date'})`)
+            .map(l => `• ${l.loadNumber} (${settlementDates(l).deliveryDate || l.pickupDate || 'no date'})`)
             .join('\n') +
           (outsidePeriod.length > 12 ? `\n…and ${outsidePeriod.length - 12} more` : '')
       );
@@ -2041,7 +2030,7 @@ const Settlements: React.FC = () => {
                               <td className="px-4 py-2 text-sm font-medium">
                                 {load.loadNumber}
                               </td>
-                              <td className="px-4 py-2 text-sm">{formatDateOnly(load.deliveryDate || load.pickupDate || '')}</td>
+                              <td className="px-4 py-2 text-sm">{formatDateOnly(settlementDates(load).deliveryDate || load.pickupDate || '')}</td>
                               <td className="px-4 py-2 text-sm">{load.originCity} → {load.destCity}</td>
                               <td className="px-4 py-2 text-xs text-slate-500">{payFormula}</td>
                               <td className="px-4 py-2 text-sm text-right font-semibold">{formatCurrency(payAmount)}</td>

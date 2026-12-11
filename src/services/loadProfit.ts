@@ -1,5 +1,5 @@
 import { Driver, Expense, FactoringCompany, Invoice, Load, LoadStatus } from '../types';
-import { getLoadDispatcherCommissionAmount, getLoadRevenue, getLumperCostForLoad, isTonuLoad } from './businessLogic';
+import { getLoadDispatcherCommissionAmount, getLoadMiles, getLoadRevenue, getLumperCostForLoad, isTonuLoad } from './businessLogic';
 import { driverLoadPay } from './settlementRulesT2';
 import { passesFuelApproval } from './fuelApproval';
 import { getLoadAllocatedFee } from './factoringFunding';
@@ -36,7 +36,7 @@ export function calculateLoadProfit(load: Load, context: LoadProfitContext = {})
   const isOwnerOperator = context.driver?.type === 'OwnerOperator';
   // Lumper the company pays (or pays back to the driver) is a company cost for every load, as in the P&L.
   const cost = driverPay + dispatcherCommission + factoringFee + lumperCost;
-  const loadedMiles = Number(load.miles) || 0;
+  const loadedMiles = getLoadMiles(load);
   const emptyMiles = Number(context.emptyMilesByLoadId?.[load.id]) || 0;
   const totalMiles = loadedMiles + emptyMiles;
   // An owner operator buys his own fuel: no company fuel cost on his loads.
@@ -65,7 +65,7 @@ export function estimateFleetMpg(loads: Load[], fuelExpenses: Expense[], isCompa
     .filter(e => passesFuelApproval(e) && (e.type === 'fuel' || e.category === 'fuel'))
     .reduce((s, e) => s + (Number(e.gallons) || 0), 0);
   // Cancelled loads were never driven, so their miles do not count.
-  const miles = loads.filter(l => String(l.status) !== 'cancelled' && isCompanyLoad(l)).reduce((s, l) => s + (Number(l.miles) || 0), 0);
+  const miles = loads.filter(l => String(l.status) !== 'cancelled' && isCompanyLoad(l)).reduce((s, l) => s + getLoadMiles(l), 0);
   return gallons > 0 && miles > 0 ? Math.round((miles / gallons) * 100) / 100 : 0;
 }
 
@@ -74,6 +74,7 @@ export const TRUCK_MPG_RANGE = { min: 3, max: 15 } as const;
 export const DIESEL_PRICE_RANGE = { min: 1, max: 10 } as const;
 
 export function estimateFuelCost(load: Load, context: LoadProfitContext): { cost: number; mpg: number; pricePerGallon: number } | null {
+  if (isTonuLoad(load)) return null;
   const mpg = Number(context.fleetMpg) || 0;
   // A fleet MPG like 0.2 (bad gallons, fuel not tied to trucks) would turn a 1,000-mile
   // load into thousands of dollars of fuel. No estimate rather than a wrong one.
