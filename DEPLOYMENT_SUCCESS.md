@@ -22,10 +22,7 @@ https://tms-pro-253655645250.europe-west1.run.app
 
 ## 🔐 Login Credentials
 
-To access your application:
-
-- **Username:** `Abdihaliim`
-- **Password:** `Abdi1234`
+Sign in with your individual Firebase account. Your administrator can confirm your company membership.
 
 ---
 
@@ -243,9 +240,7 @@ Your TMS Pro application is now live on Google Cloud!
 
 **Access it now:** https://tms-pro-664mzhdgfq-ew.a.run.app
 
-**Login with:**
-- Username: `Abdihaliim`
-- Password: `Abdi1234`
+Use the email and password for your individual account.
 
 ---
 

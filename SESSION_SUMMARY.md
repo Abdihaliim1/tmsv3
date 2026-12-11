@@ -7,7 +7,7 @@
 - ✅ Built Login page with username/password form
 - ✅ Added route protection (all pages require login)
 - ✅ Implemented logout functionality
-- ✅ **Credentials:** Username: `Abdihaliim`, Password: `Abdi1234`
+- ✅ Login requires an individual account.
 - ✅ Session persistence in localStorage
 
 ### 2. Miles Calculation Fix
@@ -101,8 +101,7 @@
 ## 🔑 Important Credentials
 
 ### Login
-- **Username:** `Abdihaliim`
-- **Password:** `Abdi1234`
+Use your assigned Firebase account.
 
 ### Google Cloud
 - **Project:** `somtms`

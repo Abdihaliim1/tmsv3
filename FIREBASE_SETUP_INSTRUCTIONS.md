@@ -35,7 +35,7 @@ Create `.env` file with this content:
 
 ```env
 # Firebase Configuration
-VITE_FIREBASE_API_KEY=AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
@@ -62,7 +62,7 @@ After creating/updating `.env`:
 # Firebase Configuration
 # Get these from Firebase Console > Project Settings > Your apps > Web app
 
-VITE_FIREBASE_API_KEY=AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz1234567
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=tms-pro-12345.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=tms-pro-12345
 VITE_FIREBASE_STORAGE_BUCKET=tms-pro-12345.appspot.com
