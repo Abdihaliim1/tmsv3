@@ -433,6 +433,7 @@ export function buildAddLoadsPlan(input: {
   }
   const updated: Settlement = {
     ...settlement,
+    manualEntries,
     loadIds: built.loadIds,
     loads: built.loads,
     totalMiles: loads.reduce((sum, load) => sum + getLoadMiles(load), 0),

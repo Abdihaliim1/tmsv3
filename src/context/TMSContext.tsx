@@ -39,9 +39,8 @@ import {
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
   saveExpense, clearExpenseFields, saveFactoringCompany, saveFactoringTransaction, saveBroker, saveCustomer, savePlannedLoad, saveTrip,
   deleteLoadWithUnlink, deleteLoad as firestoreDeleteLoad, deleteInvoice as firestoreDeleteInvoice,
-  deleteSettlement as firestoreDeleteSettlement, deleteEmployee as firestoreDeleteEmployee,
+  deleteEmployee as firestoreDeleteEmployee,
   commitParentWithLinkedLoads, deleteSettlementWithUnlink, deleteInvoiceWithUnlink,
-  clearLoadSettlementLinks,
   clearLoadInvoiceLinks,
   deleteTruck as firestoreDeleteTruck, deleteTrailer as firestoreDeleteTrailer,
   deleteExpense as firestoreDeleteExpense, deleteFactoringCompany as firestoreDeleteFactoringCompany,
@@ -2522,9 +2521,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Only processed settlements can be marked paid.');
       return;
     }
-    const updated = { ...settlement, status: 'paid' as const, paidAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    setSettlements(prev => prev.map(s => s.id === id ? updated : s));
-    saveSettlement(tenantId || 'default', updated).catch(e => { console.error('Failed to save settlement:', e); alert('Failed to save settlement: ' + (e instanceof Error ? e.message : 'Unknown error')); });
+    // Do not replay a stale monetary snapshot when acknowledging payment.
+    const paidAt = new Date().toISOString();
+    const payment = { status: 'paid' as const, paidAt, updatedAt: paidAt };
+    void firestoreUpdateDocument(tenantId || 'default', 'settlements', id, payment)
+      .then(() => setSettlements(prev => prev.map(s => s.id === id ? { ...s, ...payment } : s)))
+      .catch(() => alert('Could not mark this settlement paid. Refresh to check its status.'));
   };
 
   const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
@@ -2595,46 +2597,28 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
     }> = [];
 
-    const nextLoads = loads.map(load => {
-      let next = load;
-      const fields: Array<
-        'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'
-      > = [];
-
-      if (load.settlementId === id) {
-        next = { ...next, settlementId: undefined, settlementNumber: undefined };
-        fields.push('settlementId', 'settlementNumber');
-      }
-      if (load.dispatcherSettlementId === id) {
-        next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
-        fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
-      }
-      if (fields.length > 0) {
-        loadClears.push({ loadId: load.id, fields });
-      }
-      return next;
-    });
-
-    setExpenses(prev => prev.map(exp =>
-      (recoveredExpenseIds(settlement)).includes(exp.id)
-        ? { ...exp, settlementId: undefined }
-        : exp
-    ));
-    for (const rec of settlement.recoveredExpenses || []) {
-      clearExpenseFields(tid, rec.expenseId, ['settlementId']).catch(error =>
-        alert('Failed to release recovered expense: ' + (error instanceof Error ? error.message : 'Unknown error'))
-      );
+    for (const load of loads) {
+      const fields: (typeof loadClears)[number]['fields'] = [];
+      if (load.settlementId === id) fields.push('settlementId', 'settlementNumber');
+      if (load.dispatcherSettlementId === id) fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
+      if (fields.length) loadClears.push({ loadId: load.id, fields });
     }
-    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears }).catch(e => {
-      console.error('Failed atomic settlement delete; falling back', e);
-      firestoreDeleteSettlement(tid, id).catch(() => {});
-      loadClears.forEach(clear => {
-        clearLoadSettlementLinks(tid, clear.loadId, clear.fields).catch(() => {});
-      });
-    });
 
-    setSettlements(prev => prev.filter(s => s.id !== id));
-    setLoads(nextLoads);
+    // The rules permit releasing expenses only together with the pending parent.
+    // Never retry a refused batch as separate writes.
+    const expenseIds = recoveredExpenseIds(settlement);
+    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears, expenseIds }).then(() => {
+      setExpenses(prev => prev.map(exp =>
+        expenseIds.includes(exp.id) && exp.settlementId === id ? { ...exp, settlementId: undefined } : exp
+      ));
+      setSettlements(prev => prev.filter(s => s.id !== id));
+      setLoads(prev => prev.map(load => {
+        let next = load;
+        if (load.settlementId === id) next = { ...next, settlementId: undefined, settlementNumber: undefined };
+        if (load.dispatcherSettlementId === id) next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
+        return next;
+      }));
+    }).catch(() => alert('Could not remove the pending settlement. Refresh to check its status.'));
     // The settlement number stays claimed so it is never given to a new settlement.
   };
 
@@ -2691,6 +2675,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (!expense) {
       throw new Error('Expense not found');
     }
+    // Generate and append must only claim the expense. A full save would
+    // backfill missing fields or overwrite another user's latest changes.
+    if (updates.settlementId && Object.keys(updates).length === 1) {
+      await firestoreUpdateDocument(tenantId || 'default', 'expenses', id, { settlementId: updates.settlementId });
+      setExpenses(prev => prev.map(e => e.id === id ? { ...e, settlementId: updates.settlementId } : e));
+      return;
+    }
+
     // Linking to a settlement, notes and receipts stay allowed in a closed month.
     if (expenseUpdateIsLocked(updates as Record<string, unknown>)) {
       guardClosedMonth(monthKeyOf(expense.date));

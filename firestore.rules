@@ -222,6 +222,7 @@ service cloud.firestore {
       
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        finalLoadLinksOpen(tenantId, request.resource.data) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher') &&
         !(request.resource.data.get('status', 'available') in ['paid', 'invoiced', 'completed']) &&
         (request.resource.data.get('status', 'available') != 'delivered' ||
@@ -230,9 +231,10 @@ service cloud.firestore {
       
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        finalLoadLinkUpdateOk(tenantId) &&
         // Only an admin moves a Delivered load to Cancelled (owner rule).
         !(resource.data.get('status', '') == 'delivered' && request.resource.data.get('status', '') == 'cancelled' &&
-          !isAdmin(tenantId, request.auth.uid)) &&
+          !isAdmin(tenantId, request.auth.uid) && !isPlatformAdmin(request.auth.uid)) &&
         loadMonthLockOk(tenantId) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
          (getUserRole(tenantId, request.auth.uid) == 'accountant' &&
@@ -249,6 +251,7 @@ service cloud.firestore {
       
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        finalLoadLinksOpen(tenantId, resource.data) &&
         (isAdmin(tenantId, request.auth.uid)) &&
         !loadMonthClosed(tenantId, resource.data);
       
@@ -264,6 +267,93 @@ service cloud.firestore {
       }
     }
     
+    // A parent snapshot and the reverse link on a load must agree. Read a
+    // parent only when its link is being added, removed or replaced.
+    function parentOpen(tenantId, kind, id) {
+      return id == null || id == '' || (id is string && (
+        !exists(/databases/$(database)/documents/tenants/$(tenantId)/$(kind)/$(id)) ||
+        !(get(/databases/$(database)/documents/tenants/$(tenantId)/$(kind)/$(id)).data.get('status', '') in ['processed', 'paid'])
+      ));
+    }
+
+    function finalLoadLinksOpen(tenantId, data) {
+      return parentOpen(tenantId, 'settlements', data.get('settlementId', '')) &&
+        parentOpen(tenantId, 'settlements', data.get('dispatcherSettlementId', '')) &&
+        parentOpen(tenantId, 'invoices', data.get('invoiceId', ''));
+    }
+
+    function finalLoadLinkUpdateOk(tenantId) {
+      let old = resource.data;
+      let next = request.resource.data;
+      let changed = next.diff(old).affectedKeys();
+      return (!changed.hasAny(['settlementId', 'settlementNumber']) ||
+          (parentOpen(tenantId, 'settlements', old.get('settlementId', '')) &&
+           parentOpen(tenantId, 'settlements', next.get('settlementId', '')))) &&
+        (!changed.hasAny(['dispatcherSettlementId', 'dispatcherSettlementNumber']) ||
+          (parentOpen(tenantId, 'settlements', old.get('dispatcherSettlementId', '')) &&
+           parentOpen(tenantId, 'settlements', next.get('dispatcherSettlementId', '')))) &&
+        (!changed.hasAny(['invoiceId', 'invoiceNumber']) ||
+          (parentOpen(tenantId, 'invoices', old.get('invoiceId', '')) &&
+           parentOpen(tenantId, 'invoices', next.get('invoiceId', ''))));
+    }
+
+    // Generate records a loan in both the entered amounts and the deduction
+    // breakdown. Only that loan may put the driver's net below zero.
+    function driverAdvanceCoversDeficit(data) {
+      let advance = data.get('deductions', {}).get('cashAdvance', 0);
+      return data.get('type', '') == 'driver' &&
+        advance is number && advance > 0 && data.netPay + advance >= 0 &&
+        data.get('manualEntries', {}).get('cashAdvance', 0) == advance &&
+        data.get('carryForwardAmount', 0) == 0;
+    }
+
+    function settlementNetOk() {
+      let data = request.resource.data;
+      let net = data.get('netPay', null);
+      // Owner-operator deficits are saved as zero net plus a carry.
+      return net is number && (net >= 0 || (net < 0 && driverAdvanceCoversDeficit(data)));
+    }
+
+    function settlementUpdateOk() {
+      let previous = resource.data.get('status', 'pending');
+      let data = request.resource.data;
+      let status = data.get('status', 'pending');
+      let changed = data.diff(resource.data).affectedKeys();
+      let paidAt = data.get('paidAt', '');
+      return previous == 'processed'
+        ? status == 'paid' &&
+          changed.hasOnly(['status', 'paidAt', 'paymentReference', 'checkNumber', 'updatedAt']) &&
+          (paidAt is timestamp || (paidAt is string && paidAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T.*)?$'))) &&
+          data.get('paymentReference', '') is string && data.get('checkNumber', '') is string
+        : previous != 'paid' && status != 'paid';
+    }
+
+    function expenseLinked(data) {
+      return !(data.get('settlementId', '') in [null, '']);
+    }
+
+    // Pending deletion already releases recovered expenses. An isolated unlink
+    // cannot be used to edit an expense that is still on a settlement.
+    function releasingPendingExpense(tenantId, id) {
+      let parent = /databases/$(database)/documents/tenants/$(tenantId)/settlements/$(id);
+      return exists(parent) && get(parent).data.get('status', 'pending') in ['pending', 'draft'] &&
+        !existsAfter(parent);
+    }
+
+    function linkedExpenseUpdateOk(tenantId) {
+      let old = resource.data;
+      let next = request.resource.data;
+      let changed = next.diff(old).affectedKeys();
+      return !expenseLinked(old)
+        ? !expenseLinked(next) ||
+          (parentOpen(tenantId, 'settlements', next.settlementId) &&
+           changed.hasOnly(['settlementId', 'settlementNumber', 'notes', 'receipt', 'receiptUrl', 'updatedAt']))
+        : (!changed.hasAny(['amount', 'date', 'type', 'category', 'truckId', 'truckNumber',
+             'driverId', 'driverName', 'paidBy', 'settlementId', 'settlementNumber']) ||
+           (!expenseLinked(next) && changed.hasOnly(['settlementId', 'settlementNumber', 'updatedAt']) &&
+            releasingPendingExpense(tenantId, old.settlementId)));
+    }
+
     // Invoices
     match /tenants/{tenantId}/invoices/{invoiceId} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
@@ -272,9 +362,11 @@ service cloud.firestore {
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        resource.data.get('status', '') != 'paid' &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        resource.data.get('status', '') != 'paid' &&
         isAdmin(tenantId, request.auth.uid); // Only admins can delete
     }
     
@@ -287,12 +379,16 @@ service cloud.firestore {
           dispatchersSeeDriverPay(tenantId)));
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        request.resource.data.get('status', 'pending') in ['pending', 'draft'] &&
+        settlementNetOk() &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        settlementUpdateOk() && settlementNetOk() &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        !(resource.data.get('status', '') in ['processed', 'paid']) &&
         isAdmin(tenantId, request.auth.uid); // Only admins can delete
     }
     
@@ -343,6 +439,7 @@ service cloud.firestore {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid);
       allow create: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        !expenseLinked(request.resource.data) &&
         (isAdmin(tenantId, request.auth.uid) ||
          getUserRole(tenantId, request.auth.uid) == 'dispatcher' || getUserRole(tenantId, request.auth.uid) == 'accountant' ||
          driverOwnFuelReport(tenantId)) &&
@@ -350,10 +447,14 @@ service cloud.firestore {
       // Closed month: only the settlement link, notes and receipt may change.
       allow update: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&
+        linkedExpenseUpdateOk(tenantId) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant') &&
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settlementId', 'settlementNumber', 'notes', 'receipt', 'receiptUrl', 'updatedAt']) ||
           (!monthClosed(tenantId, resource.data.get('date', '')) && !monthClosed(tenantId, request.resource.data.get('date', ''))));
-      allow delete: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+      allow delete: if request.auth != null &&
+        canAccessTenant(tenantId, request.auth.uid) &&
+        !expenseLinked(resource.data) &&
+        !monthClosed(tenantId, resource.data.get('date', resource.data.get('createdAt', ''))) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'accountant');
     }
     
