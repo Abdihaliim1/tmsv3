@@ -5,7 +5,7 @@ import { defaultExpenseDate } from '../utils/dateOnly';
 import { LOAD_IMPORT_MONEY_FIELDS, importedLoadFields, importedLoadBroker, csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
 import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
+import { Upload, Download, X, CheckCircle, FileText, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { LoadStatus, NewLoadInput, NewEmployeeInput, NewExpenseInput, NewTruckInput, NewBrokerInput } from '../types';
 import { generateLoadNumber } from '../utils/idGenerator';
@@ -58,25 +58,16 @@ const Import: React.FC = () => {
     errorList: [] as string[]
   });
   const [importHistory, setImportHistory] = useState<ImportHistory[]>([]);
-  const [datStatus, setDatStatus] = useState<'Not Configured' | 'Connected'>('Not Configured');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadImportHistory();
-    checkDATStatus();
   }, []);
 
   const loadImportHistory = () => {
     const history = localStorage.getItem('importHistory');
     if (history) {
       setImportHistory(JSON.parse(history));
-    }
-  };
-
-  const checkDATStatus = () => {
-    const apiKey = localStorage.getItem('datApiKey');
-    if (apiKey) {
-      setDatStatus('Connected');
     }
   };
 
@@ -577,7 +568,7 @@ const Import: React.FC = () => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Data Import</h1>
-            <p className="text-slate-600 mt-2">Import data from files or external sources</p>
+            <p className="text-slate-600 mt-2">Import loads, drivers, customers, expenses and fleet records from CSV files.</p>
           </div>
           <button
             onClick={downloadTemplate}
@@ -590,7 +581,7 @@ const Import: React.FC = () => {
       </div>
 
       {/* Import Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* File Import */}
         <div className="bg-white rounded-lg p-6 shadow-sm border border-slate-200">
           <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -680,41 +671,6 @@ const Import: React.FC = () => {
               Start Import
             </button>
           </div>
-        </div>
-
-        {/* DAT Integration */}
-        <div className="bg-white rounded-lg p-6 shadow-sm border border-slate-200">
-          <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Database size={20} />
-            DAT Load Board
-          </h3>
-          <div className="flex justify-between items-center mb-3">
-            <span className="font-medium text-slate-700">Status</span>
-            <span className={`px-2 py-1 text-xs font-semibold rounded-full ${
-              datStatus === 'Connected' 
-                ? 'bg-green-100 text-green-800' 
-                : 'bg-slate-100 text-slate-800'
-            }`}>
-              {datStatus}
-            </span>
-          </div>
-          <button
-            onClick={() => {
-              const key = prompt('Enter DAT API Key:');
-              if (key) {
-                localStorage.setItem('datApiKey', key);
-                setDatStatus('Connected');
-                alert('DAT API Key saved');
-              }
-            }}
-            className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 mb-2 flex items-center justify-center gap-2"
-          >
-            <Cloud size={18} />
-            Configure API Key
-          </button>
-          <p className="text-xs text-slate-500 text-center mt-2">
-            DAT integration coming soon
-          </p>
         </div>
 
         {/* Import Stats */}
