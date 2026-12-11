@@ -2,7 +2,7 @@ import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
 import { calculateDriverPay, computeStoredDriverPayFields, isOwnerDriver, shouldRefreshOwnerPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { getLoadSettlementDate, settlementDates } from './settlementPeriod';
 import { formatLocalDate } from '../utils/dateOnly';
-import { computeSettlementPay } from './settlementMath';
+import { computeSettlementPay, validateSettlementPay } from './settlementMath';
 import { hasCarryConsumer, settlementNetDecision } from './settlementCarry';
 
 export type TaxType = 'w2' | '1099';
@@ -329,6 +329,26 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
   };
 }
 
+/** Validate the actual amount to be saved after taxes, expense recovery and prior carry. */
+export function settlementSaveDecision(
+  totals: BuildSettlementTotalsResult,
+  driver: Driver | undefined,
+  entries: Settlement['manualEntries'],
+): ReturnType<typeof settlementNetDecision> {
+  const validation = validateSettlementPay(totals, { ...entries, advances: entries?.cashAdvance }, {
+    // The policy below decides which deficits can be confirmed.
+    allowNegativeNet: true,
+  });
+  if (!validation.valid) {
+    return { netPay: totals.netPay, carryForwardAmount: 0, reason: validation.errors.join(' ') };
+  }
+  return settlementNetDecision(
+    totals.netPay,
+    driver?.type === 'OwnerOperator',
+    driver?.type === 'Company' ? totals.deductions?.cashAdvance : 0,
+  );
+}
+
 export type AddLoadsPlan = {
   ok: boolean;
   confirmation?: string;
@@ -360,22 +380,29 @@ export function buildAddLoadsPlan(input: {
 
   const existingIds = settlement.loadIds || (settlement.loadId ? [settlement.loadId] : []);
   const allIds = [...new Set([...existingIds, ...added.map(l => l.id)])];
-  const loads = allIds.map(id => allLoads.find(l => l.id === id)).filter((l): l is Load => !!l);
+  const loads = allIds.map(id => allLoads.find(l => l.id === id))
+    .filter((l): l is Load => !!l)
+    // The current pending link must not freeze an obsolete mileage rate during
+    // this recalculation. Work on a copy and preserve every persisted link.
+    .map(load => settlement.type === 'driver' && isOwnerDriver(input.driver) && load.settlementId === settlement.id
+      ? { ...load, settlementId: undefined }
+      : load);
   const week = settlementWeekFromLoads(loads);
   const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const periodStart = week ? ymd(week.start) : settlement.periodStart;
   const periodEnd = week ? ymd(week.end) : settlement.periodEnd;
+  const manualEntries = settlement.manualEntries || deriveManualEntries(settlement, input.expenses || []);
   const built = buildSettlementTotals({
     type: settlement.type,
     driver: input.driver,
     dispatcher: input.dispatcher,
     loads,
     expenses: input.expenses,
-    manualEntries: settlement.manualEntries || deriveManualEntries(settlement, input.expenses || []),
+    manualEntries,
     taxType: settlement.taxType || input.driver?.taxType,
     weeklyInsurance: input.driver?.payment?.weeklyInsurance,
     manualDeductions: {
-      ...(settlement.deductions || deriveManualEntries(settlement, input.expenses || [])),
+      ...(settlement.deductions || manualEntries),
       insurance: settlement.deductions?.insurance ?? input.driver?.payment?.weeklyInsurance,
     },
     insuranceEnabled: !!input.driver && input.driver.type === 'OwnerOperator' && !!input.driver.deductionPreferences?.insurance,
@@ -386,7 +413,8 @@ export function buildAddLoadsPlan(input: {
     periodStart,
     periodEnd,
   });
-  const decision = settlementNetDecision(built.netPay, settlement.type === 'driver' && input.driver?.type === 'OwnerOperator');
+  const decision = settlementSaveDecision(built, settlement.type === 'driver' ? input.driver : undefined, manualEntries);
+  if (decision.reason) return { ok: false, reason: decision.reason };
   if (decision.carryForwardAmount !== (settlement.carryForwardAmount || 0) &&
       hasCarryConsumer(input.settlements || [], settlement.id)) {
     return { ok: false, reason: 'A later settlement already deducted this balance. Record a correction before adding loads.' };
