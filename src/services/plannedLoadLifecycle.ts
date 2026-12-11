@@ -6,6 +6,21 @@
 import type { Load } from '../types';
 import type { PlannedLoad, Trip } from '../types/plannedLoad';
 
+/** A trip can have many stops. Only an explicit link or a unique legacy number identifies a plan. */
+export function findPlanForStatus(load: Load, plannedLoads: PlannedLoad[]): PlannedLoad | undefined {
+  if (load.plannedLoadId) return plannedLoads.find(plan => plan.id === load.plannedLoadId);
+
+  const number = load.loadNumber?.trim();
+  if (!number) return undefined;
+  const matches = plannedLoads.filter(plan =>
+    plan.customLoadNumber?.trim() === number || plan.systemLoadNumber?.trim() === number
+  );
+  if (matches.length !== 1) return undefined;
+  const [plan] = matches;
+  if (load.tripId && plan.tripId && load.tripId !== plan.tripId) return undefined;
+  return plan;
+}
+
 /** Match a live load to its source planned load(s). */
 export function resolveLinkedPlannedLoads(
   load: Load,

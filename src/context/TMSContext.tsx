@@ -91,6 +91,7 @@ import {
   updatePlannedLoadPersisted,
 } from '../services/plannedLoadPersistence';
 import {
+  findPlanForStatus,
   resolveLinkedPlannedLoads,
   resolvePlannedLoadsForTripCascade,
 } from '../services/plannedLoadLifecycle';
@@ -1200,12 +1201,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
       // AUTO-SYNC: Update associated PlannedLoad status when Load status changes (TruckingOffice workflow)
       if (sanitizedUpdates.status && sanitizedUpdates.status !== oldLoad.status) {
-        // Find PlannedLoad linked to this Load (via tripId or loadNumber match)
-        const linkedPlannedLoad = plannedLoads.find(pl =>
-          pl.tripId === updatedLoad.tripId ||
-          pl.customLoadNumber === updatedLoad.loadNumber ||
-          pl.systemLoadNumber === updatedLoad.loadNumber
-        );
+        const linkedPlannedLoad = findPlanForStatus(updatedLoad, plannedLoads);
 
         if (linkedPlannedLoad) {
           // Map LoadStatus to PlannedLoadStatus and currentStep
@@ -2083,11 +2079,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       invoiceLoadIds.forEach(loadId => {
         const load = loads.find(l => l.id === loadId);
         if (load) {
-          const linkedPlannedLoad = plannedLoads.find(pl =>
-            pl.tripId === load.tripId ||
-            pl.customLoadNumber === load.loadNumber ||
-            pl.systemLoadNumber === load.loadNumber
-          );
+          const linkedPlannedLoad = findPlanForStatus(load, plannedLoads);
           if (linkedPlannedLoad) {
             updatePlannedLoad(linkedPlannedLoad.id, {
               status: 'invoiced',
@@ -2219,11 +2211,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         invoiceLoadIds.forEach(loadId => {
           const load = loads.find(l => l.id === loadId);
           if (load) {
-            const linkedPlannedLoad = plannedLoads.find(pl =>
-              pl.tripId === load.tripId ||
-              pl.customLoadNumber === load.loadNumber ||
-              pl.systemLoadNumber === load.loadNumber
-            );
+            const linkedPlannedLoad = findPlanForStatus(load, plannedLoads);
             if (linkedPlannedLoad) {
               updatePlannedLoad(linkedPlannedLoad.id, {
                 status: 'paid',
