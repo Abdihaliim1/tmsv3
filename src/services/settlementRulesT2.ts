@@ -471,7 +471,7 @@ export function driverLoadPayParts(load: Load, driver: Parameters<typeof calcula
 
 /** Loads that block per-mile pay for having no miles (TONU pays its fee, not miles). */
 export function perMileZeroMileLoads(loads: Load[]): Load[] {
-  return loads.filter(l => !isTonuWithoutStoredPay(l) && getLoadMiles(l) <= 0);
+  return loads.filter(l => !isTonuLoad(l) && getLoadMiles(l) <= 0);
 }
 
 export function isLoadEligibleForSettlement(load: Load, type: 'driver' | 'dispatcher'): boolean {
