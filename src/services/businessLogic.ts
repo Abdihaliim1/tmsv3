@@ -241,8 +241,12 @@ export function roundFactoringFee(amount: number, percent: number): number {
 /** Lumper cost the company bears for one load: not broker-paid, and not already an expense row. */
 export function getLumperCostForLoad(load: Load, expenses: Expense[]): number {
   if ((load.lumperPaidBy || 'company') === 'broker') return 0;
-  const hasExpense = (expenses || []).some(exp => String(exp.loadId || '') === String(load.id) &&
-    `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper'));
+  const hasExpense = (expenses || []).some(exp => {
+    if (String(exp.loadId || '') !== String(load.id)) return false;
+    if (['rejected', 'deleted', 'void'].includes(String(exp.status || ''))) return false;
+    if ((exp.paidBy || 'company') !== 'company') return false;
+    return `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper');
+  });
   return hasExpense ? 0 : getLumperAmount(load);
 }
 
