@@ -227,7 +227,7 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
         const docRef = doc(db, `tenants/${tenantId}/settings/companyProfile`);
         // Replace each saved top-level field as a whole. Plain merge deep-merges maps, so a
         // key removed from a map (a reopened month in closedMonths) would stay in the database.
-        const fields = Object.keys(updated).filter(k => (updated as Record<string, unknown>)[k] !== undefined);
+        const fields = Object.keys(updated).filter(k => (updated as unknown as Record<string, unknown>)[k] !== undefined);
         await setDoc(docRef, updated, { mergeFields: fields });
         if (import.meta.env.DEV) {
           console.log('[CompanyContext] Saved to Firestore:', updated.companyName);
