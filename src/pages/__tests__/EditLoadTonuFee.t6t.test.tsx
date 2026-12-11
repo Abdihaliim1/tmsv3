@@ -28,3 +28,25 @@ describe('T6t a TONU load with no fee can get its fee in Edit Load (tester: no f
     expect((tms.updateLoad as any).mock.calls[0][1]).toMatchObject({ status: 'tonu', tonuFee: 250, hasTONU: true });
   });
 });
+
+it('prefills a stored TONU fee and preserves it when saving a note', async () => {
+  const old = tms.loads[0];
+  tms.loads[0] = Object.assign({}, old, { tonuFee: 275, hasTONU: true, grandTotal: 275 });
+  tms.updateLoad.mockClear();
+  try {
+    window.sessionStorage.clear();
+    render(<Loads />);
+    fireEvent.click(screen.getByText('All loads'));
+    const row = screen.getAllByText(old.loadNumber).map(e => e.closest('tr')).find(Boolean)!;
+    fireEvent.click(row.querySelector('button[title="Edit"]')!);
+    const fee = screen.getByLabelText('TONU Fee *') as HTMLInputElement;
+    expect(fee.value).toBe('275');
+    fireEvent.change(fee.form!.querySelector('textarea')!, { target: { value: 'Broker confirmed' } });
+    fireEvent.submit(fee.form!);
+    await waitFor(() => expect(tms.updateLoad).toHaveBeenCalledWith('a',
+      expect.objectContaining({ notes: 'Broker confirmed', tonuFee: 275, hasTONU: true }), undefined));
+    await waitFor(() => expect(screen.queryByLabelText('TONU Fee *')).toBeNull());
+  } finally {
+    tms.loads[0] = old;
+  }
+});

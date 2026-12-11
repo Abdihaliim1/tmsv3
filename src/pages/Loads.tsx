@@ -344,6 +344,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
         pickupDate: load.pickupDate,
         deliveryDate: load.deliveryDate,
         rate: load.rate,
+        ...(load.tonuFee != null ? { tonuFee: load.tonuFee, hasTONU: load.hasTONU ?? true } : {}),
         miles: load.miles,
         customerName: load.customerName || '',
         brokerName: load.brokerName || '',
