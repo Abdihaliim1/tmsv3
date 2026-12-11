@@ -20,6 +20,10 @@ if ! command -v gcloud &> /dev/null; then
     exit 1
 fi
 
+# Build the app
+echo "🔨 Building application..."
+GCLOUD_PROJECT="$PROJECT_ID" npm run build:release
+
 # Check if logged in
 if ! gcloud auth list --filter=status:ACTIVE --format="value(account)" | grep -q .; then
     echo "❌ Error: Not logged in to gcloud"
@@ -30,10 +34,6 @@ fi
 # Set project
 echo "📦 Setting project to ${PROJECT_ID}..."
 gcloud config set project ${PROJECT_ID}
-
-# Build the app
-echo "🔨 Building application..."
-npm run build
 
 # Build Docker image
 echo "🐳 Building Docker image..."

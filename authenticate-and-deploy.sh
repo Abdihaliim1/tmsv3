@@ -5,6 +5,10 @@
 
 set -e
 
+# Reject an incompatible target before authentication or cloud changes.
+cd "$(dirname "$0")"
+GCLOUD_PROJECT=somtms npm run build:release
+
 export PATH="$HOME/google-cloud-sdk/google-cloud-sdk/bin:$PATH"
 
 echo "🔐 Step 1: Authenticating with Google Cloud"
@@ -56,13 +60,7 @@ echo ""
 echo "✅ APIs enabled!"
 echo ""
 
-echo "🏗️  Step 4: Building application"
-echo "=================================="
-cd "$(dirname "$0")/.."
-npm run build
-
-echo ""
-echo "🚀 Step 5: Deploying to Cloud Run"
+echo "🚀 Step 4: Deploying to Cloud Run"
 echo "=================================="
 echo "This will take 3-5 minutes..."
 echo ""

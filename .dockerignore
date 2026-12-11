@@ -5,7 +5,8 @@ dist
 .vscode
 *.log
 .env
-.env.local
+.env.*
+gha-creds-*.json
 .DS_Store
 coverage
 .nyc_output
