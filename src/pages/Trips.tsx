@@ -871,7 +871,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Driver Pay:</span>
-                  <span className="font-medium">${tripDriverPay(trip, associatedLoads).toLocaleString()}</span>
+                  <span className="font-medium">${tripDriverPay(trip, associatedLoads, drivers).toLocaleString()}</span>
                 </div>
                 {showTripProfit && associatedLoads.length > 0 && (<>
                   <div className="flex justify-between">

@@ -9,13 +9,13 @@ import {
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../services/rbac';
-import { LoadStatus, Load, StatusChangeInfo } from '../types';
+import { Driver, LoadStatus, Load, StatusChangeInfo } from '../types';
 import { buildLoadCopy } from '../services/loadCopy';
 import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
 import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
-import { getLoadRevenue, isTonuLoad, withDispatcherCommission } from '../services/businessLogic';
+import { displayedDriverGross, getLoadRevenue, isTonuLoad, withDispatcherCommission } from '../services/businessLogic';
 import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
@@ -37,6 +37,11 @@ const getTruckLabel = (truck: { number?: string; truckNumber?: string; make?: st
   return num ? `${num} - ${truck.make || ''} ${truck.model || ''}`.trim() : `${truck.make || ''} ${truck.model || ''}`.trim() || 'Truck';
 };
 
+function driverGrossText(load: Load, driver?: Driver): string {
+  const amount = displayedDriverGross(load, driver);
+  return amount == null ? '—' : formatCurrency(amount);
+}
+
 // ============================================================================
 // View Load Modal Component
 // ============================================================================
@@ -47,9 +52,10 @@ interface ViewLoadModalProps {
   load: Load | null;
   onEdit?: () => void;
   limitedRole?: boolean;
+  driver?: Driver;
 }
 
-export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, onEdit, limitedRole = false }) => {
+export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, driver, onEdit, limitedRole = false }) => {
   if (!isOpen || !load) return null;
 
   const tonu = isTonuLoad(load);
@@ -170,7 +176,7 @@ export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, l
             {limitedRole && (
               <div className="bg-slate-50 rounded-lg p-4 text-sm">
                 <span className="text-slate-600">Your pay: </span>
-                <span className="font-medium">{load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—'}</span>
+                <span className="font-medium">{driverGrossText(load, driver)}</span>
               </div>
             )}
           </div>
@@ -789,10 +795,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   // "We factor every load" on: the profit shows the estimated factoring fee, as the P&L does.
   const companyForProfit = useCompany()?.companyProfile;
   const estimateFactoringPercent = companyForProfit?.factorAllLoads !== false ? (companyForProfit?.factoringFeePercent || 2.5) : 0;
+  const driverById = useMemo(() => new Map(drivers.map(d => [d.id, d])), [drivers]);
   // Profit and rate per mile for each load, worked out once per data change.
   const profitByLoadId = useMemo(() => {
     if (limitedRole) return {} as Record<string, ReturnType<typeof calculateLoadProfit>>;
-    const driverById = new Map(drivers.map(d => [d.id, d]));
     const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
     const fleetMpg = estimateFleetMpg(loads, fuelExpenses, l => driverById.get(l.driverId || '')?.type !== 'OwnerOperator');
     const out: Record<string, ReturnType<typeof calculateLoadProfit>> = {};
@@ -802,7 +808,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, invoiceFeesByLoad, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
     }
     return out;
-  }, [limitedRole, loads, drivers, invoices, invoiceFeesByLoad, factoringCompanies, expenses, estimateFactoringPercent]);
+  }, [limitedRole, loads, driverById, invoices, invoiceFeesByLoad, factoringCompanies, expenses, estimateFactoringPercent]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
@@ -1119,7 +1125,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
               <p className="text-xs text-slate-500">{load.pickupDate || '—'} → {load.deliveryDate || '—'}</p>
               <div className="flex items-center justify-between">
-                <span className="font-medium">{limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(getLoadRevenue(load))}</span>
+                <span className="font-medium">{limitedRole ? driverGrossText(load, driverById.get(load.driverId)) : formatCurrency(getLoadRevenue(load))}</span>
                 <button onClick={() => handleViewLoad(load)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
               </div>
             </div>
@@ -1225,7 +1231,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       {limitedRole || !profitByLoadId[load.id] ? '-' : formatCurrency(profitByLoadId[load.id].ratePerMile)}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
-                      {limitedRole ? (load.driverTotalGross != null ? formatCurrency(load.driverTotalGross) : '—') : formatCurrency(getLoadRevenue(load))}
+                      {limitedRole ? driverGrossText(load, driverById.get(load.driverId)) : formatCurrency(getLoadRevenue(load))}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
@@ -1276,6 +1282,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         isOpen={viewingLoad !== null}
         onClose={() => setViewingLoad(null)}
         load={viewingLoad}
+        driver={driverById.get(viewingLoad?.driverId)}
         limitedRole={limitedRole}
         onEdit={canEditLoads ? () => {
           if (viewingLoad) {

@@ -28,3 +28,13 @@ it('shows the linked TONU bill, excluding the stale freight total', () => {
   expect(screen.queryByText('$3,200.25')).toBeNull();
   expect(screen.queryByText('Rate/Mile:')).toBeNull();
 });
+
+it('shows company owner pay for an unsettled load and preserves the settled figure', () => {
+  const driver = { type: 'Company', id: 'd', payment: { type: 'per_mile', perMileRate: 0.65, ownerDriver: true } } as never;
+  const props = { isOpen: true, onClose: () => {}, limitedRole: true, driver };
+  const current = { ...load as object, driverId: 'd' };
+  const view = render(<ViewLoadModal {...props} load={current as never} />);
+  expect(screen.getByText('$3,200.00')).toBeTruthy();
+  view.rerender(<ViewLoadModal {...props} load={{ ...current, settlementId: 'paid' } as never} />);
+  expect(screen.getByText('$800.00')).toBeTruthy();
+});

@@ -10,6 +10,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { generateSettlementPDF } from '../services/settlementPDF';
 import {
   calculateDriverPay,
+  shouldRefreshOwnerPay,
   formatDriverPayRate,
   resolveDriverPayment,
   getLoadMiles,
@@ -1726,7 +1727,7 @@ const Settlements: React.FC = () => {
                             if (hasStoredPay) {
                               const stored = driverLoadPay(load, driver);
                               payAmount = stored.basePay + stored.detention + stored.layover + stored.tonu;
-                              payFormula = isTonuLoad(load) ? 'Stored TONU pay' : (load.driverTotalGross ? 'Stored total gross' : 'Stored load pay');
+                              payFormula = shouldRefreshOwnerPay(load, driver) ? 'Owner driver 100% plus pass-through' : isTonuLoad(load) ? 'Stored TONU pay' : (load.driverTotalGross ? 'Stored total gross' : 'Stored load pay');
                             } else if (driver) {
                               const pay = resolveDriverPayment(driver);
                               const miles = getLoadMiles(load);

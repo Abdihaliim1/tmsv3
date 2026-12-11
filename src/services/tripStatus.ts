@@ -1,3 +1,5 @@
+import type { Driver, Load } from '../types';
+import { displayedDriverGross } from './businessLogic';
 import type { TripStatus } from '../types/plannedLoad';
 import { computeTripStatus } from './tripEmptyMove';
 
@@ -31,10 +33,18 @@ export function tripStatusLabel(status: TripStatus | string): string {
   return String(status).replace('_', ' ');
 }
 
-/** Driver pay for a trip: the trip's own figure, or the sum of its loads' stored driver pay. */
-export function tripDriverPay(trip: { driverPay?: number }, tripLoads: LoadLike[]): number {
-  if ((trip.driverPay || 0) > 0) return trip.driverPay as number;
-  return Math.round(tripLoads.reduce((s, l) => s + (Number(l.driverTotalGross) || 0) + (Number(l.driver2Earnings) || 0), 0) * 100) / 100;
+/** Preserve a manually entered trip figure, but refresh totals derived from older owner pay. */
+export function tripDriverPay(trip: { driverPay?: number }, tripLoads: Load[], drivers: Driver[] = []): number {
+  let storedCents = 0;
+  let displayedCents = 0;
+  for (const load of tripLoads) {
+    const second = Math.round((Number(load.driver2Earnings) || 0) * 100);
+    const driver = drivers.find(d => d.id === load.driverId);
+    storedCents += Math.round((Number(load.driverTotalGross) || 0) * 100) + second;
+    displayedCents += Math.round((Number(displayedDriverGross(load, driver)) || 0) * 100) + second;
+  }
+  if (trip.driverPay > 0 && Math.round(trip.driverPay * 100) !== storedCents) return trip.driverPay;
+  return displayedCents / 100;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { Driver, Expense, Load, Settlement, LoadStatus } from '../types';
-import { calculateDriverPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
+import { calculateDriverPay, computeStoredDriverPayFields, isOwnerDriver, shouldRefreshOwnerPay, getLoadDispatcherCommissionAmount, getLoadMiles, getLumperAmount, isTonuLoad, isTonuWithoutStoredPay, driverTonuFee, resolveDispatcherCommission, resolveDriverPayment } from './businessLogic';
 import { getLoadSettlementDate, settlementDates } from './settlementPeriod';
 import { formatLocalDate } from '../utils/dateOnly';
 import { computeSettlementPay, validateSettlementPay } from './settlementMath';
@@ -24,10 +24,7 @@ export type SettlementTaxes = {
 
 const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** Owner driver applies only to a Company driver; the box is ignored on an owner operator. */
-export function isOwnerDriver(driver?: { type?: string; payment?: { ownerDriver?: boolean } } | null): boolean {
-  return !!driver?.payment?.ownerDriver && driver.type !== 'OwnerOperator' && driver.type !== 'owner_operator';
-}
+export { isOwnerDriver } from './businessLogic';
 
 export function calculateSettlementTaxes(
   grossPay: number,
@@ -307,7 +304,9 @@ export function buildSettlementTotals(input: BuildSettlementTotalsInput): BuildS
     detention: loadPays[i].detention,
     layover: loadPays[i].layover,
     tonu: loadPays[i].tonu,
-    payBase: isTonuWithoutStoredPay(load) ? 0 : (Number(load.driverBasePay) || loadPays[i].basePay),
+    payBase: !isDispatcher && shouldRefreshOwnerPay(load, input.driver)
+      ? loadPays[i].basePay
+      : isTonuWithoutStoredPay(load) ? 0 : (Number(load.driverBasePay) || loadPays[i].basePay),
     payDetention: Number(load.driverDetentionPay) || loadPays[i].detention,
     payLayover: Number(load.driverLayoverPay) || loadPays[i].layover,
     payTonu: isTonuWithoutStoredPay(load) ? driverTonuFee(load, input.driver) : loadPays[i].tonu,
@@ -492,6 +491,10 @@ export function hasStoredDriverPay(load: Load): boolean {
  * a stored amount on a TONU load already is the TONU pay.
  */
 export function driverLoadPay(load: Load, driver: Parameters<typeof calculateDriverPay>[1]): { basePay: number; detention: number; layover: number; tonu: number } {
+  if (shouldRefreshOwnerPay(load, driver)) {
+    const pay = computeStoredDriverPayFields(load, driver);
+    return { basePay: pay.driverBasePay, detention: pay.driverDetentionPay, layover: pay.driverLayoverPay, tonu: 0 };
+  }
   const tonuLoad = isTonuLoad(load);
   if (Number(load.driverTotalGross) > 0) {
     return { basePay: (load.driverTotalGross || 0) + (tonuLoad ? 0 : driverTonuFee(load, driver)), detention: 0, layover: 0, tonu: 0 };

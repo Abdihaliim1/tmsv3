@@ -116,6 +116,19 @@ describe('14. Pending settlement and consistency checks', () => {
     expect(plan.updatedSettlement).toMatchObject({ netPay: -10.03, carryForwardAmount: 0 });
     expect(append(0, 250).confirmation).toBeUndefined();
   });
+  it('checks the combined owner-driver balance against the corrected linehaul, not stale mileage', () => {
+    const linked = { ...delivered, id: 'a', settlementId: 's', driverTotalGross: 350 };
+    const plan = buildAddLoadsPlan({
+      driver: { ...company, payment: { ...company.payment, ownerDriver: true } },
+      settlement: { id: 's', type: 'driver', status: 'pending', driverId: 'd', loadIds: ['a'],
+        grossPay: 2000, netPay: 100, deductions: { other: 1900 } },
+      allLoads: [linked, { ...delivered, id: 'b', rate: 100 }],
+      addedLoadIds: ['b'],
+    });
+    expect(plan.updatedSettlement).toMatchObject({ netPay: 200, grossPay: 2100 });
+    expect(linked.driverTotalGross).toBe(350);
+    expect(linked.settlementId).toBe('s');
+  });
   it('counts incoming carry when validating the full deduction breakdown', () => {
     const inputs = { carryForward: 26.92 };
     const totals = computeSettlementPay([{ basePay: 500 }], inputs);

@@ -797,7 +797,10 @@ const DriverModal: React.FC<DriverModalProps> = ({
         : undefined;
       let normalized;
       try {
-        normalized = buildNormalizedPaymentSave(paymentType, formData.payment || {}, percentageInput);
+        const payment = driverType === 'Company'
+          ? formData.payment || {}
+          : { ...formData.payment, ownerDriver: false, deductDispatchFee: false };
+        normalized = buildNormalizedPaymentSave(paymentType, payment, percentageInput);
       } catch (error) {
         alert(error instanceof Error ? error.message : 'Invalid pay percentage.');
         return;
@@ -1292,66 +1295,72 @@ const DriverModal: React.FC<DriverModalProps> = ({
             <div className="border-t pt-6">
               <h4 className="text-lg font-semibold text-slate-900 mb-4">Payment Configuration</h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Payment Type</label>
-                  <select
-                    name="paymentType"
-                    value={paymentType}
-                    onChange={handleChange}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Type</option>
-                    <option value="per_mile">Per Mile</option>
-                    <option value="percentage">Percentage</option>
-                    <option value="flat_rate">Flat Rate</option>
-                  </select>
-                </div>
-                {paymentType === 'per_mile' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Rate Per Mile</label>
-                    <input
-                      type="number"
-                      name="payment.perMileRate"
-                      value={formData.payment?.perMileRate}
-                      onChange={handleChange}
-                      step="0.01"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                )}
-                {paymentType === 'percentage' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Percentage Rate *</label>
-                    <input
-                      type="number"
-                      id="percentageRate"
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      required
-                      defaultValue={formData.payPercentage ? (formData.payPercentage > 1 ? formData.payPercentage : formData.payPercentage * 100) : ''}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                      placeholder="Enter percentage (e.g., 65 for 65%)"
-                    />
-                    <p className="text-xs text-slate-500 mt-1">
-                      {driverType === 'OwnerOperator' 
-                        ? 'Enter percentage (typically 85-90% for Owner Operators)'
-                        : 'Enter this driver\'s specific percentage (varies by driver)'}
-                    </p>
-                  </div>
-                )}
-                {paymentType === 'flat_rate' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Flat Rate Per Load</label>
-                    <input
-                      type="number"
-                      name="payment.flatRate"
-                      value={formData.payment?.flatRate}
-                      onChange={handleChange}
-                      step="0.01"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
+                {driverType === 'Company' && formData.payment?.ownerDriver ? (
+                  <p className="col-span-full text-sm text-slate-700">Owner driver pay is 100% of linehaul.</p>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Payment Type</label>
+                      <select
+                        name="paymentType"
+                        value={paymentType}
+                        onChange={handleChange}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">Select Type</option>
+                        <option value="per_mile">Per Mile</option>
+                        <option value="percentage">Percentage</option>
+                        <option value="flat_rate">Flat Rate</option>
+                      </select>
+                    </div>
+                    {paymentType === 'per_mile' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Rate Per Mile</label>
+                        <input
+                          type="number"
+                          name="payment.perMileRate"
+                          value={formData.payment?.perMileRate}
+                          onChange={handleChange}
+                          step="0.01"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    )}
+                    {paymentType === 'percentage' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Percentage Rate *</label>
+                        <input
+                          type="number"
+                          id="percentageRate"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          required
+                          defaultValue={formData.payPercentage ? (formData.payPercentage > 1 ? formData.payPercentage : formData.payPercentage * 100) : ''}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                          placeholder="Enter percentage (e.g., 65 for 65%)"
+                        />
+                        <p className="text-xs text-slate-500 mt-1">
+                          {driverType === 'OwnerOperator'
+                            ? 'Enter percentage (typically 85-90% for Owner Operators)'
+                            : 'Enter this driver\'s specific percentage (varies by driver)'}
+                        </p>
+                      </div>
+                    )}
+                    {paymentType === 'flat_rate' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Flat Rate Per Load</label>
+                        <input
+                          type="number"
+                          name="payment.flatRate"
+                          value={formData.payment?.flatRate}
+                          onChange={handleChange}
+                          step="0.01"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Detention Pay</label>
