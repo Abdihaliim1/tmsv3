@@ -52,6 +52,7 @@ import {
   loadEmployeesForUser, loadSettlementsForUser,
   batchSave
 } from '../services/firestoreService';
+import { importExpenseOnce } from '../services/importExpenseOnce';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
 import { buildInvoiceSyncFromFactoringTx } from '../services/factoringFunding';
 import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid, nextFreeSettlementNumber } from '../services/settlementRulesT2';
@@ -2661,6 +2662,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       }
     }
 
+    if (newExpense.importKey) {
+      const saved = await importExpenseOnce(tenantId, newExpense);
+      setExpenses(prev => [saved, ...prev.filter(e => e.id !== saved.id)]);
+      return;
+    }
     const previous = expenses;
     setExpenses(prev => [newExpense, ...prev]);
     try {

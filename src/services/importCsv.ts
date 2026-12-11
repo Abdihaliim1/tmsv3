@@ -209,3 +209,26 @@ export function importedExpenseExtras(
     ...(vendor ? { vendor } : {}),
   };
 }
+
+export class DuplicateExpenseImport extends Error {
+  constructor() { super('Expense already imported (skipped)'); }
+}
+
+/**
+ * Scope occurrence numbers to one source file. Two equal tolls in that file
+ * are distinct, but retrying it after any failed row reproduces both keys.
+ * Use source values, never a resolved truck ID or a default date from today.
+ */
+export function expenseImportKey(
+  row: Record<string, unknown>,
+  occurrences: Map<string, number>
+): string {
+  const text = (value: unknown) => String(value ?? '').trim().toLowerCase();
+  const reference = text(row.transactionId);
+  if (reference) return 'expense-id|' + JSON.stringify([text(row.vendor), reference]);
+  const key = JSON.stringify([text(row.date), text(row.type), Number(row.amount), text(row.description),
+    text(row.truck), text(row.paidBy), text(row.vendor), text(row.state), Number(row.gallons || 0)]);
+  const occurrence = (occurrences.get(key) ?? 0) + 1;
+  occurrences.set(key, occurrence);
+  return 'expense-row|' + key + '|' + occurrence;
+}

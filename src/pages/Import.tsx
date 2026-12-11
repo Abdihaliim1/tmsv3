@@ -1,4 +1,4 @@
-import { importedExpenseExtras, MAX_CSV_BYTES } from '../services/importCsv';
+import { importedExpenseExtras, MAX_CSV_BYTES, expenseImportKey, DuplicateExpenseImport } from '../services/importCsv';
 import { stripCsvGuard } from '../services/dataSafety';
 import { isDuplicateLoadNumber, duplicateSkipResult } from '../services/importDuplicates';
 import { defaultExpenseDate } from '../utils/dateOnly';
@@ -29,6 +29,7 @@ const Import: React.FC = () => {
   const {
     loads,
     employees,
+    expenses = [],
     trucks,
     trailers,
     brokers,
@@ -176,6 +177,7 @@ const Import: React.FC = () => {
         truck: ['truck', 'trucknumber', 'unit', 'unitnumber'],
         status: ['status', 'approval'],
         paidBy: ['paidby', 'payer'],
+        transactionId: ['transactionid', 'expenseid'],
         vendor: ['vendor', 'shop', 'merchant']
       },
       customers: {
@@ -313,7 +315,7 @@ const Import: React.FC = () => {
       : { trailerId: undefined, trailerNumber: String(row.trailerNumber).trim() };
   };
 
-  const importRow = async (type: string, row: any, skipDup: boolean): Promise<string> => {
+  const importRow = async (type: string, row: any, skipDup: boolean, seen: Set<string>, occurrences: Map<string, number>): Promise<string> => {
     try {
       if (type === 'loads') {
         const loadNumber = String(row.loadNumber || '').trim() || generateLoadNumber();
@@ -405,7 +407,10 @@ const Import: React.FC = () => {
           gallons: row.gallons ? Number(row.gallons) : undefined,
         };
 
-        await Promise.resolve(addExpense(newExpense));
+        const key = expenseImportKey(row, occurrences);
+        if (seen.has(key)) return 'warning:Expense already imported (skipped)';
+        await addExpense({ ...newExpense, importKey: key });
+        seen.add(key);
         return 'success';
       } else if (type === 'customers') {
         if (!row.name) {
@@ -456,6 +461,7 @@ const Import: React.FC = () => {
       }
       return 'success';
     } catch (err: any) {
+      if (err instanceof DuplicateExpenseImport) return 'warning:' + err.message;
       const message = err?.message || 'Unknown error';
       if (type === 'loads') {
         const dup = duplicateSkipResult(message, String(row.loadNumber || '').trim(), skipDup);
@@ -482,6 +488,7 @@ const Import: React.FC = () => {
     let total = 0, success = 0, warnings = 0, errors = 0;
     const errorList: string[] = [];
 
+    const seen = new Set(expenses.map(expense => expense.importKey).filter((key): key is string => !!key));
     let counted: Awaited<ReturnType<typeof runImportFilesWithHistory>> | undefined;
     try {
     counted = await runImportFilesWithHistory({
@@ -493,9 +500,10 @@ const Import: React.FC = () => {
         const data = await parseFile(file);
         const transformed = transformData(data);
         total += transformed.length;
+        const occurrences = new Map<string, number>();
         const rows = await runImportRows({
           rows: transformed, startRow: 2,
-          importRow: (row) => importRow(dataType, row, skipDuplicates),
+          importRow: (row) => importRow(dataType, row, skipDuplicates, seen, occurrences),
           onProgress: (done, ok, warn, errCount, errList) => {
             const progress = ((success + warnings + errors + done) / Math.max(total, 1)) * 100;
             setImportProgress({ visible:true, status:'Processing...', percentage:Math.round(progress), total,
@@ -523,7 +531,7 @@ const Import: React.FC = () => {
     }
 
     // Keep the result (and its skipped-rows CSV) on screen when rows were skipped.
-    if (shouldAutoHideImportResult(errors)) {
+    if (shouldAutoHideImportResult(errors + warnings)) {
       setTimeout(() => {
         setImportProgress(prev => ({ ...prev, visible: false }));
         setSelectedFiles([]);
@@ -647,7 +655,8 @@ const Import: React.FC = () => {
             <label className="flex items-center">
               <input
                 type="checkbox"
-                checked={skipDuplicates}
+                checked={dataType === 'expenses' || skipDuplicates}
+                disabled={dataType === 'expenses'}
                 onChange={(e) => setSkipDuplicates(e.target.checked)}
                 className="mr-2"
               />
@@ -883,7 +892,7 @@ const Import: React.FC = () => {
             </div>
             {importProgress.errorList.length > 0 && (
               <div className="mt-4 max-h-40 overflow-y-auto">
-                <h4 className="font-semibold text-red-600 mb-2">Errors{importProgress.errorList.length > IMPORT_ERRORS_SHOWN ? ` (last ${IMPORT_ERRORS_SHOWN} of ${importProgress.errorList.length}; the CSV has all)` : ''}:</h4>
+                <h4 className="font-semibold text-red-600 mb-2">Skipped or failed rows{importProgress.errorList.length > IMPORT_ERRORS_SHOWN ? ` (last ${IMPORT_ERRORS_SHOWN} of ${importProgress.errorList.length}; the CSV has all)` : ''}:</h4>
                 <ul className="text-sm text-red-600 space-y-1">
                   {importProgress.errorList.slice(-IMPORT_ERRORS_SHOWN).map((error, index) => (
                     <li key={index}>{error}</li>

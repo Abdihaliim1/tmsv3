@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import { MAX_CSV_BYTES } from '../services/importCsv';
+import { MAX_CSV_BYTES, DuplicateExpenseImport } from '../services/importCsv';
 import { useTMS } from '../context/TMSContext';
 import { parseFuelCardCsv, splitNewFuelRows, FuelCardParse, FuelCardRow } from '../services/fuelCardImport';
 
@@ -17,7 +17,7 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [fileError, setFileError] = useState('');
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ added: number; failed: Array<{ row: number; reason: string }> } | null>(null);
+  const [result, setResult] = useState<{ added: number; duplicates: number; failed: Array<{ row: number; reason: string }> } | null>(null);
 
   const existingKeys = useMemo(
     () => new Set(expenses.map(e => (e as { importKey?: string }).importKey).filter((k): k is string => !!k)),
@@ -59,6 +59,7 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setBusy(true);
     const failed: Array<{ row: number; reason: string }> = [];
     let added = 0;
+    let duplicates = 0;
     for (const r of split.fresh) {
       const truck = truckFor(r);
       const driver = driverFor(r);
@@ -74,10 +75,11 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         } as never);
         added++;
       } catch (e) {
+        if (e instanceof DuplicateExpenseImport) { duplicates++; continue; }
         failed.push({ row: r.row, reason: e instanceof Error ? e.message : 'Could not save' });
       }
     }
-    setResult({ added, failed });
+    setResult({ added, duplicates, failed });
     setBusy(false);
   };
 
@@ -142,6 +144,7 @@ const FuelCardImport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         {result && (
           <div role="status" className="text-sm space-y-2">
             <p className="text-green-700 font-medium">Added {result.added} fuel purchases.</p>
+            {result.duplicates > 0 && <p>{result.duplicates} already imported during this upload. Skipped.</p>}
             {result.failed.length > 0 && (
               <ul className="list-disc pl-5 text-red-700">{result.failed.map(f => <li key={f.row}>Line {f.row}: {f.reason}</li>)}</ul>
             )}
