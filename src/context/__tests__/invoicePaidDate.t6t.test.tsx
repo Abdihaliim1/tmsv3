@@ -13,9 +13,9 @@ vi.mock('../../services/firestoreService', async (orig) => {
   out.saveDocument = vi.fn(async () => {});
   return out;
 });
-vi.mock('../../services/brokerSeed', () => ({ autoSeedBrokers: vi.fn(async () => []) }));
-vi.mock('../../services/customerSeed', () => ({ autoSeedCustomers: vi.fn(async () => []) }));
-vi.mock('../../services/factoringCompanySeed', () => ({ autoSeedFactoringCompanies: vi.fn(async () => []) }));
+vi.mock('../../services/brokerSeed', () => ({ autoSeedBrokers: vi.fn(() => []) }));
+vi.mock('../../services/customerSeed', () => ({ autoSeedCustomers: vi.fn(() => []) }));
+vi.mock('../../services/factoringCompanySeed', () => ({ autoSeedFactoringCompanies: vi.fn(() => []) }));
 vi.mock('../../data/audit', () => ({ auditCreate: vi.fn(async () => {}), auditUpdate: vi.fn(async () => {}), auditStatusChange: vi.fn(async () => {}), auditAdjustment: vi.fn(async () => {}), writeAuditLog: vi.fn(async () => {}) }));
 vi.mock('../../services/uniqueKeyService', () => ({ claimUniqueKey: vi.fn(async () => {}), releaseUniqueKey: vi.fn(async () => {}) }));
 vi.mock('../AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1', role: 'admin', email: 'a@t' } }) }));
@@ -27,6 +27,7 @@ describe('T6t an invoice paid on a past date keeps that date on its loads', () =
     const Grab = () => { ctx = useTMS(); return null; };
     render(<TMSProvider tenantId="t1"><Grab /></TMSProvider>);
     await waitFor(() => expect(ctx?.invoices.length).toBe(1));
+    expect(ctx.invoiceFeesByLoad.get('l1')).toBe(25);
     await act(async () => { await ctx.updateInvoice('i1', { status: 'paid', paidAt: '2026-03-05', factorFundedDate: '2026-03-05' }); });
     const l = ctx.loads.find((x: any) => x.id === 'l1');
     expect(l.status).toBe('paid');
