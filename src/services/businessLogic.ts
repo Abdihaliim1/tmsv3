@@ -13,6 +13,7 @@
 import { Load, Driver, Settlement, Invoice, Expense, LoadStatus, PaymentType, Employee } from '../types';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { calculateCompanyRevenue } from './utils';
+import { allocateInvoiceFee, InvoiceFeesByLoad } from './loadAllocation';
 
 function coerceMoney(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? ''));
@@ -475,6 +476,7 @@ export function calculatePeriodFinancials(input: {
   periodStart: Date;
   periodEnd: Date;
   trucks?: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>;
+  invoiceFeesByLoad?: InvoiceFeesByLoad;
   defaultFactoringFeePercent?: number;
   /** Company setting: estimate the factoring fee on loads not factored yet (default true). */
   accrueUnfactoredFactoring?: boolean;
@@ -518,6 +520,7 @@ export function calculatePeriodFinancials(input: {
   const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => sum + getLumperCostForLoad(load, expenses), 0));
   const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
   const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
+    invoiceFeesByLoad: input.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies),
     defaultFeePercent: defaultFactoringFeePercent,
     accrueUnfactored: input.accrueUnfactoredFactoring,
   });
@@ -591,6 +594,9 @@ export function resolveLoadFactoringFee(
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
 
+  if (invoice?.isFactored && invoiceLoadIds(invoice).includes(load.id)) {
+    return allocateInvoiceFee(invoice, [{ loadId: load.id, revenue }], pct)[0].amount;
+  }
   // Always compute from amount × %. Never trust stored fees — corrupt data often
   // stamps the full invoice fee onto every load (e.g. $3,217.50 × 60).
   const computed = roundMoney(revenue * (pct / 100));
@@ -621,68 +627,36 @@ function buildFactoredInvoiceByLoadId(invoices: Invoice[]): Map<string, Invoice>
   return invoiceByLoadId;
 }
 
-/**
- * Actual factoring fees for loads that already have a factoring record.
- * Preserves each invoice's historical fee / rate. Does not accrue estimates.
- *
- * When multiple period loads share one invoice, allocate that invoice's fee
- * by revenue share so cents stay consistent with the invoice total.
- * Does NOT inject orphan invoice fees when the period has no matching loads.
- */
+/** Compute once, before search, month, company and truck filters are applied. */
+export function getInvoiceFeeAllocations(
+  loads: Load[],
+  invoices: Invoice[],
+  factoringCompanies: Array<{ id: string; feePercentage?: number }> = []
+): InvoiceFeesByLoad {
+  const fees = new Map<string, number>();
+  const byId = new Map(loads.map(l => [l.id, l]));
+  for (const invoice of invoices) {
+    if (!invoice.isFactored) continue;
+    const siblings = invoiceLoadIds(invoice).map(id => byId.get(id)).filter((l): l is Load => !!l);
+    if (!siblings.length) continue;
+    const company = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId);
+    const pct = invoice.factoringFeePercent || company?.feePercentage || siblings[0].factoringFeePercent
+      || resolveDefaultFactoringPercent(factoringCompanies);
+    const linked = siblings.map(l => ({ loadId: l.id, revenue: getLoadRevenue(l) }));
+    for (const { loadId, amount } of allocateInvoiceFee(invoice, linked, pct)) {
+      if (!fees.has(loadId)) fees.set(loadId, amount);
+    }
+  }
+  return fees;
+}
+
+/** Actual fees exclude unfactored loads and orphan invoices. */
 export function calculateActualFactoringFees(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = []
 ): number {
-  const invoiceByLoadId = buildFactoredInvoiceByLoadId(invoices);
-
-  const byInvoice = new Map<string, { invoice: Invoice; loads: Load[] }>();
-  const orphanLoads: Load[] = [];
-
-  loads.forEach(load => {
-    const invoice = invoiceByLoadId.get(load.id);
-    const isFactored = !!(load.isFactored || invoice?.isFactored);
-    if (!isFactored) return;
-    if (invoice) {
-      const key = invoice.id;
-      const bucket = byInvoice.get(key) || { invoice, loads: [] };
-      bucket.loads.push(load);
-      byInvoice.set(key, bucket);
-    } else {
-      orphanLoads.push(load);
-    }
-  });
-
-  let total = 0;
-
-  byInvoice.forEach(({ invoice, loads: invLoads }) => {
-    const invoiceRevenue = Number(invoice.amount) || invLoads.reduce((s, l) => s + getLoadRevenue(l), 0);
-    // Prefer stored invoice fee (historical). Fall back to invoice historical %.
-    let invoiceFee = Number(invoice.factoringFee) || 0;
-    if (invoiceFee <= 0) {
-      let pct = invoice.factoringFeePercent || 0;
-      if ((!pct || pct <= 0) && invoice.factoringCompanyId) {
-        pct = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)?.feePercentage || 0;
-      }
-      if (!pct || pct <= 0) pct = resolveDefaultFactoringPercent(factoringCompanies);
-      invoiceFee = invoiceRevenue * (pct / 100);
-    }
-
-    const periodRevenue = invLoads.reduce((s, l) => s + getLoadRevenue(l), 0);
-    if (invoiceRevenue > 0 && periodRevenue > 0) {
-      total += invoiceFee * (periodRevenue / invoiceRevenue);
-    } else {
-      invLoads.forEach(l => {
-        total += resolveLoadFactoringFee(l, invoice, factoringCompanies);
-      });
-    }
-  });
-
-  orphanLoads.forEach(load => {
-    total += resolveLoadFactoringFee(load, null, factoringCompanies);
-  });
-
-  return roundMoney(total);
+  return calculateFactoringAccrual(loads, invoices, factoringCompanies, { accrueUnfactored: false }).actualFees;
 }
 
 /**
@@ -696,7 +670,7 @@ export function calculateFactoringAccrual(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = [],
-  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number; accrueUnfactored?: boolean }
+  opts?: { invoiceFeesByLoad?: InvoiceFeesByLoad; coverageTargetPercent?: number; defaultFeePercent?: number; accrueUnfactored?: boolean }
 ): FactoringAccrualResult {
   const defaultFeePercent =
     opts?.defaultFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies);
@@ -721,38 +695,16 @@ export function calculateFactoringAccrual(
   const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads) - brokerLumper(factoredLoads));
   const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads) - brokerLumper(unfactoredLoads));
   const totalRevenue = roundMoney(factoredRevenue + unfactoredRevenue);
-  const actualFees = calculateActualFactoringFees(factoredLoads, invoices, factoringCompanies);
+  const allocations = opts?.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies);
   const byLoadId: Record<string, number> = {};
-  const invoiceGroups = new Map<string, Load[]>();
-  const orphanLoads: Load[] = [];
-  factoredLoads.forEach(load => {
-    const invoice = invoiceByLoadId.get(load.id);
-    if (!invoice) { orphanLoads.push(load); return; }
-    const group = invoiceGroups.get(invoice.id) || [];
-    group.push(load);
-    invoiceGroups.set(invoice.id, group);
-  });
-  invoiceGroups.forEach((group, invoiceId) => {
-    const invoice = invoices.find(inv => inv.id === invoiceId)!;
-    const invoiceRevenue = Number(invoice.amount) || group.reduce((sum, l) => sum + getLoadRevenue(l), 0);
-    let invoiceFee = Number(invoice.factoringFee) || 0;
-    if (invoiceFee <= 0) {
-      let pct = invoice.factoringFeePercent || 0;
-      if ((!pct || pct <= 0) && invoice.factoringCompanyId) pct = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)?.feePercentage || 0;
-      if (!pct || pct <= 0) pct = resolveDefaultFactoringPercent(factoringCompanies);
-      invoiceFee = invoiceRevenue * (pct / 100);
-    }
-    const groupRevenue = group.reduce((sum, l) => sum + getLoadRevenue(l), 0);
-    const groupFee = invoiceRevenue > 0 ? invoiceFee * (groupRevenue / invoiceRevenue) : group.reduce((sum, l) => sum + resolveLoadFactoringFee(l, invoice, factoringCompanies), 0);
-    let allocated = 0;
-    group.forEach((load, index) => {
-      const isLast = index === group.length - 1;
-      const fee = isLast ? roundMoney(groupFee - allocated) : roundMoney(groupFee * (getLoadRevenue(load) / (groupRevenue || 1)));
-      byLoadId[load.id] = fee;
-      allocated = roundMoney(allocated + fee);
-    });
-  });
-  orphanLoads.forEach(load => { byLoadId[load.id] = roundMoney(resolveLoadFactoringFee(load, null, factoringCompanies)); });
+  let actualCents = 0;
+  for (const load of factoredLoads) {
+    const fee = allocations.get(load.id) ?? resolveLoadFactoringFee(load, invoiceByLoadId.get(load.id), factoringCompanies);
+    const cents = Math.round(fee * 100);
+    byLoadId[load.id] = cents / 100;
+    actualCents += cents;
+  }
+  const actualFees = actualCents / 100;
   let accruedFees = 0;
   // Company setting "factor every load" (default on): loads not factored yet carry the
   // default fee as an estimate. Off: a load not factored costs no factoring fee.
@@ -798,7 +750,8 @@ export function calculateFactoringFees(
 /** Loads that are factored either on the load record or via a factored invoice. */
 export function getFactoredLoads(
   loads: Load[],
-  invoices: Invoice[]
+  invoices: Invoice[],
+  invoiceFeesByLoad: InvoiceFeesByLoad = getInvoiceFeeAllocations(loads, invoices)
 ): Array<{ load: Load; invoice?: Invoice }> {
   const byLoadId = new Map<string, { load: Load; invoice?: Invoice }>();
 
@@ -807,7 +760,7 @@ export function getFactoredLoads(
       const invoice = invoices.find(
         inv => inv.loadIds?.includes(load.id) || inv.loadId === load.id
       );
-      const fee = resolveLoadFactoringFee(load, invoice);
+      const fee = invoiceFeesByLoad.get(load.id) ?? resolveLoadFactoringFee(load, invoice);
       byLoadId.set(load.id, {
         load: { ...load, factoringFee: fee },
         invoice,
@@ -832,7 +785,7 @@ export function getFactoredLoads(
         byLoadId.set(loadId, {
           load: {
             ...enriched,
-            factoringFee: resolveLoadFactoringFee(enriched, invoice),
+            factoringFee: invoiceFeesByLoad.get(loadId) ?? resolveLoadFactoringFee(enriched, invoice),
           },
           invoice,
         });

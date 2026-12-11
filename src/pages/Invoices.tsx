@@ -1537,7 +1537,7 @@ interface InvoiceListProps {
 }
 
 export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
-  const { invoices, loads, factoringCompanies, factoringTransactions, deleteInvoice, updateInvoice, updateLoad, updateFactoringTransaction, addFactoringTransaction, recordInvoicePayment } = useTMS();
+  const { invoices, loads, invoiceFeesByLoad, factoringCompanies, factoringTransactions, deleteInvoice, updateInvoice, updateLoad, updateFactoringTransaction, addFactoringTransaction, recordInvoicePayment } = useTMS();
   const { user: authUser } = useAuth();
   const { companyProfile } = useCompany();
   const [searchTerm, setSearchTerm] = useState('');
@@ -1942,6 +1942,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                                             company?.feePercentage,
                                             `Invoice-Funded-${invoice.invoiceNumber}`,
                                             chosenDate || undefined,
+                                            invoiceFeesByLoad,
                                           );
                                           try {
                                             await updateLoad(loadId, loadPatch, 'Factoring: invoice marked funded');
@@ -2068,6 +2069,7 @@ export const FactoredLoadsTab: React.FC = () => {
   const {
     loads,
     invoices,
+    invoiceFeesByLoad,
     factoringCompanies,
     factoringTransactions,
     updateInvoice,
@@ -2081,7 +2083,7 @@ export const FactoredLoadsTab: React.FC = () => {
   const [isMarkingAll, setIsMarkingAll] = useState(false);
 
   const factoredData = useMemo(() => {
-    const fromHelper = getFactoredLoads(loads, invoices).map(item => ({
+    const fromHelper = getFactoredLoads(loads, invoices, invoiceFeesByLoad).map(item => ({
       ...item,
       factoringCompany: factoringCompanies.find(
         fc => fc.id === (item.load.factoringCompanyId || item.invoice?.factoringCompanyId)
@@ -2099,7 +2101,8 @@ export const FactoredLoadsTab: React.FC = () => {
         factoringFee: getLoadAllocatedFee(
           { ...item.load, factoringFeePercent: pct },
           item.invoice,
-          companyPct
+          companyPct,
+          invoiceFeesByLoad
         ),
       };
       return { ...item, load: enriched };
@@ -2116,7 +2119,7 @@ export const FactoredLoadsTab: React.FC = () => {
       const dateB = tryParseDateOnlyLocal(b.load.factoredDate || b.load.deliveryDate || '')?.getTime() ?? Number.NEGATIVE_INFINITY;
       return dateB - dateA;
     });
-  }, [loads, invoices, factoringCompanies, factoringTransactions, selectedCompanyId]);
+  }, [loads, invoices, factoringCompanies, factoringTransactions, selectedCompanyId, invoiceFeesByLoad]);
 
   const filteredFactoredData = useMemo(() => {
     return factoredData.filter(item => {
@@ -2135,9 +2138,10 @@ export const FactoredLoadsTab: React.FC = () => {
         load: item.load,
         invoice: item.invoice,
         feePercent: item.factoringCompany?.feePercentage,
-      }))
+      })),
+      invoiceFeesByLoad
     );
-  }, [factoredData]);
+  }, [factoredData, invoiceFeesByLoad]);
 
   const donutChartData = useMemo(() => {
     return [
@@ -2167,7 +2171,8 @@ export const FactoredLoadsTab: React.FC = () => {
         months[monthKey].fees += getLoadAllocatedFee(
           item.load,
           item.invoice,
-          item.factoringCompany?.feePercentage
+          item.factoringCompany?.feePercentage,
+          invoiceFeesByLoad
         );
       }
     });
@@ -2177,7 +2182,7 @@ export const FactoredLoadsTab: React.FC = () => {
       factored: data.factored,
       fees: data.fees,
     }));
-  }, [factoredData]);
+  }, [factoredData, invoiceFeesByLoad]);
 
   const syncInvoiceFromLoads = (invoiceId: string, nextLoads: Load[]) => {
     const invoice = invoices.find(inv => inv.id === invoiceId);
@@ -2209,7 +2214,7 @@ export const FactoredLoadsTab: React.FC = () => {
     const fundedDate = askFundingDate();
     if (!fundedDate) return;
     try {
-      const patch = buildMarkLoadFundedPatch(item.load, item.invoice, item.factoringCompany?.feePercentage, `Factored-${item.load.loadNumber}`, fundedDate);
+      const patch = buildMarkLoadFundedPatch(item.load, item.invoice, item.factoringCompany?.feePercentage, `Factored-${item.load.loadNumber}`, fundedDate, invoiceFeesByLoad);
       const nextLoads = loads.map(l => (l.id === loadId ? { ...l, ...patch } : l));
       const result = await markLoadFundedFlow({
         canEdit: !!authUser && hasPermission(authUser.role, 'invoices', 'update'),
@@ -2271,7 +2276,7 @@ export const FactoredLoadsTab: React.FC = () => {
     }
     const totalExpected = pending.reduce(
       (s, d) =>
-        s + getLoadExpectedNet(d.load, d.invoice, d.factoringCompany?.feePercentage),
+        s + getLoadExpectedNet(d.load, d.invoice, d.factoringCompany?.feePercentage, invoiceFeesByLoad),
       0
     );
     const label =
@@ -2299,7 +2304,8 @@ export const FactoredLoadsTab: React.FC = () => {
           item.invoice,
           item.factoringCompany?.feePercentage,
           `Factored-All-${label}`,
-          fundedDate
+          fundedDate,
+          invoiceFeesByLoad
         ),
       }));
       const { fundedIds, failed } = await markLoadsFunded(items);
@@ -2493,8 +2499,8 @@ export const FactoredLoadsTab: React.FC = () => {
                   const company = item.factoringCompany;
                   const factoredAmount = getLoadFactoredAmount(load);
                   const feeRate = getLoadFeePercent(load, invoice, company?.feePercentage);
-                  const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage);
-                  const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage);
+                  const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage, invoiceFeesByLoad);
+                  const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage, invoiceFeesByLoad);
                   const funded = isLoadFunded(load);
                   const held = isLoadHeld(load);
                   const status = getLoadFactoringStatus(load);
@@ -2598,7 +2604,7 @@ export const FactoredLoadsTab: React.FC = () => {
 // ============================================================================
 
 const FactoringCompaniesTab: React.FC = () => {
-  const { loads, invoices, factoringCompanies, addFactoringCompany, updateFactoringCompany, deleteFactoringCompany } = useTMS();
+  const { loads, invoices, invoiceFeesByLoad, factoringCompanies, addFactoringCompany, updateFactoringCompany, deleteFactoringCompany } = useTMS();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<FactoringCompany | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -2624,13 +2630,13 @@ const FactoringCompaniesTab: React.FC = () => {
   }, [manuallyAddedCompanies, debouncedSearchTerm]);
 
   const factoredData = useMemo(() => {
-    return getFactoredLoads(loads, invoices).map(item => ({
+    return getFactoredLoads(loads, invoices, invoiceFeesByLoad).map(item => ({
       ...item,
       factoringCompany: factoringCompanies.find(
         fc => fc.id === (item.load.factoringCompanyId || item.invoice?.factoringCompanyId)
       ),
     }));
-  }, [loads, invoices, factoringCompanies]);
+  }, [loads, invoices, factoringCompanies, invoiceFeesByLoad]);
 
   const handleEditCompany = (company: FactoringCompany) => {
     setEditingCompany(company);
@@ -2675,12 +2681,10 @@ const FactoringCompaniesTab: React.FC = () => {
 
   const getCompanyStats = (companyId: string) => {
     const companyLoads = factoredData.filter(item => item.load.factoringCompanyId === companyId);
-    const totalFactored = companyLoads.reduce((sum, item) => sum + (item.load.grandTotal || item.load.rate || 0), 0);
-    const totalFees = companyLoads.reduce((sum, item) => {
-      const amount = item.load.grandTotal || item.load.rate || 0;
-      const fee = item.load.factoringFee || (amount * ((item.load.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies)) / 100));
-      return sum + fee;
-    }, 0);
+    const { totalFactoredAmount: totalFactored, expectedFees: totalFees } = summarizeFactoredLoads(
+      companyLoads.map(item => ({ ...item, feePercent: item.factoringCompany?.feePercentage })),
+      invoiceFeesByLoad
+    );
     const activeLoads = companyLoads.filter(item => item.invoice?.status !== 'paid').length;
 
     return { totalFactored, totalFees, activeLoads, totalLoads: companyLoads.length };

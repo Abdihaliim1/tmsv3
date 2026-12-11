@@ -1,5 +1,5 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
-import { isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
+import { getInvoiceFeeAllocations, isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
   calculateOOInsuranceRecoveredByTruck, calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
   isCompanyRecognizedExpense } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
@@ -11,6 +11,7 @@ export type UnitOperatingRow = { id:string; label:string; revenue:number; ooInsu
 export function buildUnitOperatingRows(input: {
   loads:Load[]; trucks:Truck[]; expenses:Expense[]; drivers:Driver[]; employees:Employee[];
   settlements:Settlement[]; invoices:Invoice[]; factoringCompanies:Array<{id:string;feePercentage?:number}>;
+  invoiceFeesByLoad?: ReadonlyMap<string, number>;
   periodStart:Date; periodEnd:Date; accrueUnfactoredFactoring?: boolean;
 }): { rows: UnitOperatingRow[]; totals: {revenue:number;expenses:number;driver:number;dispatcher:number;factoring:number;net:number} } {
   const { loads,trucks,expenses,drivers,employees,settlements,invoices,factoringCompanies,periodStart,periodEnd } = input;
@@ -26,7 +27,10 @@ export function buildUnitOperatingRows(input: {
     return !!d && d >= periodStart && d <= periodEnd;
   });
   const ooInsuranceByTruck = calculateOOInsuranceRecoveredByTruck(settlements, drivers, expenses, periodStart, periodEnd);
-  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, { accrueUnfactored: input.accrueUnfactoredFactoring });
+  const invoiceFeesByLoad = input.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies);
+  const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, {
+    invoiceFeesByLoad, accrueUnfactored: input.accrueUnfactoredFactoring,
+  });
   const driverPay = calculateAccruedDriverPay(periodLoads, settlements, drivers);
   const dispatcher = calculateAccruedDispatcherCommission(periodLoads, settlements, employees);
   const by = new Map<string, UnitOperatingRow>();
@@ -63,7 +67,7 @@ export function buildUnitOperatingRows(input: {
   // Each unit is rounded to the cent on its own, so the units can differ from the company
   // P&L by a cent or two. That rounding (never more than a few cents) goes to Unassigned,
   // so the units always add up exactly to the P&L.
-  const pnlNet = calculatePeriodFinancials(input).netProfit;
+  const pnlNet = calculatePeriodFinancials({ ...input, invoiceFeesByLoad }).netProfit;
   const unitsNet = rows.reduce((s, r) => s + Math.round(r.net * 100), 0);
   const residualCents = Math.round(pnlNet * 100) - unitsNet;
   if (residualCents !== 0 && Math.abs(residualCents) <= 5) {

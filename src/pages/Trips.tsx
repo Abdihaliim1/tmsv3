@@ -688,7 +688,7 @@ interface ViewTripModalProps {
 }
 
 const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, onEdit }) => {
-  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip, invoices, factoringCompanies, expenses } = useTMS();
+  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip, invoices, invoiceFeesByLoad, factoringCompanies, expenses } = useTMS();
   const { companyProfile: tripCompany } = useCompany();
   const { user: tripViewer } = useAuth();
   const showTripProfit = tripViewer?.role !== 'driver' && tripViewer?.role !== 'viewer';
@@ -714,7 +714,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
     const sum = { commission: 0, factoring: 0, fuel: 0, lumper: 0, profit: 0, hasFuel: false };
     for (const l of associatedLoads) {
       if (String(l.status) === 'cancelled') continue;
-      const p = calculateLoadProfit(l, { driver: drivers.find(d => d.id === l.driverId), invoices, factoringCompanies, fuelExpenses, estimateFactoringPercent });
+      const p = calculateLoadProfit(l, { driver: drivers.find(d => d.id === l.driverId), invoices, invoiceFeesByLoad, factoringCompanies, fuelExpenses, estimateFactoringPercent });
       sum.commission += p.dispatcherCommission; sum.factoring += p.factoringFee; sum.lumper += p.lumperCost;
       if (p.fuelEstimate != null) { sum.fuel += p.fuelEstimate; sum.hasFuel = true; }
       sum.profit += p.profit;

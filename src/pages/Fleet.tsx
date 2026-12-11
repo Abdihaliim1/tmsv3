@@ -42,7 +42,7 @@ const Fleet: React.FC = () => {
   // Company setting: estimate the factoring fee on loads not factored yet (default on).
   const factorAllLoads = useCompany()?.companyProfile?.factorAllLoads !== false;
   const {
-    trucks, trailers, drivers, loads, employees, settlements, invoices, factoringCompanies,
+    trucks, trailers, drivers, loads, employees, settlements, invoices, invoiceFeesByLoad, factoringCompanies,
     addTruck, updateTruck, deleteTruck, addTrailer, updateTrailer, deleteTrailer, addExpense, expenses,
   } = useTMS();
   const [activeView, setActiveView] = useState<ViewType>('trucks');
@@ -292,7 +292,7 @@ const Fleet: React.FC = () => {
         truckLoads,
         invoices,
         factoringCompanies,
-        { accrueUnfactored: factorAllLoads }
+        { invoiceFeesByLoad, accrueUnfactored: factorAllLoads }
       ).total;
       const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =

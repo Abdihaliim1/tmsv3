@@ -4,7 +4,8 @@ import { formatLocalDate, parseLocalOrDateTime } from '../utils/dateOnly';
  */
 
 import { Load, Invoice, LoadFactoringStatus, InvoiceStatus } from '../types';
-import { getLoadRevenue, resolveDefaultFactoringPercent } from './businessLogic';
+import { allocateInvoiceFee, InvoiceFeesByLoad } from './loadAllocation';
+import { getLoadRevenue, resolveDefaultFactoringPercent, getInvoiceFeeAllocations } from './businessLogic';
 
 function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -51,50 +52,32 @@ export function getLoadFeePercent(
   return pct;
 }
 
-function invoiceLoadIdSet(invoice: Invoice): string[] {
-  const ids = new Set<string>();
-  if (invoice.loadId) ids.add(invoice.loadId);
-  (invoice.loadIds || []).forEach(id => ids.add(id));
-  return Array.from(ids);
-}
-
-/**
- * Canonical per-load fee.
- * Prefer invoice fee × revenue share (keeps sum = invoice fee after cents).
- * Never use a stored load.factoringFee that equals the full invoice fee.
- */
+/** The complete invoice allocation takes priority, even on a filtered screen. */
 export function getLoadAllocatedFee(
   load: Load,
   invoice?: Invoice | null,
-  companyFeePercent?: number
+  companyFeePercent?: number,
+  invoiceFeesByLoad?: InvoiceFeesByLoad
 ): number {
+  const allocated = invoiceFeesByLoad?.get(load.id);
+  if (allocated != null) return allocated;
   const amount = getLoadFactoredAmount(load);
   if (amount <= 0) return 0;
   const pct = getLoadFeePercent(load, invoice, companyFeePercent);
-  const computed = roundMoney(amount * (pct / 100));
-
-  if (invoice) {
-    const invIds = invoiceLoadIdSet(invoice);
-    const invoiceAmount = Number(invoice.amount) || 0;
-    let invoiceFee = Number(invoice.factoringFee) || 0;
-    if (invoiceFee <= 0 && invoiceAmount > 0) {
-      invoiceFee = roundMoney(invoiceAmount * (pct / 100));
-    }
-    if (invoiceFee > 0 && invoiceAmount > 0 && invIds.length >= 1) {
-      return roundMoney(invoiceFee * (amount / invoiceAmount));
-    }
+  if (invoice && (invoice.loadId === load.id || invoice.loadIds?.includes(load.id))) {
+    return allocateInvoiceFee(invoice, [{ loadId: load.id, revenue: amount }], pct)[0].amount;
   }
-
-  return computed;
+  return roundMoney(amount * (pct / 100));
 }
 
 export function getLoadExpectedNet(
   load: Load,
   invoice?: Invoice | null,
-  companyFeePercent?: number
+  companyFeePercent?: number,
+  invoiceFeesByLoad?: InvoiceFeesByLoad
 ): number {
   return roundMoney(
-    getLoadFactoredAmount(load) - getLoadAllocatedFee(load, invoice, companyFeePercent)
+    getLoadFactoredAmount(load) - getLoadAllocatedFee(load, invoice, companyFeePercent, invoiceFeesByLoad)
   );
 }
 
@@ -121,11 +104,13 @@ export function getLoadFactoringStatus(load: Load): LoadFactoringStatus {
   return 'not_submitted';
 }
 
-export function getLoadActualReceived(load: Load): number {
+export function getLoadActualReceived(
+  load: Load, invoice?: Invoice | null, companyFeePercent?: number, invoiceFeesByLoad?: InvoiceFeesByLoad
+): number {
   if (!isLoadFunded(load)) return 0;
   const amount = Number(load.actualReceived ?? load.paymentAmount) || 0;
   if (amount > 0) return roundMoney(amount);
-  return getLoadExpectedNet(load);
+  return getLoadExpectedNet(load, invoice, companyFeePercent, invoiceFeesByLoad);
 }
 
 export type FactoredLoadsSummary = {
@@ -140,7 +125,8 @@ export type FactoredLoadsSummary = {
 };
 
 export function summarizeFactoredLoads(
-  items: Array<{ load: Load; invoice?: Invoice | null; feePercent?: number }>
+  items: Array<{ load: Load; invoice?: Invoice | null; feePercent?: number }>,
+  invoiceFeesByLoad?: InvoiceFeesByLoad
 ): FactoredLoadsSummary {
   let totalFactoredAmount = 0;
   let expectedFees = 0;
@@ -149,47 +135,18 @@ export function summarizeFactoredLoads(
   let pendingLoads = 0;
   let heldLoads = 0;
 
-  // Group by invoice so expected fees = invoice fee (not sum of rounded per-load pennies)
-  const byInvoice = new Map<string, { invoice: Invoice; items: typeof items }>();
-  const orphans: typeof items = [];
-
-  items.forEach(item => {
-    totalFactoredAmount += getLoadFactoredAmount(item.load);
-    if (isLoadHeld(item.load)) heldLoads += 1;
-    else if (isLoadFunded(item.load)) {
+  const fees = invoiceFeesByLoad ?? getInvoiceFeeAllocations(
+    items.map(i => i.load),
+    [...new Map(items.filter(i => i.invoice).map(i => [i.invoice!.id, i.invoice!])).values()],
+  );
+  items.forEach(({ load, invoice, feePercent }) => {
+    totalFactoredAmount += getLoadFactoredAmount(load);
+    expectedFees += getLoadAllocatedFee(load, invoice, feePercent, fees);
+    if (isLoadHeld(load)) heldLoads += 1;
+    else if (isLoadFunded(load)) {
       fundedLoads += 1;
-      actualNetReceived += getLoadActualReceived(item.load);
+      actualNetReceived += getLoadActualReceived(load, invoice, feePercent, fees);
     } else pendingLoads += 1;
-
-    if (item.invoice?.id) {
-      const bucket = byInvoice.get(item.invoice.id) || { invoice: item.invoice, items: [] };
-      bucket.items.push(item);
-      byInvoice.set(item.invoice.id, bucket);
-    } else {
-      orphans.push(item);
-    }
-  });
-
-  byInvoice.forEach(({ invoice, items: invItems }) => {
-    const pct = getLoadFeePercent(invItems[0].load, invoice, invItems[0].feePercent);
-    const invAmount =
-      Number(invoice.amount) ||
-      invItems.reduce((s, i) => s + getLoadFactoredAmount(i.load), 0);
-    let invoiceFee = Number(invoice.factoringFee) || 0;
-    if (invoiceFee <= 0) {
-      invoiceFee = roundMoney(invAmount * (pct / 100));
-    }
-    // If only a subset of invoice loads is in this report, allocate by revenue share
-    const periodAmount = invItems.reduce((s, i) => s + getLoadFactoredAmount(i.load), 0);
-    if (invAmount > 0 && periodAmount < invAmount - 0.01) {
-      expectedFees += roundMoney(invoiceFee * (periodAmount / invAmount));
-    } else {
-      expectedFees += roundMoney(invoiceFee);
-    }
-  });
-
-  orphans.forEach(({ load, invoice, feePercent }) => {
-    expectedFees += getLoadAllocatedFee(load, invoice, feePercent);
   });
 
   totalFactoredAmount = roundMoney(totalFactoredAmount);
@@ -214,11 +171,12 @@ export function buildMarkLoadFundedPatch(
   companyFeePercent?: number,
   paymentReference?: string,
   /** The day the factor paid (YYYY-MM-DD). Today when not given. */
-  fundedDate?: string
+  fundedDate?: string,
+  invoiceFeesByLoad?: InvoiceFeesByLoad
 ): Partial<Load> {
   const factoredAmount = getLoadFactoredAmount(load);
   const feePercentage = getLoadFeePercent(load, invoice, companyFeePercent);
-  const allocatedFee = getLoadAllocatedFee(load, invoice, companyFeePercent);
+  const allocatedFee = getLoadAllocatedFee(load, invoice, companyFeePercent, invoiceFeesByLoad);
   const expectedNet = roundMoney(factoredAmount - allocatedFee);
   // Noon local time of the funding day, so the date never shifts with time zones.
   const now = fundedDate && /^\d{4}-\d{2}-\d{2}$/.test(fundedDate)
@@ -286,7 +244,8 @@ export function deriveInvoiceFundingFromLoads(
 
   const funded = siblings.filter(isLoadFunded);
   const held = siblings.filter(isLoadHeld);
-  const actual = roundMoney(funded.reduce((s, l) => s + getLoadActualReceived(l), 0));
+  const fees = getInvoiceFeeAllocations(siblings, [invoice]);
+  const actual = roundMoney(funded.reduce((s, l) => s + getLoadActualReceived(l, invoice, undefined, fees), 0));
 
   if (held.length > 0 && funded.length > 0) {
     return {

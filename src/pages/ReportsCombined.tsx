@@ -218,7 +218,7 @@ const QuarterScopedReportShell: React.FC<{
 };
 
 export const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { loads, expenses, invoices, settlements, factoringCompanies, drivers, employees, trucks } = useTMS();
+  const { loads, expenses, invoices, invoiceFeesByLoad, settlements, factoringCompanies, drivers, employees, trucks } = useTMS();
   const { companyProfile } = useCompany();
   return (
     <MonthScopedReportShell
@@ -228,6 +228,7 @@ export const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     >
       {({ periodStart, periodEnd }) => {
         const financials = calculatePeriodFinancials({
+          invoiceFeesByLoad,
           loads,
           expenses,
           settlements,
@@ -482,7 +483,7 @@ const UnitRevenueReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 };
 
 export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { loads, trucks, expenses, drivers, employees, settlements, invoices, factoringCompanies } = useTMS();
+  const { loads, trucks, expenses, drivers, employees, settlements, invoices, invoiceFeesByLoad, factoringCompanies } = useTMS();
   const { companyProfile } = useCompany();
   return (
     <MonthScopedReportShell
@@ -492,6 +493,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
     >
       {({ periodStart, periodEnd }) => {
         const built = buildUnitOperatingRows({
+          invoiceFeesByLoad,
           loads, trucks: trucks || [], expenses, drivers, employees, settlements, invoices, factoringCompanies,
           periodStart, periodEnd, accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
         });
@@ -1235,7 +1237,7 @@ const MonthlyExpensesReport: React.FC<{ filterType: string; title: string }> = (
 
 // Company Overview Report Component
 export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
-  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks } = useTMS();
+  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, trucks } = useTMS();
   const { companyProfile } = useCompany();
   const currentYear = new Date().getFullYear();
 
@@ -1321,10 +1323,11 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
     const dispatcherCost = accruedDispatcher.total;
 
     // Actual factoring fees + accrued estimate on unfactored revenue (BUG-019)
-    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { accrueUnfactored: companyProfile.factorAllLoads !== false });
+    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { invoiceFeesByLoad, accrueUnfactored: companyProfile.factorAllLoads !== false });
     const factoringExpenses = factoring.total;
 
     const shared = calculatePeriodFinancials({
+      invoiceFeesByLoad,
       loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
       periodStart, periodEnd, trucks: trucks || [],
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
@@ -1360,7 +1363,7 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
       avgMilesPerLoad: loadsCompleted > 0 ? totalMiles / loadsCompleted : 0,
       revenuePerMile: totalMiles > 0 ? sharedRevenue / totalMiles : 0,
     };
-  }, [reportGenerated, startMonth, startYear, endMonth, endYear, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, companyProfile.factorAllLoads]);
+  }, [reportGenerated, startMonth, startYear, endMonth, endYear, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, companyProfile.factorAllLoads]);
 
   const formatCurrency = (amount: number): string => {
     return `$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1599,7 +1602,7 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
 
 // Profit & Loss Report Component - TruckingOffice Style
 export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
-  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks } = useTMS();
+  const { loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, trucks } = useTMS();
   const { companyProfile } = useCompany();
 
   const today = new Date();
@@ -1679,12 +1682,13 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
     );
     const dispatcherCost = accruedDispatcher.total;
 
-    const factoring = calculateFactoringAccrual(filteredLoads, invoices, factoringCompanies, { accrueUnfactored: companyProfile.factorAllLoads !== false });
+    const factoring = calculateFactoringAccrual(filteredLoads, invoices, factoringCompanies, { invoiceFeesByLoad, accrueUnfactored: companyProfile.factorAllLoads !== false });
     const factoringExpenses = factoring.total;
 
     const operatingExpenses = Object.values(expensesByCategory).reduce((sum, val) => sum + val, 0);
     const totalExpenses = driverExpenses + operatingExpenses + dispatcherCost + factoringExpenses;
     const shared = calculatePeriodFinancials({
+      invoiceFeesByLoad,
       loads: filteredLoads, expenses, settlements, invoices, factoringCompanies,
       drivers, employees, trucks: trucks || [], periodStart, periodEnd,
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
@@ -1730,7 +1734,7 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
       },
       profitLoss,
     };
-  }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, companyProfile.factorAllLoads]);
+  }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, companyProfile.factorAllLoads]);
 
   // A loss reads -$583.53 (sign before the dollar sign).
   const formatCurrency = (amount: number): string => {
@@ -1829,13 +1833,14 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
       return !!date && isFinancialRevenueLoad(load) && date >= ps && date <= pe;
     });
     const f = calculatePeriodFinancials({
+      invoiceFeesByLoad,
       loads: prevLoads, expenses, settlements, invoices, factoringCompanies,
       drivers, employees, trucks: trucks || [], periodStart: ps, periodEnd: pe,
       defaultFactoringFeePercent: companyProfile.factoringFeePercent,
       accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
     });
     return { ...prev, revenue: f.revenue, costs: f.operatingExpenses + f.factoringFees + f.dispatcherCost + f.driverPay, profit: f.netProfit };
-  }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
+  }, [reportGenerated, beginDate, endDate, loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
 
   const presets = periodPresets();
   const activePreset = presets.find(pr => pr.begin === beginDate && pr.end === endDate)?.id;

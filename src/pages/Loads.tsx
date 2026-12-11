@@ -762,7 +762,7 @@ interface LoadsProps {
 }
 
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
-  const { loads, drivers, invoices, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
+  const { loads, drivers, invoices, invoiceFeesByLoad, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
   const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
   // Buttons follow the database rules: admin and dispatcher add and edit loads,
@@ -793,10 +793,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     for (const load of loads) {
       // A cancelled load earns nothing and costs nothing: no profit shown.
       if (String(load.status) === 'cancelled') continue;
-      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
+      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, invoiceFeesByLoad, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
     }
     return out;
-  }, [limitedRole, loads, drivers, invoices, factoringCompanies, expenses, estimateFactoringPercent]);
+  }, [limitedRole, loads, drivers, invoices, invoiceFeesByLoad, factoringCompanies, expenses, estimateFactoringPercent]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
