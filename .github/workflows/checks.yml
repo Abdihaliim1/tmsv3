@@ -31,5 +31,7 @@ jobs:
         run: npx tsc --noEmit
       - name: Build
         run: npm run build
-      - name: Firestore rules tests (emulator)
-        run: npm run test:rules
+      - name: Firestore and Storage rules tests (emulators)
+        run: |
+          node -e "if (!require('./package.json').scripts['test:rules'].includes('firestore,auth,storage')) process.exit(1)"
+          npm run test:rules

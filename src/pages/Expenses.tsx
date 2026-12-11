@@ -3,7 +3,8 @@ import { useFormErrors, FormErrorSummary } from '../components/FormErrors';
 import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
+import { privateFilePath, uploadReceipt, viewPrivateFile } from '../services/privateFiles';
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
@@ -80,13 +81,6 @@ const Expenses: React.FC = () => {
   const [period, setPeriod] = useState<ExpensePeriod>('current_month');
   const MAX_EXPENSE_AMOUNT = 999_999.99;
   const MAX_DESCRIPTION_LENGTH = 500;
-  const ALLOWED_RECEIPT_TYPES = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'application/pdf',
-  ]);
   const [selectMonth, setSelectMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -203,19 +197,12 @@ const Expenses: React.FC = () => {
   };
 
   const deleteFirebaseReceiptBestEffort = async (receipt?: string) => {
-    if (!receipt?.startsWith('http')) return;
+    // Do not use legacy links as delete instructions. Only handle private
+    // receipt paths belonging to the selected company.
+    if (!receipt?.startsWith('tenants/')) return;
+    const objectPath = privateFilePath(storage, activeTenantId, receipt, 'receipt');
+    if (!objectPath) return;
     try {
-      const url = new URL(receipt);
-      if (
-        !url.hostname.endsWith('firebasestorage.googleapis.com')
-        && !url.hostname.endsWith('firebasestorage.app')
-      ) {
-        return;
-      }
-      // Download URLs encode the object path after /o/
-      const encodedPath = url.pathname.split('/o/')[1];
-      if (!encodedPath) return;
-      const objectPath = decodeURIComponent(encodedPath);
       await deleteObject(ref(storage, objectPath));
     } catch (error) {
       console.warn('Could not delete previous receipt from Firebase Storage:', error);
@@ -370,7 +357,7 @@ const Expenses: React.FC = () => {
                   String(e.amount ?? 0),
                   e.status || '',
                   e.vendor || '',
-                  e.receipt || '',
+                  privateFilePath(storage, activeTenantId, e.receipt || '', 'receipt') || '',
                 ]),
               ];
               const csv = rowsToCsv(rows);
@@ -565,20 +552,14 @@ const Expenses: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {expense.receipt ? (
-                          expense.receipt.startsWith('http') ? (
-                            <a
-                              href={expense.receipt}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:text-blue-700 text-sm font-medium"
-                            >
-                              View Receipt
-                            </a>
-                          ) : (
-                            <span className="text-slate-500 text-sm" title={expense.receipt}>
-                              {expense.receipt}
-                            </span>
-                          )
+                          <button
+                            type="button"
+                            onClick={() => viewPrivateFile(storage, activeTenantId, expense.receipt!, 'receipt')
+                              .catch(error => alertOnce(error, error.message))}
+                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                          >
+                            View Receipt
+                          </button>
                         ) : (
                           <span className="text-slate-400 text-sm">No receipt</span>
                         )}
@@ -948,31 +929,18 @@ const Expenses: React.FC = () => {
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file || saving.current || pendingReceipt.current) return;
-                    const mimeOk = ALLOWED_RECEIPT_TYPES.has(file.type)
-                      || /\.(jpe?g|png|webp|gif|pdf)$/i.test(file.name);
-                    if (!mimeOk || file.type === 'text/plain') {
-                      alert('Only image (JPEG, PNG, WEBP, GIF) or PDF receipts are allowed.');
-                      e.target.value = '';
-                      return;
-                    }
                     const upload = Symbol();
                     pendingReceipt.current = upload;
                     setUploadingReceipt(true);
                     try {
-                      const tenant = activeTenantId || 'default';
-                      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-                      const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${safeName}`;
-                      const storageRef = ref(storage, path);
-                      await uploadBytes(storageRef, file, { contentType: file.type || 'application/octet-stream' });
-                      if (pendingReceipt.current !== upload) return;
-                      const url = await getDownloadURL(storageRef);
+                      const receipt = await uploadReceipt(storage, activeTenantId, expenseUser?.uid, file);
                       if (pendingReceipt.current === upload) {
-                        setFormData(current => ({ ...current, receipt: url }));
+                        setFormData(current => ({ ...current, receipt }));
                       }
                     } catch (err) {
                       if (pendingReceipt.current !== upload) return;
                       console.error('Receipt upload failed:', err);
-                      alert('Receipt upload failed. Please try again with an image or PDF.');
+                      alert('Receipt upload failed. Choose a photo or PDF smaller than 25 MB.');
                       e.target.value = '';
                     } finally {
                       if (pendingReceipt.current === upload) {
@@ -986,7 +954,7 @@ const Expenses: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-1">
                   {uploadingReceipt
                     ? 'Uploading receipt…'
-                    : formData.receipt?.startsWith('http')
+                    : formData.receipt
                       ? 'Receipt uploaded to storage'
                       : 'Images or PDF only — other file types are rejected'}
                 </p>

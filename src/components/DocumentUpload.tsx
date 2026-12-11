@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { DocumentType, TmsDocument } from '../types';
 import { uploadEntityDocument, verifyDocument, deleteDocument } from '../services/documentService';
+import { viewPrivateFile } from '../services/privateFiles';
+import { storage } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 
@@ -228,7 +230,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
   };
 
   const handleDelete = async (documentId: string) => {
-    if (!user?.uid) return;
+    if (!user?.uid || user.role !== 'admin') return;
     if (!window.confirm('Are you sure you want to delete this document?')) return;
 
     try {
@@ -402,21 +404,24 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
                         Verify
                       </button>
                     )}
-                    <a
-                      href={doc.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => viewPrivateFile(storage, tenantId, doc.storagePath || doc.url, 'document')
+                        .catch(err => setError(err.message))}
                       className="text-xs text-blue-600 hover:text-blue-700"
                     >
                       View
-                    </a>
-                    <button
-                      onClick={() => handleDelete(doc.id)}
-                      className="text-xs text-red-600 hover:text-red-700"
-                      title="Delete document"
-                    >
-                      <Trash2 className="w-4 h-4" />
                     </button>
+                    {user?.role === 'admin' && doc.storagePath && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(doc.id)}
+                        className="text-xs text-red-600 hover:text-red-700"
+                        title="Delete document"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

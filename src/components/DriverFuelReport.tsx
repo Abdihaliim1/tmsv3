@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { uploadReceipt } from '../services/privateFiles';
 import { Fuel, X } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
@@ -26,7 +26,7 @@ export function validateDriverFuelReport(f: { date: string; state: string; gallo
 const DriverFuelReport: React.FC = () => {
   const { employees, trucks, expenses, addExpense } = useTMS();
   const { user } = useAuth();
-  const tenant = useOptionalTenant()?.activeTenantId || 'default';
+  const tenant = useOptionalTenant()?.activeTenantId;
   // A driver sees only their own employee record (linked to this login).
   const me = useMemo(() => employees.find(e => e.linkedUserId === user?.uid) || employees[0], [employees, user?.uid]);
   const myTruckId = me?.currentTruckId || me?.truckId;
@@ -80,16 +80,13 @@ const DriverFuelReport: React.FC = () => {
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
-    if (!/^image\//.test(file.type) && file.type !== 'application/pdf') { setError('Receipt must be a photo or a PDF.'); return; }
     setUploading(true);
+    setError(null);
     try {
-      const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-      const r = ref(storage, path);
-      await uploadBytes(r, file, { contentType: file.type });
-      const url = await getDownloadURL(r);
-      setForm(f => ({ ...f, receipt: url }));
+      const receipt = await uploadReceipt(storage, tenant, user?.uid, file);
+      setForm(f => ({ ...f, receipt }));
     } catch {
-      setError('Receipt upload failed. Try again.');
+      setError('Receipt upload failed. Choose a photo or PDF smaller than 25 MB.');
     } finally {
       setUploading(false);
     }
