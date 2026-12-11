@@ -500,7 +500,8 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
         // Trucks with a monthly payment but no start date: counted from the date the truck was added.
         const noStart = (trucks || []).filter(t => Number(t.monthlyPayment) > 0 && !t.leaseStartDate && !t.loanStartDate && !t.purchaseDate);
         const exportCsv = () => {
-          const c = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
+          // Real numbers, not text: a negative number stays a number a spreadsheet can add up.
+          const c = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
           const rows: Array<Array<string | number>> = [['Unit', 'Loads', 'Miles', 'Revenue', 'Op. Exp', 'O/O Insurance Recovered', 'Driver', 'Dispatcher', 'Factoring', 'Operating Income']];
           sorted.forEach(([, d]) => rows.push([d.label, d.loads, d.miles, c(d.revenue), c(d.expenses), c(d.ooInsuranceRecovered || 0), c(d.driver), c(d.dispatcher), c(d.factoring), c(d.revenue - d.expenses - d.driver - d.dispatcher - d.factoring)]));
           const a = document.createElement('a');
