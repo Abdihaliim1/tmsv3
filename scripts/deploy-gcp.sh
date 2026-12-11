@@ -27,12 +27,12 @@ if [ -z "$PROJECT_ID" ]; then
     export GCP_PROJECT_ID=$PROJECT_ID
 fi
 
-echo "📦 Setting project to: $PROJECT_ID"
-gcloud config set project $PROJECT_ID
-
 echo ""
 echo "🔨 Building application..."
-npm run build
+GCLOUD_PROJECT="$PROJECT_ID" npm run build:release
+
+echo "📦 Setting project to: $PROJECT_ID"
+gcloud config set project $PROJECT_ID
 
 case $DEPLOYMENT_TYPE in
   cloud-run)

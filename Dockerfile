@@ -12,8 +12,19 @@ RUN npm ci
 # Copy source code
 COPY . .
 
-# Build the application
-RUN npm run build
+# Public build settings only. No server-side credentials enter the build.
+ARG GCLOUD_PROJECT
+ARG VITE_FIREBASE_API_KEY
+ARG VITE_FIREBASE_AUTH_DOMAIN
+ARG VITE_FIREBASE_PROJECT_ID
+ARG VITE_FIREBASE_STORAGE_BUCKET
+ARG VITE_FIREBASE_MESSAGING_SENDER_ID
+ARG VITE_FIREBASE_APP_ID
+ARG VITE_USE_EMULATOR
+ARG VITE_RECAPTCHA_V3_SITE_KEY
+ARG VITE_SENTRY_DSN
+ARG VITE_OSRM_URL
+RUN npm run build:release
 
 # Production stage
 FROM nginx:alpine
