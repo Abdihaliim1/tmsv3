@@ -1211,9 +1211,7 @@ export function calculateSettlementNetPay(settlement: Settlement): number {
  * Calculate invoice total from loads
  */
 export function calculateInvoiceTotal(loads: Load[]): number {
-  return loads.reduce((sum, load) => {
-    return sum + (load.grandTotal || load.rate || 0);
-  }, 0);
+  return loads.reduce((sum, load) => sum + Math.round(getLoadRevenue(load) * 100), 0) / 100;
 }
 
 /**

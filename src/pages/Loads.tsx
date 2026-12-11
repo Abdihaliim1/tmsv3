@@ -16,7 +16,7 @@ import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
 import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
 import { withDispatcherCommission } from '../services/businessLogic';
-import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
 // ============================================================================
@@ -456,7 +456,8 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                 onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as LoadStatus }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                {getAllowedLoadStatusOptions(formData.status || LoadStatus.Available, editUser?.role ?? 'unknown').map(status => (
+                {getAllowedLoadStatusOptions(load.status, editUser?.role ?? 'unknown')
+                  .filter(status => !tonuBillingMessage(load, status)).map(status => (
                   <option key={status} value={status}>
                     {status.replace(/_/g, ' ').toUpperCase()}
                   </option>

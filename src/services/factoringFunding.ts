@@ -5,7 +5,7 @@ import { formatLocalDate, parseLocalOrDateTime } from '../utils/dateOnly';
 
 import { Load, Invoice, LoadFactoringStatus, InvoiceStatus } from '../types';
 import { allocateInvoiceFee, InvoiceFeesByLoad } from './loadAllocation';
-import { getLoadRevenue, resolveDefaultFactoringPercent, getInvoiceFeeAllocations } from './businessLogic';
+import { isTonuLoad, getLoadRevenue, resolveDefaultFactoringPercent, getInvoiceFeeAllocations } from './businessLogic';
 
 function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -18,6 +18,7 @@ function roundMoney(n: number): number {
  */
 export function getLoadFactoredAmount(load: Load): number {
   const revenue = roundMoney(getLoadRevenue(load));
+  if (isTonuLoad(load)) return revenue;
   if (!(revenue > 0)) {
     const stored = Number(load.factoredAmount) || 0;
     return stored > 0 ? roundMoney(stored) : 0;

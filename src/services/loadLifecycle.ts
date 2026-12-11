@@ -2,7 +2,15 @@
  * Load lifecycle — legal status transitions and helpers.
  */
 
-import { LoadStatus } from '../types';
+import { Load, LoadStatus } from '../types';
+import { isTonuLoad } from './businessLogic';
+
+/** TONU billing must go through a linked invoice and its payment, never a manual status edit. */
+export function tonuBillingMessage(load: Load, next?: LoadStatus): string | undefined {
+  if (!next || next === load.status || !isTonuLoad(load)) return;
+  if (next === LoadStatus.Invoiced) return 'Use Create Invoice to bill this TONU load.';
+  if (next === LoadStatus.Paid) return 'Record the payment on the linked TONU invoice.';
+}
 
 const ALLOWED_TRANSITIONS: Record<LoadStatus, LoadStatus[]> = {
   // Owner rule: TONU only once a truck was sent (Dispatched), never before or after pickup.

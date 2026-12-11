@@ -1,4 +1,5 @@
 import { Invoice, Load } from '../types';
+import { getLoadRevenue } from './businessLogic';
 import { canInvoiceLoad } from './documentService';
 import { formatLocalDate } from '../utils/dateOnly';
 export async function createDispatchBoardInvoice(input: {
@@ -24,7 +25,7 @@ export async function createDispatchBoardInvoice(input: {
     loadIds: [load.id],
     customerId: load.brokerId || '',
     customerName: load.brokerName || load.customerName || 'Unknown',
-    amount: load.grandTotal || load.rate || 0,
+    amount: getLoadRevenue(load),
     status: 'pending',
     date: formatLocalDate(today),
     dueDate: formatLocalDate(due),

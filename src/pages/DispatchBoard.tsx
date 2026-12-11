@@ -30,7 +30,10 @@ import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useToast } from '../components/Toast';
 import { Load, LoadStatus, DocumentType } from '../types';
-import { getMissingDocuments } from '../services/documentService';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
+import { getLoadRevenue, isTonuLoad } from '../services/businessLogic';
+import { getMissingDocuments, isInvoiceableStatus } from '../services/documentService';
 import { TmsDocument } from '../types';
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { formatDateOnly } from '../utils/dateOnly';
@@ -59,7 +62,10 @@ const LoadCard: React.FC<LoadCardProps> = ({
 }) => {
   const [showChecklist, setShowChecklist] = useState(false);
   
-  const missingDocs = getMissingDocuments('load', load.documents || []);
+  const { user } = useAuth();
+  const tonu = isTonuLoad(load);
+  const missingDocs = getMissingDocuments('load', load.documents || [])
+    .filter(type => !tonu || (type !== 'BOL' && type !== 'POD'));
   const hasMissingDocs = missingDocs.length > 0;
   
   // Lifecycle checklist items
@@ -73,7 +79,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
     {
       id: 'dispatched',
       label: 'Dispatched',
-      completed: [LoadStatus.Dispatched, LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Completed].includes(load.status),
+      completed: [LoadStatus.TONU, LoadStatus.Dispatched, LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Completed].includes(load.status),
       required: true,
     },
     {
@@ -110,9 +116,9 @@ const LoadCard: React.FC<LoadCardProps> = ({
       id: 'invoiced',
       label: 'Invoiced',
       completed: alreadyInvoiced || (!!load.invoiceId && load.invoiceId !== 'pending'),
-      required: load.status === LoadStatus.Delivered || load.status === LoadStatus.Completed,
+      required: isInvoiceableStatus(load.status),
     },
-  ];
+  ].filter(item => !tonu || !['bol', 'pod', 'in_transit', 'delivered'].includes(item.id));
 
   const completedCount = checklistItems.filter(item => item.completed).length;
   const requiredCount = checklistItems.filter(item => item.required).length;
@@ -184,11 +190,11 @@ const LoadCard: React.FC<LoadCardProps> = ({
       <div className="grid grid-cols-2 gap-2 mb-3 text-sm">
         <div className="flex items-center gap-1">
           <DollarSign className="w-4 h-4 text-slate-400" />
-          <span className="text-slate-700">${load.rate?.toLocaleString() || 0}</span>
+          <span className="text-slate-700">${(tonu ? getLoadRevenue(load) : load.rate)?.toLocaleString() || 0}</span>
         </div>
         <div className="flex items-center gap-1">
           <Truck className="w-4 h-4 text-slate-400" />
-          <span className="text-slate-700">{load.miles || 0} mi</span>
+          <span className="text-slate-700">{tonu ? 0 : load.miles || 0} mi</span>
         </div>
       </div>
 
@@ -196,7 +202,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
       <div className="flex items-center gap-2 mb-3 text-xs text-slate-500">
         <Calendar className="w-3 h-3" />
         <span>Pickup: {load.pickupDate ? formatDateOnly(load.pickupDate) : 'N/A'}</span>
-        {load.deliveryDate && (
+        {!tonu && load.deliveryDate && (
           <>
             <span>•</span>
             <span>Delivery: {formatDateOnly(load.deliveryDate)}</span>
@@ -279,7 +285,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Assign
           </button>
         )}
-        {load.status !== LoadStatus.Delivered && load.status !== LoadStatus.Completed && (
+        {!isInvoiceableStatus(load.status) && (
           <button
             onClick={() => {
               const nextStatus = load.status === LoadStatus.Available 
@@ -295,7 +301,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Update Status
           </button>
         )}
-        {!load.documents?.some(d => d.type === 'POD') && (
+        {!tonu && !load.documents?.some(d => d.type === 'POD') && (
           <button
             onClick={() => {
               const event = new CustomEvent('upload-document', {
@@ -310,7 +316,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Upload POD
           </button>
         )}
-        {!load.documents?.some(d => d.type === 'BOL') && (
+        {!tonu && !load.documents?.some(d => d.type === 'BOL') && (
           <button
             onClick={() => {
               const event = new CustomEvent('upload-document', {
@@ -338,8 +344,10 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Upload Rate Con
           </button>
         )}
-        {!alreadyInvoiced &&
-          (load.status === LoadStatus.Delivered || load.status === LoadStatus.Completed) && (
+        {tonu && !(Number(load.tonuFee) > 0) && (
+          <span className="text-xs text-amber-800">TONU fee missing. Billing the stored rate.</span>
+        )}
+        {!alreadyInvoiced && isInvoiceableStatus(load.status) && user && hasPermission(user.role, 'invoices', 'create') && (
           <button
             onClick={() => onCreateInvoice(load.id)}
             className="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100 flex items-center gap-1"
@@ -421,6 +429,7 @@ const DispatchBoard: React.FC = () => {
     { status: LoadStatus.InTransit, label: 'In Transit', color: 'bg-yellow-100' },
     { status: LoadStatus.Delivered, label: 'Delivered', color: 'bg-green-100' },
     { status: LoadStatus.Completed, label: 'Completed', color: 'bg-purple-100' },
+    { status: LoadStatus.TONU, label: 'TONU', color: 'bg-amber-100' },
   ];
 
   const handleStatusChange = async (loadId: string, newStatus: LoadStatus) => {
