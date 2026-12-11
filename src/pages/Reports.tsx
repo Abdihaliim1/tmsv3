@@ -461,7 +461,6 @@ const Reports: React.FC = () => {
       unsettledPay: number;
       loadsSettled: number;
       carriedOpen: number;
-      hasSettlementNet: boolean;
       deductions: number;
       netPay: number;
       driverName: string;
@@ -478,7 +477,6 @@ const Reports: React.FC = () => {
             unsettledPay: 0,
             loadsSettled: 0,
             carriedOpen: 0,
-            hasSettlementNet: false,
             deductions: 0,
             netPay: 0,
             driverName: load.driverName,
@@ -499,26 +497,24 @@ const Reports: React.FC = () => {
         }
       }
     });
-    // Overlay settlement net/deductions allocated by load dates in this period
-    // (never repeat full settlement.netPay across months for multi-period settlements)
-    if (periodStart && periodEnd) {
-      filteredSettlements.forEach(settlement => {
-        if (!settlement.driverId || !driverReports[settlement.driverId]) return;
-        const alloc = allocateSettlementToPeriod(settlement, loads, periodStart, periodEnd);
-        if (!alloc.inPeriod) return;
-        driverReports[settlement.driverId].deductions += alloc.deductionsShare;
-        driverReports[settlement.driverId].netPay += alloc.netShare;
-        driverReports[settlement.driverId].hasSettlementNet = true;
-      });
-    }
+    // A linked load is settled, but only paid driver settlements represent a payment.
+    filteredSettlements.forEach(settlement => {
+      if (settlement.type !== 'driver' || settlement.status !== 'paid' || !settlement.driverId) return;
+      const report = driverReports[settlement.driverId];
+      if (!report) return;
+      if (!periodStart) {
+        // All Time includes the full recorded amounts, including a $0 payment with carry.
+        report.deductions += Number(settlement.totalDeductions) || 0;
+        report.netPay += Number(settlement.netPay) || 0;
+        return;
+      }
+      // Allocate by load date so multi-month payments do not repeat in each month.
+      const alloc = allocateSettlementToPeriod(settlement, loads, periodStart, periodEnd);
+      report.deductions += alloc.deductionsShare;
+      report.netPay += alloc.netShare;
+    });
     Object.entries(driverReports).forEach(([driverId, report]) => {
       report.carriedOpen = getOpenCarry(settlements, driverId).amount;
-    });
-    Object.values(driverReports).forEach(report => {
-      // Fallback only when no settlement net was found; a carried settlement really paid $0.
-      if (!report.hasSettlementNet && report.netPay === 0 && report.settledPay > 0) {
-        report.netPay = report.settledPay - report.deductions;
-      }
     });
 
     const accruedDispatcher = calculateAccruedDispatcherCommission(
