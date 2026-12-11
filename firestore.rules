@@ -282,7 +282,10 @@ service cloud.firestore {
           request.resource.data.email == emailKey &&
           request.resource.data.get('updatedAt', '') is string;
       }
-      allow get: if verifiedOwner() && resource.data.uid == request.auth.uid;
+      // A company admin looks up a signed-in person by email to add them to the company.
+      // A single entry only (no listing); the entry grants nothing by itself.
+      allow get: if (verifiedOwner() && resource.data.uid == request.auth.uid) ||
+        (request.auth != null && request.auth.token.get('email_verified', false) == true);
       allow create: if ownMapping();
       allow update: if ownMapping() && resource.data.uid == request.auth.uid;
       allow list, delete: if false;
@@ -295,21 +298,32 @@ service cloud.firestore {
           isAdmin(tenantId, request.auth.uid);
       }
       allow get: if request.auth != null && (request.auth.uid == uid ||
-        (managesCompany() && resource.data.get('tenantId', tenantId) == tenantId));
+        (managesCompany() && (resource == null || resource.data.get('tenantId', tenantId) == tenantId)));
       allow list: if request.auth != null && request.auth.uid == uid;
+      // A company admin adds people to their own company, sets their role, suspends and
+      // reactivates them (R2b-2). Never their own membership, never another company's.
+      function memberShapeOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['tenantId', 'tenantName', 'role', 'active', 'joinedAt', 'addedBy', 'updatedAt']) &&
+          d.tenantId == tenantId && validRole(d.role) && d.active is bool;
+      }
+      allow create: if managesCompany() && request.auth.uid != uid && memberShapeOk() &&
+        exists(/databases/$(database)/documents/users/$(uid));
       allow update: if managesCompany() && request.auth.uid != uid &&
-        resource.data.get('tenantId', tenantId) == tenantId &&
-        resource.data.get('role', '') in ['accountant', 'dispatcher', 'driver', 'viewer'] &&
-        resource.data.get('active', false) == true && request.resource.data.active == false &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
-      allow create, delete: if false;
+        resource.data.get('tenantId', tenantId) == tenantId && memberShapeOk() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tenantId', 'tenantName', 'role', 'active', 'addedBy', 'updatedAt']);
+      allow delete: if false;
     }
 
-    // Only the trusted provisioner writes the minimal per-company directory.
+    // Per-company directory of people with access. Written by the company's admins.
     match /tenants/{tenantId}/members/{uid} {
       allow read: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
         isAdmin(tenantId, request.auth.uid);
-      allow write: if false;
+      allow create, update: if request.auth != null && canAccessTenant(tenantId, request.auth.uid) &&
+        isAdmin(tenantId, request.auth.uid) &&
+        request.resource.data.keys().hasOnly(['email', 'displayName', 'addedAt', 'addedBy', 'updatedAt']) &&
+        request.resource.data.get('email', '') is string;
+      allow delete: if false;
     }
 
     // Global tenant directory for Admin Console (platform admins only)
@@ -519,13 +533,14 @@ service cloud.firestore {
          getUserRole(tenantId, request.auth.uid) == 'dispatcher' ||
          employeeId == request.auth.uid || resource.data.get('linkedUserId', '') == request.auth.uid);
       // Account links are provisioned by UID. Editing employee data cannot grant account access.
+      // Only a company admin sets the login link and App Role on an employee (R2b-2).
       allow create: if request.auth != null &&
-        !request.resource.data.keys().hasAny(['linkedUserId', 'appRole']) &&
         canAccessTenant(tenantId, request.auth.uid) &&
+        (!request.resource.data.keys().hasAny(['linkedUserId', 'appRole']) || isAdmin(tenantId, request.auth.uid)) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow update: if request.auth != null &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['linkedUserId', 'appRole']) &&
         canAccessTenant(tenantId, request.auth.uid) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['linkedUserId', 'appRole']) || isAdmin(tenantId, request.auth.uid)) &&
         (isAdmin(tenantId, request.auth.uid) || getUserRole(tenantId, request.auth.uid) == 'dispatcher');
       allow delete: if request.auth != null && 
         canAccessTenant(tenantId, request.auth.uid) &&

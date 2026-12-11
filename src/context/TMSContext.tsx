@@ -77,6 +77,8 @@ import { inferInvoiceFactoring } from '../services/invoiceFactoring';
 import { canImportAsDelivered, importedDeliveredHistory } from '../services/importDelivered';
 import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
+import { AccessError, grantCompanyAccess } from '../services/userRoleSync';
+import type { UserRole } from '../types/tenant';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
@@ -1634,6 +1636,27 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   // Employee functions
+  /**
+   * R2b-2: an admin who saves an employee with an email and App Role gives that person
+   * sign-in access to this company with that role, and the login is linked to the employee.
+   * The employee is saved either way; if the person has not signed in yet, say so.
+   */
+  const syncEmployeeAccess = (emp: Employee, previous?: Employee) => {
+    if (authUser?.role !== 'admin' || !authUser.uid || !tenantId) return;
+    if (!emp.email || !emp.appRole) return;
+    if (previous && previous.email === emp.email && previous.appRole === emp.appRole && previous.linkedUserId) return;
+    grantCompanyAccess({
+      tenantId, email: emp.email, uid: emp.linkedUserId, role: emp.appRole as UserRole, actorUid: authUser.uid,
+    }).then(uid => {
+      if (uid === emp.linkedUserId) return;
+      const linked = { ...emp, linkedUserId: uid };
+      setEmployees(prev => prev.map(e => (e.id === emp.id ? { ...e, linkedUserId: uid } : e)));
+      saveEmployee(tenantId, linked).catch(e => console.error('Failed to link employee login:', e));
+    }).catch(e => {
+      notifications.warning(e instanceof AccessError ? e.message : 'Saved, but sign-in access could not be updated. Try again from Company access.');
+    });
+  };
+
   const addEmployee = async (input: NewEmployeeInput): Promise<void> => {
     for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
       const value = (input.payment as Record<string, unknown> | undefined)?.[key];
@@ -1662,6 +1685,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save employee');
     }
+    syncEmployeeAccess(newEmployee);
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
@@ -1705,7 +1729,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       console.error('Failed to save employee:', e);
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
     });
-
+    if (updates.appRole != null || updates.email != null) syncEmployeeAccess(updatedEmployee, employee);
   };
 
   const deleteEmployee = (id: string) => {

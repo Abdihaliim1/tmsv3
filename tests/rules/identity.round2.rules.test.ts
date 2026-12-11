@@ -70,8 +70,10 @@ describe('Identity and company access', () => {
     await assertFails(getDoc(doc(db, 'users/mismatch/memberships/a')));
     await assertFails(updateDoc(membership, { active: false }));
     await assertFails(getDocs(collection(db, 'tenants/b/members')));
-    await assertFails(getDoc(doc(db, 'emailIndex/foreign@test.local')));
-    await assertFails(setDoc(doc(db, 'users/foreign/memberships/a'), { active: true, role: 'viewer' }));
+    // R2b-2: an admin may look up one email to add that person to their OWN company
+    // (see adminMembers.r2b); writing into another company stays refused.
+    await assertSucceeds(getDoc(doc(db, 'emailIndex/foreign@test.local')));
+    await assertFails(setDoc(doc(db, 'users/foreign/memberships/b'), { tenantId: 'b', active: true, role: 'viewer' }));
     // A missing update target prevents data removal even on a regressed policy.
     const batch = writeBatch(db);
     batch.delete(user);
@@ -80,20 +82,23 @@ describe('Identity and company access', () => {
     expect((await getDoc(doc(account('foreign'), 'users/foreign'))).exists()).toBe(true);
   });
 
-  it('lists only its own company directory, can suspend a member, cannot grant or restore privileges', async () => {
+  it('lists only its own company directory, manages only other members of its own company', async () => {
     const db = account('admin-a');
     const members = await assertSucceeds(getDocs(collection(db, 'tenants/a/members')));
     expect(members.docs.map(row => row.id)).toContain('local');
     const local = doc(db, 'users/local/memberships/a');
     await assertSucceeds(getDoc(local));
     await assertSucceeds(getDocs(collection(account('local'), 'users/local/memberships')));
-    await assertFails(updateDoc(local, { role: 'accountant' }));
+    // R2b-2: the company admin sets roles and reactivates, for others in its own company.
+    await assertSucceeds(updateDoc(local, { role: 'accountant' }));
+    await assertSucceeds(updateDoc(local, { role: 'driver' }));
     await assertFails(updateDoc(doc(db, 'users/admin-a/memberships/a'), { active: false }));
     await assertFails(updateDoc(doc(db, 'users/local'), { displayName: 'forged' }));
-    await assertFails(setDoc(doc(db, 'tenants/a/members/foreign'), { email: 'foreign@test.local' }));
+    await assertFails(setDoc(doc(db, 'tenants/b/members/foreign'), { email: 'foreign@test.local' }));
     await assertSucceeds(updateDoc(local, { active: false }));
     await assertFails(getDoc(doc(account('local'), 'tenants/a/loads/existing')));
-    await assertFails(updateDoc(local, { active: true }));
+    await assertFails(updateDoc(doc(account('local'), 'users/local/memberships/a'), { active: true }));
+    await assertSucceeds(updateDoc(local, { active: true }));
   });
 
   it('does not trust global roles, legacy platform flags, or a role held at a different company', async () => {
@@ -139,10 +144,12 @@ describe('Identity and company access', () => {
     await assertFails(updateDoc(ref, { role: 'admin' }));
   });
 
-  it('keeps employee editing available without letting it rewrite account links or roles', async () => {
+  it('keeps employee editing available; only a company admin sets account links and App Role', async () => {
     const employee = doc(account('admin-a'), 'tenants/a/employees/worker');
     await assertSucceeds(updateDoc(employee, { firstName: 'Updated' }));
-    await assertFails(updateDoc(employee, { linkedUserId: 'foreign' }));
-    await assertFails(updateDoc(employee, { appRole: 'admin' }));
+    // R2b-2: the company admin links a login and sets the App Role (it was removed).
+    await assertSucceeds(updateDoc(employee, { linkedUserId: 'local', appRole: 'driver' }));
+    const asDriver = doc(account('local'), 'tenants/a/employees/worker');
+    await assertFails(updateDoc(asDriver, { appRole: 'admin' }));
   });
 });
