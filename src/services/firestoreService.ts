@@ -11,6 +11,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  type Query,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -73,12 +74,19 @@ export function sortByCreatedAtDesc<T>(items: T[]): T[] {
   });
 }
 
+// A cache-only query may return an empty or partial snapshot after a network failure.
+async function getVerifiedDocs(ref: Query) {
+  const snapshot = await getDocs(ref);
+  if (snapshot.metadata?.fromCache) throw new Error('Could not verify the data with the server.');
+  return snapshot;
+}
+
 export async function loadCollection<T>(tenantId: string, collectionName: CollectionName): Promise<T[]> {
   try {
     const collRef = getCollectionRef(tenantId, collectionName);
     // Do not orderBy(createdAt): Firestore omits docs that lack the field.
     // Sort in code so legacy records without createdAt can never disappear.
-    const snapshot = await getDocs(collRef);
+    const snapshot = await getVerifiedDocs(collRef);
 
     const items: T[] = [];
     snapshot.forEach((doc) => {
@@ -99,7 +107,7 @@ export async function loadCollection<T>(tenantId: string, collectionName: Collec
       },
       { severity: ErrorSeverity.HIGH, notifyUser: false }
     );
-    return [];
+    throw error;
   }
 }
 
@@ -358,22 +366,23 @@ export const loadEmployees = (tenantId: string) => loadCollection<Employee>(tena
 /** Role-aware loads: rules are not filters, so non-admin roles must use constrained queries. */
 export async function loadEmployeesForUser(tenantId: string, role?: string, uid?: string): Promise<Employee[]> {
   if (!uid || role === 'admin' || role === 'accountant' || role === 'dispatcher') return loadEmployees(tenantId);
-  const snap = await getDocs(query(getCollectionRef(tenantId, 'employees'), where('linkedUserId', '==', uid)));
+  const snap = await getVerifiedDocs(query(getCollectionRef(tenantId, 'employees'), where('linkedUserId', '==', uid)));
   return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Employee)));
 }
 export async function loadSettlementsForUser(tenantId: string, role?: string, uid?: string): Promise<Settlement[]> {
   if (!uid || role === 'admin' || role === 'accountant') return loadSettlements(tenantId);
-  const snap = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where('userId', '==', uid)));
+  const snap = await getVerifiedDocs(query(getCollectionRef(tenantId, 'settlements'), where('userId', '==', uid)));
   const own = snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
   if (role !== 'dispatcher') return sortByCreatedAtDesc(own);
   // Dispatchers also see driver settlements when the company allows it
   // (Settings > Dispatchers can see driver pay). Refused by the rules when off.
   let driverSettlements: Settlement[] = [];
   try {
-    const ds = await getDocs(query(getCollectionRef(tenantId, 'settlements'), where('type', '==', 'driver')));
+    const ds = await getVerifiedDocs(query(getCollectionRef(tenantId, 'settlements'), where('type', '==', 'driver')));
     driverSettlements = ds.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
-  } catch {
-    driverSettlements = [];
+  } catch (error) {
+    // Only access denied is expected when the optional pay setting is off.
+    if ((error as { code?: string })?.code !== 'permission-denied') throw error;
   }
   const byId = new Map<string, Settlement>();
   for (const s of [...own, ...driverSettlements]) byId.set(s.id, s);
