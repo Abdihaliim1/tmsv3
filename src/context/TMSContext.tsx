@@ -2543,8 +2543,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (plan.confirmation && !window.confirm(plan.confirmation)) {
       throw Object.assign(new Error('Settlement unchanged.'), { userNotified: true });
     }
+    // Linking a delivered load is a billing action. A generic load edit also
+    // writes adjustment history, which accountants cannot change.
     for (const link of plan.linkFields || []) {
-      await updateLoad(link.loadId, link.fields);
+      const current = loads.find(load => load.id === link.loadId);
+      if (!current) throw new Error('Load not found. Refresh before adding loads.');
+      const patch = { id: link.loadId, ...link.fields, updatedAt: nextLoadVersion(current.updatedAt) };
+      await updateDocumentWithVersion(tenantId || 'default', 'loads', patch, current.updatedAt);
+      setLoads(prev => prev.map(load => load.id === link.loadId ? { ...load, ...patch } : load));
     }
     for (const expenseId of plan.recoveredExpenseIds || []) {
       await updateExpense(expenseId, { settlementId });

@@ -17,6 +17,7 @@ import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
 import { isLoadLocked, validatePostDeliveryUpdates } from '../services/loadLocking';
+import { dispatchLoadFields } from '../services/loadCopy';
 import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 
 interface AddLoadModalProps {
@@ -30,6 +31,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
   const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker, loads: liveLoads, refreshLoad } = useTMS();
   const { companyProfile } = useCompany();
   const userRole = useOptionalRole();
+  const canSetFactoring = !editingLoad || userRole !== 'dispatcher';
   // Documents shown in Edit come from the live load, so an upload appears at once.
   const liveDocuments = (editingLoad && (liveLoads || []).find(l => l.id === editingLoad.id)?.documents) || editingLoad?.documents || [];
   const refreshAfterUpload = () => {
@@ -306,6 +308,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
   // Auto-setup factoring when "Is Factored?" is checked
   // Uses the default (first) factoring company and auto-calculates fees
   useEffect(() => {
+    if (!canSetFactoring) return;
     if (formData.isFactored) {
       // Auto-select default factoring company if not already selected
       const defaultCompany = factoringCompanies[0]; // Use first/primary factoring company
@@ -355,7 +358,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         factoredDate: '',
       }));
     }
-  }, [formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies, companyProfile.factoringFeePercent]);
+  }, [canSetFactoring, formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies, companyProfile.factoringFeePercent]);
 
   // Auto-calculate detention amount
   useEffect(() => {
@@ -512,6 +515,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
   if (!isOpen) return null;
 
+  const submission = () => userRole === 'dispatcher' ? dispatchLoadFields(formData, !editingLoad) : formData;
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // Field errors show in the dialog, not as the browser's pop-up.
@@ -557,7 +562,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
     // Normal submit (new load or non-material changes to delivered load)
     try {
-      const result = onSubmit(formData) as unknown;
+      const result = onSubmit(submission()) as unknown;
       if (result && typeof (result as Promise<unknown>).then === 'function') {
         void (result as Promise<unknown>).then(() => onClose()).catch(() => {
           /* parent shows error; keep modal open */
@@ -581,7 +586,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     // The reason will be passed to the updateLoad function which logs it
     try {
       const result = onSubmit({
-        ...formData,
+        ...submission(),
         adjustmentReason: adjustmentReason.trim(),
       } as NewLoadInput & { adjustmentReason: string }) as unknown;
       setShowAdjustmentModal(false);
@@ -1483,7 +1488,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
               </div>
 
-              <div className="space-y-4 pt-2 border-t border-slate-100">
+              {canSetFactoring && <div className="space-y-4 pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
@@ -1532,7 +1537,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     )}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
 
             {/* Section: Dispatcher Commission */}

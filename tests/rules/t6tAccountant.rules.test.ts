@@ -50,9 +50,9 @@ describe('T6t rules: the accountant moves status only along billing steps', () =
     await assertSucceeds(move('invoiced', 1, 'paid'));
     await assertSucceeds(move('completed', 2, 'paid'));
   });
-  it('invoice deleted: Invoiced or Paid back to Delivered; Delivered to BOL or Completed', async () => {
-    await assertSucceeds(move('invoiced', 2, 'delivered'));
-    await assertSucceeds(move('paid', 1, 'delivered'));
+  it('an accountant cannot unwind billing by status alone, but can close a delivery', async () => {
+    await assertFails(move('invoiced', 2, 'delivered'));
+    await assertFails(move('paid', 1, 'delivered'));
     await assertSucceeds(move('delivered', 2, 'delivered_with_bol'));
     await assertSucceeds(move('delivered', 3, 'completed'));
   });

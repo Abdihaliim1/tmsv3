@@ -59,7 +59,6 @@ export function isAdminOnlyTransition(from: LoadStatus | string, to: LoadStatus 
 const ACCOUNTANT_MOVES = new Set([
   'delivered>invoiced', 'delivered_with_bol>invoiced', 'completed>invoiced', 'tonu>invoiced',
   'invoiced>paid', 'completed>paid',
-  'invoiced>delivered', 'paid>delivered',
   'delivered>delivered_with_bol', 'delivered>completed', 'delivered_with_bol>completed',
 ]);
 export function isAccountantMove(from: LoadStatus | string, to: LoadStatus | string): boolean {
@@ -73,8 +72,7 @@ export function isAccountantMove(from: LoadStatus | string, to: LoadStatus | str
 export function getAllowedLoadStatusOptions(from: LoadStatus | string, role?: string): LoadStatus[] {
   const fromStatus = from as LoadStatus;
   const next = (ALLOWED_TRANSITIONS[fromStatus] || []).filter(
-    to => (role === undefined || role === 'admin' || !isAdminOnlyTransition(fromStatus, to)) &&
-      (role !== 'accountant' || isAccountantMove(fromStatus, to))
+    to => canTransitionLoadStatus(fromStatus, to, role).ok
   );
   const options = [fromStatus, ...next];
   return Array.from(new Set(options));
@@ -88,6 +86,12 @@ export function canTransitionLoadStatus(
   if (from === to) return { ok: true };
   if (role !== undefined && role !== 'admin' && isAdminOnlyTransition(from, to)) {
     return { ok: false, reason: 'Only an admin can cancel a delivered load.' };
+  }
+  if (role !== undefined && !['admin', 'dispatcher', 'accountant'].includes(role)) {
+    return { ok: false, reason: 'You do not have permission to change the load status.' };
+  }
+  if (role === 'dispatcher' && (to === LoadStatus.Invoiced || to === LoadStatus.Paid)) {
+    return { ok: false, reason: 'Only an admin or accountant can invoice or record payment.' };
   }
   if (role === 'accountant' && !isAccountantMove(from, to)) {
     return { ok: false, reason: 'An accountant can only invoice, record payment or close a delivered load.' };
