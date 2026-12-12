@@ -11,6 +11,7 @@ vi.mock('../AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u', role: 'ad
 vi.mock('../../data/audit', () => ({ auditUpdate: vi.fn(), auditStatusChange: vi.fn(), auditCreate: vi.fn() }));
 vi.mock('../../services/uniqueKeyService', () => ({ claimUniqueKey: vi.fn() }));
 vi.mock('../../services/workflow/workflowEngine', () => ({ triggerLoadStatusChanged: async () => [], triggerInvoiceCreated: vi.fn() }));
+const savedInvoices = new Map<string, any>();
 vi.mock('../../services/firestoreService', async (original) => {
   const service = await original<Record<string, unknown>>();
   const load = { rate: 1000, pickupDate: '2026-03-09', deliveryDate: '2026-03-10', status: 'dispatched' };
@@ -31,7 +32,14 @@ vi.mock('../../services/firestoreService', async (original) => {
       { id: 'P3', systemLoadNumber: '3' },
     ],
     loadBrokers: async () => [{}], loadCustomers: async () => [{}], loadFactoringCompanies: async () => [{}],
-    updateDocumentWithVersion: vi.fn(), savePlannedLoad: persisted, commitParentWithLinkedLoads: vi.fn(),
+    updateDocumentWithVersion: vi.fn(), savePlannedLoad: persisted,
+    // Merge with R3-08: invoice edits are one transaction on the saved invoice.
+    commitParentWithLinkedLoads: vi.fn(async ({ parent }: any) => { savedInvoices.set(parent.id, parent); }),
+    commitInvoiceTransaction: vi.fn(async (a: any) => {
+      const r = a.compute(savedInvoices.get(a.invoiceId), []);
+      savedInvoices.set(a.invoiceId, r.invoice);
+      return { invoice: r.invoice, loads: [] };
+    }),
     saveInvoice: vi.fn(), saveTask: vi.fn(),
   };
 });

@@ -495,7 +495,7 @@ export const UnitOperatingIncomeReport: React.FC<{ onBack: () => void }> = ({ on
         const built = buildUnitOperatingRows({
           invoiceFeesByLoad,
           loads, trucks: trucks || [], expenses, drivers, employees, settlements, invoices, factoringCompanies,
-          periodStart, periodEnd, accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
+          periodStart, periodEnd, accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false, defaultFactoringFeePercent: companyProfile.factoringFeePercent,
         });
         const sorted = built.rows
           .map(r => [r.id, { label:r.label, revenue:r.revenue, expenses:r.expenses, ooInsuranceRecovered:r.ooInsuranceRecovered, driver:r.driver, dispatcher:r.dispatcher, factoring:r.factoring, loads:r.loads, miles:r.miles }] as const)

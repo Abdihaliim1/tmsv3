@@ -9,6 +9,8 @@ const harness = vi.hoisted(() => ({
   status: 'delivered',
   updateDocumentWithVersion: vi.fn(async () => {}),
   saveSettlement: vi.fn(async () => {}),
+  // Merge with R3-06: the link and the settlement are saved in one transaction.
+  commitSettlementTransaction: vi.fn(async (args: any) => Object.fromEntries(args.loadIds.map((id: string) => [id, '2026-03-05T15:00:00.001Z']))),
 }));
 vi.mock('../../services/firestoreService', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -32,6 +34,7 @@ vi.mock('../../services/firestoreService', async importOriginal => {
   }]);
   service.updateDocumentWithVersion = harness.updateDocumentWithVersion;
   service.saveSettlement = harness.saveSettlement;
+  service.commitSettlementTransaction = harness.commitSettlementTransaction;
   service.batchSave = vi.fn(async () => {});
   return service;
 });
@@ -60,17 +63,22 @@ async function renderSettlement(status: string) {
 it.each(['delivered', 'completed'])('appends a %s load with only versioned billing fields', async status => {
   const context = await renderSettlement(status);
   await act(async () => { await context.current.addLoadsToSettlement('s', ['new']); });
-  expect(harness.updateDocumentWithVersion).toHaveBeenCalledWith('t', 'loads', {
-    id: 'new', settlementId: 's', settlementNumber: 'ST-1', updatedAt: expect.any(String),
-  }, harness.version);
-  expect(context.current.loads.find(l => l.id === 'new')?.settlementId).toBe('s');
-  expect(harness.saveSettlement).toHaveBeenCalledWith('t', expect.objectContaining({ netPay: 700 }));
+  // Only the link (no other load field), checked against the version this page had.
+  expect(harness.commitSettlementTransaction).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'append', linkAs: 'driver', loadIds: ['new'], loadVersions: { new: harness.version },
+    settlement: expect.objectContaining({ id: 's', netPay: 700 }),
+  }));
+  const loaded = context.current.loads.find(l => l.id === 'new');
+  expect(loaded?.settlementId).toBe('s');
+  expect(loaded?.updatedAt).toBe('2026-03-05T15:00:00.001Z');
 });
 
 it('leaves payroll alone when the new load changed before the link write', async () => {
-  harness.updateDocumentWithVersion.mockRejectedValueOnce(new Error('stale'));
+  // The transaction refuses when the saved load version differs: nothing is saved.
+  harness.commitSettlementTransaction.mockRejectedValueOnce(new Error('stale'));
   const context = await renderSettlement('delivered');
   await act(async () => { await expect(context.current.addLoadsToSettlement('s', ['new'])).rejects.toThrow('stale'); });
   expect(context.current.loads.find(l => l.id === 'new')?.settlementId).toBeUndefined();
+  expect(context.current.settlements[0].netPay).toBe(350);
   expect(harness.saveSettlement).not.toHaveBeenCalled();
 });

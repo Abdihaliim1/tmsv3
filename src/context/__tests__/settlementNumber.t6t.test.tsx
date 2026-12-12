@@ -12,6 +12,7 @@ vi.mock('../../services/firestoreService', async (orig) => {
   out.saveLoad = vi.fn(async (_t: string, l: any) => { h.saved.push(JSON.parse(JSON.stringify(l))); });
   out.saveDocument = vi.fn(async () => {});
   out.commitParentWithLinkedLoads = vi.fn(async () => {});
+  out.commitSettlementTransaction = vi.fn(async () => {});
   out.updateDocumentWithVersion = vi.fn(async (_t: string, _c: string, l: any) => { h.saved.push(JSON.parse(JSON.stringify(l))); });
   return out;
 });

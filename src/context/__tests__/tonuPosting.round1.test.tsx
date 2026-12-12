@@ -22,6 +22,16 @@ vi.mock('../../services/firestoreService', async original => {
     loadLoads: async () => db.loads, loadInvoices: async () => db.invoices,
     loadBrokers: async () => [{}], loadCustomers: async () => [{}], loadFactoringCompanies: async () => [{}],
     updateDocumentWithVersion: vi.fn(), saveTask: vi.fn(), saveLoad: vi.fn(),
+    // Merge with R3-08: payments and invoice edits are one transaction on the saved records.
+    commitInvoiceTransaction: async (a: any) => {
+      db.writes++;
+      const inv = db.invoices.find(i => i.id === a.invoiceId)!;
+      const ids = [...(inv.loadId ? [inv.loadId] : []), ...(inv.loadIds || [])];
+      const r = a.compute(JSON.parse(JSON.stringify(inv)), db.loads.filter(l => ids.includes(l.id)));
+      db.invoices = db.invoices.map(i => i.id === a.invoiceId ? JSON.parse(JSON.stringify(r.invoice)) : i);
+      db.loads = db.loads.map(l => ({ ...l, ...(r.loadPatches.find((p: any) => p.id === l.id)?.patch || {}) }));
+      return { invoice: r.invoice, loads: db.loads.filter(l => ids.includes(l.id)) };
+    },
     commitParentWithLinkedLoads: async ({ parent, linkedLoads }: { parent: Invoice; linkedLoads: Load[] }) => {
       db.writes++;
       db.invoices = JSON.parse(JSON.stringify([parent]));

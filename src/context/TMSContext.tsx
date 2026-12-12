@@ -9,7 +9,7 @@ import { autoSeedFactoringCompanies } from '../services/factoringCompanySeed';
 import { generateSearchKey, generatePrefixes } from '../services/brokerUtils';
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { generateUniqueLoadNumber } from '../services/counterService';
-import { generateShortId, generateStopId } from '../utils/idGenerator';
+import { generateRecordId, generateShortId, generateStopId } from '../utils/idGenerator';
 import { triggerLoadCreated, triggerLoadStatusChanged, triggerLoadDelivered, triggerInvoiceCreated } from '../services/workflow/workflowEngine';
 import {
   updateTask,
@@ -34,6 +34,8 @@ import { errorHandler, ErrorSeverity } from '../services/errorHandler';
 import { sanitizeText } from '../security/sanitize';
 // Firestore persistence
 import {
+  commitSettlementTransaction,
+  commitInvoiceTransaction,
   loadLoads, loadInvoices, loadSettlements, loadEmployees, loadTrucks, loadTrailers,
   loadExpenses, loadFactoringCompanies, loadFactoringTransactions, loadBrokers, loadCustomers, loadPlannedLoads, loadTrips,
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
@@ -179,7 +181,7 @@ interface TMSContextType {
   ) => Promise<Invoice>;
   addSettlement: (
     settlement: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ) => Promise<string>;
   updateSettlement: (id: string, settlement: Partial<Settlement>) => void;
   markSettlementPaid: (id: string) => void;
@@ -762,7 +764,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     inFlightLoadNumbers.add(loadKey);
 
-    const newLoadId = generateShortId();
+    const newLoadId = generateRecordId();
     try {
       await claimUniqueKey({
         tenantId: tid,
@@ -1667,7 +1669,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     const newEmployee: Employee = {
       ...sanitizeDriverSsn(input as Driver),
-      id: generateShortId(),
+      id: generateRecordId(),
       employeeNumber: input.employeeNumber || input.driverNumber || `EMP-${employees.length + 101}`,
       employeeType: input.employeeType || 'driver', // Default to driver if not specified
       // Set legacy type field based on employeeType
@@ -1799,7 +1801,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ...input,
       number,
       truckNumber: number,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     const previous = trucks;
@@ -1848,7 +1850,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addTrailer = (input: NewTrailerInput): string => {
     const newTrailer: Trailer = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     setTrailers([...trailers, newTrailer]);
@@ -1994,7 +1996,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       }
     }
 
-    const invoiceId = generateShortId();
+    const invoiceId = generateRecordId();
     const invoiceNumber = input.invoiceNumber || generateUniqueInvoiceNumber(tenantId, invoices);
 
     // Transactional uniqueness claim (cross-tab / concurrent create)
@@ -2204,12 +2206,35 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const invoice = invoicesRef.current.find(inv => inv.id === id);
     if (!invoice) return false;
 
-    const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
+    const becomesPaid = updates.status === 'paid' && invoice.status !== 'paid';
+    // Keep the date the money really came in (factor funding or payment date);
+    // today only when no date was given.
+    const paidAtForLoads = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
+    let updatedInvoice: Invoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
     invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
     try {
-      await saveInvoice(tenantId || 'default', updatedInvoice);
+      // One transaction on the CURRENT saved invoice: an edit never wipes a payment someone
+      // else just recorded, and when the invoice becomes paid its loads are saved paid in the
+      // same step (Codex 08).
+      const result = await commitInvoiceTransaction<Invoice, Load>({
+        tenantId: tenantId || 'default',
+        invoiceId: id,
+        requireLoads: becomesPaid,
+        compute: (fresh, invoiceLoads) => ({
+          invoice: { ...fresh, ...updates, updatedAt: new Date().toISOString() },
+          loadPatches: becomesPaid
+            ? invoiceLoads.map(l => ({
+                id: l.id,
+                patch: { status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidDateOnly(paidAtForLoads) },
+              }))
+            : [],
+        }),
+      });
+      updatedInvoice = result.invoice;
+      invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
+      setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
     } catch (e) {
       invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? invoice : inv);
       setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
@@ -2220,9 +2245,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
-      // Keep the date the money really came in (factor funding or payment date);
-      // today only when no date was given.
-      const paidAt = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
+      const paidAt = paidAtForLoads;
       const invoiceLoadIds = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
 
       // Update Loads to 'paid' status
@@ -2259,60 +2282,47 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     invoiceId: string,
     payment: Omit<Payment, 'id' | 'invoiceId' | 'createdAt'>
   ): Promise<Invoice> => {
-    // Read the ref, not render state: a second payment from the same closure
-    // must build on the first one.
-    const invoice = invoicesRef.current.find(inv => inv.id === invoiceId);
-    if (!invoice) throw new Error('Invoice not found');
-
-    const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
-    const updated: Invoice = {
-      ...withPayment,
-      ...(payment.method ? { paymentMethod: payment.method } : {}),
-      ...(payment.reference ? { paymentReference: payment.reference } : {}),
-    };
-    const loadIds = Array.from(
-      new Set([
-        ...(invoice.loadId ? [invoice.loadId] : []),
-        ...(invoice.loadIds || []),
-      ])
-    );
-    const allocations = allocatePaymentAcrossLoads(
-      invoice.amount || 0,
-      updated.paidAmount || 0,
-      loadIds.map(loadId => {
-        const load = loads.find(l => l.id === loadId);
-        return { loadId, revenue: load ? getLoadRevenue(load) : 0 };
-      })
-    );
-    const isPaidInFull = updated.status === 'paid';
-    const paidAt = updated.paidAt || payment.date || new Date().toISOString();
-
-    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
-    const nextLoads = loads.map(load => {
-      if (!loadIds.includes(load.id)) return load;
-      const alloc = allocations.find(a => a.loadId === load.id);
-      const linked: Load = {
-        ...load,
-        updatedAt: nextLoadVersion(load.updatedAt),
-        paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
-        paymentReceived: isPaidInFull,
-        paymentReceivedDate: isPaidInFull ? paidAt : load.paymentReceivedDate,
-        status: isPaidInFull ? LoadStatus.Paid : load.status,
-      };
-      linkedLoadDocs.push(changedLoadFields(load, linked));
-      return linked;
-    });
-
-    await commitParentWithLinkedLoads({
+    if (!invoicesRef.current.find(inv => inv.id === invoiceId)) throw new Error('Invoice not found');
+    // One transaction on the CURRENT saved invoice and loads: a payment recorded at the same
+    // time by someone else is kept, and invoice and loads are saved together (Codex 08).
+    const result = await commitInvoiceTransaction<Invoice, Load>({
       tenantId: tenantId || 'default',
-      parentCollection: 'invoices',
-      parent: updated as unknown as { id: string } & Record<string, unknown>,
-      linkedLoads: linkedLoadDocs,
+      invoiceId,
+      compute: (invoice, invoiceLoads) => {
+        const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
+        const updated: Invoice = {
+          ...withPayment,
+          ...(payment.method ? { paymentMethod: payment.method } : {}),
+          ...(payment.reference ? { paymentReference: payment.reference } : {}),
+        };
+        const allocations = allocatePaymentAcrossLoads(
+          invoice.amount || 0,
+          updated.paidAmount || 0,
+          invoiceLoads.map(load => ({ loadId: load.id, revenue: getLoadRevenue(load) }))
+        );
+        const isPaidInFull = updated.status === 'paid';
+        const paidAt = updated.paidAt || payment.date || new Date().toISOString();
+        return {
+          invoice: updated,
+          loadPatches: invoiceLoads.map(load => {
+            const alloc = allocations.find(a => a.loadId === load.id);
+            return {
+              id: load.id,
+              patch: {
+                paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
+                paymentReceived: isPaidInFull,
+                ...(isPaidInFull ? { paymentReceivedDate: paidAt, status: LoadStatus.Paid } : {}),
+              },
+            };
+          }),
+        };
+      },
     });
-
+    const updated = result.invoice;
     invoicesRef.current = invoicesRef.current.map(inv => (inv.id === invoiceId ? updated : inv));
     setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? updated : inv)));
-    if (linkedLoadDocs.length > 0) setLoads(nextLoads);
+    const fresh = new Map(result.loads.map(l => [l.id, l]));
+    if (fresh.size > 0) setLoads(prev => prev.map(l => fresh.get(l.id) ? { ...l, ...fresh.get(l.id)! } : l));
     return updated;
   };
 
@@ -2407,10 +2417,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addSettlement = async (
     input: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ): Promise<string> => {
     guardClosedMonth(settlementMonthKey(input));
-    const settlementId = generateShortId();
+    const settlementId = generateRecordId();
     let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
     // Settlement numbers are never reused: a deleted settlement keeps its number,
@@ -2498,13 +2508,22 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           })
         : loads;
 
+    const recoveredIds = options?.recoveredExpenseIds || (settlementToSave.recoveredExpenses || []).map(r => r.expenseId);
+    let newLoadVersions: Record<string, string> = {};
     try {
-      await commitParentWithLinkedLoads({
+      // One transaction: re-reads every load, expense and carried balance and refuses if
+      // another settlement already claimed one (two people clicking Generate at once).
+      newLoadVersions = (await commitSettlementTransaction({
         tenantId: tenantId || 'default',
-        parentCollection: 'settlements',
-        parent: settlementToSave as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs,
-      });
+        mode: 'create',
+        settlement: settlementToSave as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+        linkAs,
+        loadIds: linkLoadIds,
+        expenseIds: recoveredIds,
+        carrySourceIds: settlementToSave.carriedFromSettlementIds || [],
+        // Pay was worked out from these loads as this page has them.
+        loadVersions: Object.fromEntries(linkLoadIds.map(id => [id, loads.find(l => l.id === id)?.updatedAt])),
+      })) || {};
     } catch (e) {
       await releaseUniqueKey({
         tenantId: tenantId || 'default',
@@ -2516,7 +2535,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
 
     setSettlements(prev => [settlementToSave, ...prev]);
-    if (linkLoadIds.length > 0) setLoads(nextLoads);
+    if (linkLoadIds.length > 0) setLoads(nextLoads.map(l => newLoadVersions[l.id] ? { ...l, updatedAt: newLoadVersions[l.id] } : l));
+    if (recoveredIds.length > 0) {
+      setExpenses(prev => prev.map(exp => recoveredIds.includes(exp.id) ? { ...exp, settlementId: settlementToSave.id } : exp));
+    }
+    void linkedLoadDocs;
     return settlementToSave.id;
   };
 
@@ -2567,20 +2590,27 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (plan.confirmation && !window.confirm(plan.confirmation)) {
       throw Object.assign(new Error('Settlement unchanged.'), { userNotified: true });
     }
-    // Linking a delivered load is a billing action. A generic load edit also
-    // writes adjustment history, which accountants cannot change.
-    for (const link of plan.linkFields || []) {
-      const current = loads.find(load => load.id === link.loadId);
-      if (!current) throw new Error('Load not found. Refresh before adding loads.');
-      const patch = { id: link.loadId, ...link.fields, updatedAt: nextLoadVersion(current.updatedAt) };
-      await updateDocumentWithVersion(tenantId || 'default', 'loads', patch, current.updatedAt);
-      setLoads(prev => prev.map(load => load.id === link.loadId ? { ...load, ...patch } : load));
-    }
-    for (const expenseId of plan.recoveredExpenseIds || []) {
-      await updateExpense(expenseId, { settlementId });
-    }
+    const addedLoadIds = (plan.linkFields || []).map(l => l.loadId);
+    const addedExpenseIds = plan.recoveredExpenseIds || [];
+    const before = new Set(settlement.carriedFromSettlementIds || []);
+    const newCarryIds = (plan.updatedSettlement.carriedFromSettlementIds || []).filter(id => !before.has(id));
+    // One transaction: the updated settlement, the new load links and the expenses taken back.
+    const appendedVersions = await commitSettlementTransaction({
+      tenantId: tenantId || 'default',
+      mode: 'append',
+      settlement: plan.updatedSettlement as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+      linkAs: settlement.type === 'dispatcher' ? 'dispatcher' : 'driver',
+      loadIds: addedLoadIds,
+      expenseIds: addedExpenseIds,
+      carrySourceIds: newCarryIds,
+      loadVersions: Object.fromEntries(addedLoadIds.map(id => [id, loads.find(l => l.id === id)?.updatedAt])),
+    });
+    const linkPatch = settlement.type === 'dispatcher'
+      ? { dispatcherSettlementId: settlementId, dispatcherSettlementNumber: settlement.settlementNumber }
+      : { settlementId, settlementNumber: settlement.settlementNumber };
+    setLoads(prev => prev.map(l => addedLoadIds.includes(l.id) ? { ...l, ...linkPatch, updatedAt: appendedVersions?.[l.id] || l.updatedAt } : l));
+    setExpenses(prev => prev.map(exp => addedExpenseIds.includes(exp.id) ? { ...exp, settlementId } : exp));
     setSettlements(prev => prev.map(s => s.id === settlementId ? plan.updatedSettlement! : s));
-    await saveSettlement(tenantId || 'default', plan.updatedSettlement);
   };
 
   const deleteSettlement = (id: string, force: boolean = false) => {
@@ -2637,7 +2667,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     // The rules permit releasing expenses only together with the pending parent.
     // Never retry a refused batch as separate writes.
     const expenseIds = recoveredExpenseIds(settlement);
-    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears, expenseIds }).then(() => {
+    // Carried balances this settlement deducted are released in the same save.
+    const carrySourceIds = settlement.carriedFromSettlementIds || [];
+    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears, expenseIds, carrySourceIds }).then(() => {
       setExpenses(prev => prev.map(exp =>
         expenseIds.includes(exp.id) && exp.settlementId === id ? { ...exp, settlementId: undefined } : exp
       ));
@@ -2664,7 +2696,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       description: input.description || '',
       amount: Number(input.amount) || 0,
       date: input.date || defaultExpenseDate(),
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
 
@@ -2791,7 +2823,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newCompany: FactoringCompany = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       aliases: aliases.length > 0 ? aliases : undefined,
@@ -2853,7 +2885,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addFactoringTransaction = async (
     input: NewFactoringTransactionInput
   ): Promise<string> => {
-    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateShortId();
+    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateRecordId();
     const tx: FactoringTransaction = {
       ...input,
       id,
@@ -2924,7 +2956,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         const newExpense: Expense = {
           ...exp,
-          id: generateShortId(),
+          id: generateRecordId(),
           createdAt: new Date().toISOString(),
         };
 
@@ -2981,7 +3013,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newBroker: Broker = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       createdAt: new Date().toISOString(),
@@ -3042,7 +3074,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newCustomer: CustomerEntity = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       isActive: input.isActive !== false,
@@ -3196,7 +3228,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     assertEmptyMoveDate(input.isEmptyMove, input.pickupDate);
 
     const now = new Date();
-    const id = generateShortId();
+    const id = generateRecordId();
     const tripNumber = input.tripNumber || generateTripNumber();
     const newTrip: Trip = buildNewTripForSave({
       trip: input as unknown as { pickupDate: string; deliveryDate: string },
@@ -3559,7 +3591,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const originalPlannedSnapshots = loadsToDispatch.map(pl => ({ ...pl }));
     // A unique claim is durable across browser sessions, unlike the in-memory guard.
     // Generate the trip id now so a retry cannot take ownership of a prior dispatch.
-    const dispatchClaimEntityId = existingTripId || generateShortId();
+    const dispatchClaimEntityId = existingTripId || generateRecordId();
     const claimedPlannedDispatches: PlannedLoad[] = [];
     let newTrip: Trip | null = null;
     let createdLoadIds: string[] = [];
@@ -3643,7 +3675,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                     ? 'POD'
                     : 'OTHER';
             return {
-              id: d.id || generateShortId(),
+              id: d.id || generateRecordId(),
               type,
               fileName: d.name || `${type}.pdf`,
               url: d.url,
@@ -3656,7 +3688,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'RATE_CON')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'RATE_CON',
             fileName: 'rate-con.pdf',
             url: plannedLoad.rateConUrl,
@@ -3669,7 +3701,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'BOL')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'BOL',
             fileName: 'bol.pdf',
             url: plannedLoad.bolUrl,
@@ -3679,7 +3711,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         }
 
         const draftLoad: Load = {
-          id: generateShortId(),
+          id: generateRecordId(),
           loadNumber: plannedLoad.customLoadNumber || plannedLoad.systemLoadNumber,
           status: LoadStatus.Dispatched,
           customerName: plannedLoad.customer?.name || '',

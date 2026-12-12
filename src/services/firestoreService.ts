@@ -656,15 +656,19 @@ export async function commitParentWithLinkedLoads(params: {
 export async function deleteSettlementWithUnlink(params: {
   tenantId: string;
   settlementId: string;
-  expenseIds?: string[];
   loadClears: Array<{
     loadId: string;
     fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
   }>;
+  /** Company expenses this settlement took back: released in the same save. */
+  expenseIds?: string[];
+  /** Carried balances this settlement deducted: their claims are released in the same save. */
+  carrySourceIds?: string[];
 }): Promise<void> {
-  const { tenantId, settlementId, loadClears } = params;
+  const { tenantId, settlementId, loadClears, expenseIds = [], carrySourceIds = [] } = params;
   const batch = writeBatch(db);
   batch.delete(getDocRef(tenantId, 'settlements', settlementId));
+  for (const id of carrySourceIds) batch.delete(doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
   for (const clear of loadClears) {
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     clear.fields.forEach(f => {
@@ -672,7 +676,7 @@ export async function deleteSettlementWithUnlink(params: {
     });
     batch.update(getDocRef(tenantId, 'loads', clear.loadId), updates);
   }
-  for (const expenseId of new Set(params.expenseIds || [])) {
+  for (const expenseId of new Set(expenseIds)) {
     batch.update(getDocRef(tenantId, 'expenses', expenseId), {
       settlementId: deleteField(),
       settlementNumber: deleteField(),
@@ -719,3 +723,141 @@ export async function deleteInvoiceWithUnlink(params: {
 }
 
 
+
+/** Claim marker that a carried owner operator balance was taken by one settlement (never twice). */
+export function carryClaimDocId(sourceSettlementId: string): string {
+  return `carryConsumed_${sourceSettlementId.replace(/[/#[\]]/g, '_')}`;
+}
+
+/**
+ * Save a settlement and everything it claims in ONE transaction: the settlement,
+ * its load links, the company expenses it takes back, and the carried balances it
+ * deducts. Every claimed item is re-read first; if another settlement already has
+ * it (two people clicking Generate at once), nothing at all is written.
+ *
+ * mode 'create': the settlement must not exist yet (create only).
+ * mode 'append': the settlement must exist and still be pending.
+ */
+/** A version strictly later than `previous` (two writes in the same millisecond never share one). */
+export function laterVersion(previous: unknown, now: string): string {
+  const prior = Date.parse(typeof previous === 'string' ? previous : '');
+  return new Date(Math.max(Date.parse(now), (Number.isFinite(prior) ? prior : 0) + 1)).toISOString();
+}
+
+export async function commitSettlementTransaction(params: {
+  tenantId: string;
+  mode: 'create' | 'append';
+  settlement: { id: string; settlementNumber?: string } & Record<string, unknown>;
+  linkAs: 'driver' | 'dispatcher';
+  loadIds: string[];
+  expenseIds: string[];
+  carrySourceIds: string[];
+  /**
+   * The version (updatedAt) of each load as the screen had it when it worked out the pay.
+   * If a load was changed since, nothing is saved: the pay would be computed on old numbers.
+   */
+  loadVersions?: Record<string, string | undefined>;
+}): Promise<Record<string, string>> {
+  const { tenantId, mode, settlement, linkAs, loadIds, expenseIds, carrySourceIds, loadVersions = {} } = params;
+  const idField = linkAs === 'dispatcher' ? 'dispatcherSettlementId' : 'settlementId';
+  const numberField = linkAs === 'dispatcher' ? 'dispatcherSettlementNumber' : 'settlementNumber';
+  const settlementRef = getDocRef(tenantId, 'settlements', settlement.id);
+  const loadRefs = loadIds.map(id => getDocRef(tenantId, 'loads', id));
+  const expenseRefs = expenseIds.map(id => getDocRef(tenantId, 'expenses', id));
+  const claimRefs = carrySourceIds.map(id => doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
+  const now = new Date().toISOString();
+
+  return runTransaction(db, async tx => {
+    // Reads first (Firestore requires every read before any write).
+    const sSnap = await tx.get(settlementRef);
+    const loadSnaps = await Promise.all(loadRefs.map(r => tx.get(r)));
+    const expenseSnaps = await Promise.all(expenseRefs.map(r => tx.get(r)));
+    const claimSnaps = await Promise.all(claimRefs.map(r => tx.get(r)));
+
+    if (mode === 'create' && sSnap.exists()) throw new Error('This settlement was already saved. Reload the page.');
+    if (mode === 'append') {
+      if (!sSnap.exists()) throw new Error('Settlement not found. Reload the page.');
+      if ((sSnap.data()?.status || 'pending') !== 'pending') throw new Error('Only a pending settlement can get more loads.');
+    }
+    loadSnaps.forEach((snap, i) => {
+      if (!snap.exists()) throw new Error('A selected load no longer exists. Reload the page.');
+      const owner = snap.data()?.[idField];
+      if (owner && owner !== settlement.id) {
+        const num = snap.data()?.loadNumber || loadIds[i];
+        throw new Error(`Load ${num} is already on settlement ${snap.data()?.[numberField] || owner}. Reload the page and try again.`);
+      }
+      const expected = loadVersions[loadIds[i]];
+      if (expected !== undefined && (snap.data()?.updatedAt || undefined) !== expected) {
+        const num = snap.data()?.loadNumber || loadIds[i];
+        throw new Error(`Load ${num} was changed by someone else after this page loaded it. Reload the page and try again.`);
+      }
+    });
+    expenseSnaps.forEach(snap => {
+      if (!snap.exists()) throw new Error('An expense to take back no longer exists. Reload the page.');
+      const owner = snap.data()?.settlementId;
+      if (owner && owner !== settlement.id) throw new Error('An expense in this settlement was already taken back by another settlement. Reload the page and try again.');
+    });
+    claimSnaps.forEach(snap => {
+      const owner = snap.exists() ? snap.data()?.entityId : undefined;
+      if (owner && owner !== settlement.id) throw new Error('A carried balance in this settlement was already taken by another settlement. Reload the page and try again.');
+    });
+
+    // Writes: all or nothing.
+    const clean = removeUndefinedValues({ ...settlement, updatedAt: now });
+    if (mode === 'create') tx.set(settlementRef, clean);
+    else tx.set(settlementRef, clean, { merge: true });
+    // Each linked load gets a newer version than the one just read.
+    const versions: Record<string, string> = {};
+    loadRefs.forEach((r, i) => {
+      versions[loadIds[i]] = laterVersion(loadSnaps[i].data()?.updatedAt, now);
+      tx.update(r, { [idField]: settlement.id, [numberField]: settlement.settlementNumber || '', updatedAt: versions[loadIds[i]] });
+    });
+    expenseRefs.forEach(r => tx.update(r, { settlementId: settlement.id, updatedAt: now }));
+    claimRefs.forEach((r, i) => tx.set(r, { kind: 'carryConsumed', value: carrySourceIds[i], entityId: settlement.id, createdAt: now, updatedAt: now }));
+    return versions;
+  });
+}
+
+/**
+ * Record something on an invoice and its loads in ONE transaction, computed from the
+ * CURRENT saved invoice and loads (not a copy held by this screen). Two people recording
+ * payments at once both count; a missing linked load stops everything.
+ * `compute` gets the fresh invoice and its loads and returns what to write.
+ */
+export async function commitInvoiceTransaction<TInv extends { id: string }, TLoad extends { id: string }>(params: {
+  tenantId: string;
+  invoiceId: string;
+  /** false: a load that no longer exists is skipped instead of stopping the save (plain edits). */
+  requireLoads?: boolean;
+  compute: (invoice: TInv, loads: TLoad[]) => { invoice: TInv; loadPatches: Array<{ id: string; patch: Record<string, unknown> }> };
+}): Promise<{ invoice: TInv; loads: TLoad[] }> {
+  const { tenantId, invoiceId, compute, requireLoads = true } = params;
+  const invoiceRef = getDocRef(tenantId, 'invoices', invoiceId);
+  return runTransaction(db, async tx => {
+    const invSnap = await tx.get(invoiceRef);
+    if (!invSnap.exists()) throw new Error('Invoice not found. Reload the page.');
+    const invoice = { ...(invSnap.data() as Record<string, unknown>), id: invoiceId } as unknown as TInv;
+    const raw = invoice as unknown as { loadId?: string; loadIds?: string[] };
+    const loadIds = Array.from(new Set([...(raw.loadId ? [raw.loadId] : []), ...(raw.loadIds || [])]));
+    const loadSnaps = await Promise.all(loadIds.map(id => tx.get(getDocRef(tenantId, 'loads', id))));
+    const missing = loadIds.filter((_, i) => !loadSnaps[i].exists());
+    if (missing.length > 0 && requireLoads) throw new Error(`A load on this invoice is missing (${missing.join(', ')}). Nothing was saved.`);
+    const loads = loadSnaps
+      .map((s, i) => (s.exists() ? ({ ...(s.data() as Record<string, unknown>), id: loadIds[i] }) as unknown as TLoad : null))
+      .filter((l): l is TLoad => l !== null);
+    const result = compute(invoice, loads);
+    const now = new Date().toISOString();
+    tx.set(invoiceRef, removeUndefinedValues({ ...result.invoice, updatedAt: now }));
+    for (const p of result.loadPatches) {
+      if (!loads.some(l => l.id === p.id)) throw new Error('Only loads on this invoice can be changed with it.');
+      const prior = loads.find(l => l.id === p.id) as unknown as { updatedAt?: string } | undefined;
+      p.patch = { ...p.patch, updatedAt: laterVersion(prior?.updatedAt, now) };
+      tx.update(getDocRef(tenantId, 'loads', p.id), removeUndefinedValues(p.patch));
+    }
+    const patched = loads.map(l => {
+      const p = result.loadPatches.find(x => x.id === l.id);
+      return p ? ({ ...l, ...p.patch } as TLoad) : l;
+    });
+    return { invoice: result.invoice, loads: patched };
+  });
+}

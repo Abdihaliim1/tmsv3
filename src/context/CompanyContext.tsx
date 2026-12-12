@@ -29,6 +29,8 @@ interface CompanyContextType {
   isLoading: boolean;
   updateCompany: (settings: Partial<CompanySettings>) => void; // Legacy
   updateCompanyProfile: (profile: Partial<CompanyProfile>) => Promise<void>; // New - saves to Firestore
+  /** Show closed months the database has already saved (Close/Reopen month write them themselves). */
+  setClosedMonthsLocal: (closedMonths: CompanyProfile['closedMonths']) => void;
   theme: {
     primary: string;
     accent: string;
@@ -239,8 +241,10 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
         // Replace each saved top-level field as a whole. Plain merge deep-merges maps, so a
         // key removed from a map (a reopened month in closedMonths) would stay in the database.
         // The database refuses undefined anywhere in the data, so leave such values out.
+        // Only the fields this call changes: a save from a screen that loaded the profile
+        // earlier must not put back older values of other fields (closed months above all).
         const clean = stripUndefinedDeep(updated) as Record<string, unknown>;
-        const fields = Object.keys(clean);
+        const fields = Object.keys(clean).filter(k => k === 'updatedAt' || k in updates);
         await setDoc(docRef, clean, { mergeFields: fields });
         if (import.meta.env.DEV) {
           console.log('[CompanyContext] Saved to Firestore:', updated.companyName);
@@ -250,6 +254,15 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
         // Data is still in localStorage, so not critical
       }
     }
+  };
+
+  const setClosedMonthsLocal = (closedMonths: CompanyProfile['closedMonths']) => {
+    setCompanyProfile(prev => {
+      const next = { ...prev, closedMonths: closedMonths || {} };
+      const storageKey = tenantId ? `tms_${tenantId}_company_profile` : 'tms_company_profile';
+      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* cache only */ }
+      return next;
+    });
   };
 
   // Legacy updateCompany function (for backward compatibility)
@@ -310,6 +323,7 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
       isLoading, 
       updateCompany,
       updateCompanyProfile,
+      setClosedMonthsLocal,
       theme,
     }}>
       {children}

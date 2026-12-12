@@ -22,7 +22,7 @@ describe('T6t a past-dated load that is not delivered is marked late', () => {
     window.sessionStorage.clear();
     window.localStorage.clear();
     render(<Loads />);
-    fireEvent.click(screen.getByText('Loads delivered in the past'));
+    fireEvent.click(screen.getByText('Past delivery date'));
     const row = (n: string) => screen.getAllByText(n).map(e => e.closest('tr')).find(Boolean)!;
     expect(row('OD-01-09').textContent).toContain('Late: not delivered');
     expect(row('C1-01-02').textContent).not.toContain('Late');

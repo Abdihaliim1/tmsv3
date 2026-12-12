@@ -1036,7 +1036,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered in the future
+          Upcoming deliveries
         </button>
         <button
           onClick={() => { setDeliveryFilter('today'); setAlertLoadIds(null); setCurrentPage(1); }}
@@ -1046,7 +1046,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered today
+          Due today
         </button>
         <button
           onClick={() => { setDeliveryFilter('past'); setAlertLoadIds(null); setCurrentPage(1); }}
@@ -1056,7 +1056,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered in the past
+          Past delivery date
         </button>
       </div>
 

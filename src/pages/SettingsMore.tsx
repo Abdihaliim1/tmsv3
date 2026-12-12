@@ -7,7 +7,9 @@ import { useAuth } from '../context/AuthContext';
 import { useCompany } from '../context/CompanyContext';
 import ExportMenu from '../components/ExportMenu';
 import { useTenant } from '../context/TenantContext';
-import { auditCreate, auditUpdate } from '../data/audit';
+import { useTMS } from '../context/TMSContext';
+import { calculatePeriodFinancials } from '../services/businessLogic';
+import { closeMonthAtomic, reopenMonthAtomic, snapshotDrift, MonthCloseSnapshot, ClosedMonthEntry } from '../services/monthCloseStore';
 
 // Lazy load existing pages
 const SettingsPage = lazy(() => import('./Settings'));
@@ -71,34 +73,79 @@ interface MenuItem {
 }
 
 const ClosedMonthsCard: React.FC = () => {
-  const { companyProfile, updateCompanyProfile } = useCompany();
+  const { companyProfile, setClosedMonthsLocal } = useCompany();
   const { user } = useAuth();
   const { activeTenantId } = useTenant();
+  const { loads, expenses, invoices, settlements, factoringCompanies, drivers, employees, trucks } = useTMS();
   const [month, setMonth] = React.useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
   });
   const [note, setNote] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
   const isAdmin = user?.role === 'admin';
-  const closed = companyProfile.closedMonths || {};
+  const closed = (companyProfile.closedMonths || {}) as Record<string, ClosedMonthEntry>;
+
+  // Ask before leaving while a close or reopen is still being saved.
+  React.useEffect(() => {
+    if (!saving) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saving]);
+
+  /** The month's P&L now, from the same calculation the reports use. */
+  const monthNumbers = (key: string): MonthCloseSnapshot => {
+    const [y, m] = key.split('-').map(Number);
+    const f = calculatePeriodFinancials({
+      loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
+      periodStart: new Date(y, m - 1, 1, 0, 0, 0, 0), periodEnd: new Date(y, m, 0, 23, 59, 59, 999),
+      trucks: trucks || [],
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
+    });
+    return { revenue: f.revenue, driverPay: f.driverPay, operatingExpenses: f.operatingExpenses,
+      factoringFees: f.factoringFees, dispatcherCost: f.dispatcherCost, netProfit: f.netProfit };
+  };
+
   if (!isAdmin) return null;
+  const actor = { uid: user?.uid || 'admin', role: user?.role || 'admin' };
+  const tenant = activeTenantId || 'default';
+
   const closeMonth = async () => {
-    if (!month) return;
-    // No note: leave the field out (the database refuses an undefined value).
-    const entry = { closedAt: new Date().toISOString(), closedBy: user?.uid || 'admin', ...(note.trim() ? { note: note.trim() } : {}) };
-    const next = { ...closed, [month]: entry };
-    await updateCompanyProfile({ closedMonths: next });
-    await auditCreate(activeTenantId || 'default', user?.uid || 'admin', user?.role || 'admin', 'closedMonth', month, entry, `Closed ${month}`);
-    setNote('');
+    if (!month || saving) return;
+    setSaving(true);
+    try {
+      // The close, its snapshot and its audit entry are saved together; the list shows the
+      // month closed only once the database has it.
+      const entry: ClosedMonthEntry = { closedAt: new Date().toISOString(), closedBy: actor.uid,
+        ...(note.trim() ? { note: note.trim() } : {}), snapshot: monthNumbers(month) };
+      const saved = await closeMonthAtomic(tenant, month, entry, actor);
+      setClosedMonthsLocal(saved);
+      setNote('');
+    } catch (e) {
+      alert('The month was NOT closed: ' + (e instanceof Error ? e.message : 'unknown error'));
+    } finally {
+      setSaving(false);
+    }
   };
   const reopenMonth = async (key: string) => {
+    if (saving) return;
     const reason = window.prompt(`Reason for reopening ${key}:`);
     if (!reason?.trim()) return;
-    const next = { ...closed };
-    delete next[key];
-    await updateCompanyProfile({ closedMonths: next });
-    await auditUpdate(activeTenantId || 'default', user?.uid || 'admin', user?.role || 'admin', 'closedMonth', key, closed[key] as any, { reopenedReason: reason.trim() }, `Reopened ${key}: ${reason.trim()}`);
+    setSaving(true);
+    try {
+      const saved = await reopenMonthAtomic(tenant, key, reason.trim(), actor);
+      setClosedMonthsLocal(saved);
+    } catch (e) {
+      alert('The month was NOT reopened: ' + (e instanceof Error ? e.message : 'unknown error'));
+    } finally {
+      setSaving(false);
+    }
   };
+  const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const LINE: Record<keyof MonthCloseSnapshot, string> = { revenue: 'Revenue', driverPay: 'Driver pay',
+    operatingExpenses: 'Operating expenses', factoringFees: 'Factoring fees', dispatcherCost: 'Dispatcher cost', netProfit: 'Net profit' };
   return (
     <div className="mb-6 bg-white rounded-lg border border-slate-200 p-5">
       <h2 className="text-lg font-semibold text-slate-900">Closed months</h2>
@@ -106,16 +153,30 @@ const ClosedMonthsCard: React.FC = () => {
       <div className="flex flex-wrap items-end gap-3 mt-3">
         <div><label htmlFor="closed-month" className="block text-xs text-slate-600 mb-1">Month</label><input id="closed-month" type="month" value={month} onChange={e => setMonth(e.target.value)} className="border rounded px-3 py-2" /></div>
         <div className="flex-1 min-w-[220px]"><label htmlFor="closed-note" className="block text-xs text-slate-600 mb-1">Note</label><input id="closed-note" value={note} onChange={e => setNote(e.target.value)} placeholder="P&L and IFTA checked" className="w-full border rounded px-3 py-2" /></div>
-        <button onClick={closeMonth} className="px-4 py-2 bg-amber-600 text-white rounded">Close month</button>
+        <button onClick={closeMonth} disabled={saving} className="px-4 py-2 bg-amber-600 text-white rounded disabled:opacity-60">{saving ? 'Saving...' : 'Close month'}</button>
       </div>
       <div className="mt-3 space-y-2">
         {Object.keys(closed).length === 0 && <p className="text-sm text-slate-500">No closed months.</p>}
-        {Object.entries(closed).sort().map(([key, entry]) => (
-          <div key={key} className="flex items-center justify-between border rounded px-3 py-2 text-sm">
-            <div><span className="font-medium">{key}</span>{entry.note ? <span className="text-slate-500"> - {entry.note}</span> : null}</div>
-            <button onClick={() => reopenMonth(key)} className="text-blue-600 hover:underline">Reopen</button>
-          </div>
-        ))}
+        {Object.entries(closed).sort().map(([key, entry]) => {
+          const drift = snapshotDrift(entry.snapshot, monthNumbers(key));
+          return (
+            <div key={key} className="border rounded px-3 py-2 text-sm">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="font-medium">{key}</span>{entry.note ? <span className="text-slate-500"> - {entry.note}</span> : null}
+                  {entry.snapshot ? <span className="text-slate-500"> · Net at close {money(entry.snapshot.netProfit)}</span> : null}
+                </div>
+                <button onClick={() => reopenMonth(key)} disabled={saving} className="text-blue-600 hover:underline disabled:opacity-60">Reopen</button>
+              </div>
+              {drift.length > 0 && (
+                <p className="mt-1 text-amber-700" role="alert">
+                  Changed since close: {drift.map(d => `${LINE[d.line]} ${money(d.atClose)} then, ${money(d.now)} now`).join('; ')}.
+                  Post the correction in an open month.
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
