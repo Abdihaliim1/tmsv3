@@ -381,6 +381,58 @@ export function isCompanyRecognizedExpense(
   return true;
 }
 
+/**
+ * Owner rule (month close): a cost the company paid for an owner operator and later took back
+ * in a settlement counts as a cost in its own month, and the take-back counts in the month of
+ * that settlement (its period end). A closed month never changes because of a later recovery.
+ * In the same month the two cancel out, exactly as before.
+ */
+function isRecoveredOwnerOperatorCost(exp: Expense, drivers: Driver[]): boolean {
+  if (!exp.settlementId || !exp.driverId) return false;
+  if (exp.status === 'pending' || exp.status === 'rejected') return false;
+  if (coerceMoney(exp.amount) <= 0) return false;
+  if (exp.paidBy !== 'company' && exp.paidBy !== 'tracked_only' && exp.paidBy) return false;
+  const driver = drivers.find(d => d.id === exp.driverId);
+  return driver?.employeeType === 'owner_operator' ||
+    String(driver?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+}
+
+/**
+ * The company expense rows of a period, for the P&L and every report: recognized expenses
+ * dated in the period, recovered owner operator costs dated in the period, and a negative
+ * "taken back" row for each recovery whose settlement ends in the period.
+ * A recovery whose settlement is not in `settlements` keeps the old treatment (left out).
+ */
+export function periodCompanyExpenseRows(
+  expenses: Expense[], drivers: Driver[], settlements: Settlement[], periodStart: Date | null, periodEnd: Date,
+): Expense[] {
+  const inPeriod = (value: unknown) => {
+    const d = tryParseDateOnlyLocal(String(value || ''));
+    return !!d && (!periodStart || d >= periodStart) && d <= periodEnd;
+  };
+  const byId = new Map((settlements || []).map(st => [st.id, st]));
+  const rows: Expense[] = [];
+  for (const exp of expenses || []) {
+    const settlement = isRecoveredOwnerOperatorCost(exp, drivers) ? byId.get(String(exp.settlementId)) : undefined;
+    if (settlement) {
+      if (inPeriod(exp.date || exp.createdAt)) rows.push(exp);
+      if (inPeriod(settlement.periodEnd)) {
+        const taken = (settlement.recoveredExpenses || []).find(r => r.expenseId === exp.id);
+        rows.push({
+          ...exp,
+          id: `${exp.id}#taken-back`,
+          amount: -roundMoney(coerceMoney(taken?.amount ?? exp.amount)),
+          date: String(settlement.periodEnd).slice(0, 10),
+          description: `Taken back in ${settlement.settlementNumber || 'settlement'}: ${exp.description || exp.type || ''}`.trim(),
+        });
+      }
+      continue;
+    }
+    if (isCompanyRecognizedExpense(exp, drivers) && inPeriod(exp.date || exp.createdAt)) rows.push(exp);
+  }
+  return rows;
+}
+
 /** Default factoring fee when no company / invoice historical rate is available. */
 export const DEFAULT_FACTORING_FEE_PERCENT = 2.5;
 let companyFactoringFeePercent = DEFAULT_FACTORING_FEE_PERCENT;
@@ -510,12 +562,7 @@ export function calculatePeriodFinancials(input: {
   const revenue = roundMoney(sumBookedRevenue(revenueLoads) - brokerLumper);
   const driverPay = calculateAccruedDriverPay(revenueLoads, settlements, drivers).total;
 
-  const periodCompanyExpenses = expenses.filter(exp => {
-    if (!isCompanyRecognizedExpense(exp, drivers)) return false;
-    const expDate = tryParseDateOnlyLocal(String(exp.date || exp.createdAt || ''));
-    if (!expDate) return false;
-    return expDate >= periodStart && expDate <= periodEnd;
-  });
+  const periodCompanyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
   const insuranceCost = periodCompanyExpenses
     .filter(exp => String(exp.type || exp.category || '').toLowerCase().includes('insurance'))
     .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0);
@@ -1453,16 +1500,7 @@ export function calculatePeriodProfit(
   const revenue = calculatePeriodRevenue(loads, periodStart, periodEnd, drivers);
   const driverPay = calculatePeriodDriverPay(loads, settlements, periodStart, periodEnd, drivers);
   
-  // Filter expenses by date
-  const periodExpenses = expenses.filter(exp => {
-    const expenseDate = new Date(exp.date);
-    if (isNaN(expenseDate.getTime())) return false;
-    return expenseDate >= periodStart && expenseDate <= periodEnd;
-  });
-
-  const companyExpenses = periodExpenses.filter(exp =>
-    isCompanyRecognizedExpense(exp, drivers)
-  );
+  const companyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
 
   const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
 

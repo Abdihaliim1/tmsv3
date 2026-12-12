@@ -15,7 +15,7 @@ import {
   calculateFactoringAccrual,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
-  isCompanyRecognizedExpense,
+  periodCompanyExpenseRows,
   calculateTruckPaymentsForPeriod,
   getLumperAmount,
   calculatePeriodFinancials,
@@ -284,9 +284,9 @@ const Reports: React.FC = () => {
     // Calculate real expenses from expense data
     // CRITICAL: Only include expenses that affect company P&L
     // EXCLUDE: O/O pass-through expenses (fuel, insurance, tolls charged to O/O)
-    const companyExpenses = filteredExpenses.filter(exp =>
-      isCompanyRecognizedExpense(exp, drivers)
-    );
+    // Same rows as the P&L (a cost taken back from an owner operator in a later settlement
+    // counts back in that settlement's month).
+    const companyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart || null, periodEnd);
 
     const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
     const reportExpenseTotals = buildReportExpenseTotals({ companyExpenses, truckPayments, revenueLoads, expenses, factoringFees: calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { invoiceFeesByLoad, accrueUnfactored: companyProfile.factorAllLoads !== false }).total });

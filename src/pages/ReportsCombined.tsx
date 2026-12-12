@@ -29,7 +29,7 @@ import {
   calculateTruckPaymentsForPeriod,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
-  isCompanyRecognizedExpense,
+  periodCompanyExpenseRows,
   getLoadAccessorials,
   calculatePeriodFinancials,
   resolveLoadFactoringFee,
@@ -1296,22 +1296,14 @@ export const CompanyOverviewReport: React.FC<{ onCancel: () => void }> = ({ onCa
     const totalMiles = revenueLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
     const loadsCompleted = revenueLoads.length;
 
-    // Filter expenses by period
-    const filteredExpenses = expenses.filter(expense => {
-      const date = tryParseDateOnlyLocal(expense.date || expense.createdAt || '');
-      if (!date) return false;
-      return date >= periodStart && date <= periodEnd;
-    });
-
     // Per-load accrual: settled line pay + estimates for unsettled loads
     const accrued = calculateAccruedDriverPay(revenueLoads, settlements, drivers);
     const totalDriverPay = accrued.total;
     const isEstimated = accrued.isEstimated;
 
-    // Calculate company expenses (exclude rejected + O/O pass-through)
-    const companyExpenses = filteredExpenses.filter(exp =>
-      isCompanyRecognizedExpense(exp, drivers)
-    );
+    // Company expenses, same rows as the P&L (a cost taken back from an owner operator in a
+    // later settlement counts back in that settlement's month).
+    const companyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
 
     const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
 
@@ -1651,13 +1643,8 @@ export const ProfitLossReport: React.FC<{ onCancel: () => void }> = ({ onCancel 
     const totalRevenue = primaryFees + fuelSurcharge + accessoryFees + otherRevenue;
     const totalIncome = totalRevenue;
 
-    // Company-recognized expenses in period (excludes rejected + O/O pass-through)
-    const filteredExpenses = expenses.filter(expense => {
-      if (!isCompanyRecognizedExpense(expense, drivers)) return false;
-      const date = tryParseDateOnlyLocal(expense.date || expense.createdAt || '');
-      if (!date) return false;
-      return date >= periodStart && date <= periodEnd;
-    });
+    // Company expenses in period, same rows as the P&L.
+    const filteredExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
 
     // Per-load accrual: settled line pay + estimates for unsettled loads
     const accrued = calculateAccruedDriverPay(filteredLoads, settlements, drivers);

@@ -1,7 +1,7 @@
 import { Driver, Employee, Expense, Invoice, Load, Settlement, Truck } from '../types';
 import { getInvoiceFeeAllocations, isFinancialRevenueLoad, calculateAccruedDispatcherCommission, calculateAccruedDriverPay, calculateFactoringAccrual,
   calculateOOInsuranceRecoveredByTruck, calculatePeriodFinancials, calculateTruckPaymentsForPeriod, getLoadBusinessDate, getLoadMiles, getLumperCostForLoad, getReportingRevenue,
-  isCompanyRecognizedExpense } from './businessLogic';
+  periodCompanyExpenseRows } from './businessLogic';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -21,11 +21,9 @@ export function buildUnitOperatingRows(input: {
     const d = getLoadBusinessDate(l);
     return !!d && d >= periodStart && d <= periodEnd;
   });
-  const periodExpenses = expenses.filter(e => {
-    if (!isCompanyRecognizedExpense(e, drivers)) return false;
-    const d = tryParseDateOnlyLocal(String(e.date || e.createdAt || ''));
-    return !!d && d >= periodStart && d <= periodEnd;
-  });
+  // Same rows as the P&L: a cost taken back from an owner operator later counts back in the
+  // settlement's month, on the same truck.
+  const periodExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
   const ooInsuranceByTruck = calculateOOInsuranceRecoveredByTruck(settlements, drivers, expenses, periodStart, periodEnd);
   const invoiceFeesByLoad = input.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies);
   const factoring = calculateFactoringAccrual(periodLoads, invoices, factoringCompanies, {
