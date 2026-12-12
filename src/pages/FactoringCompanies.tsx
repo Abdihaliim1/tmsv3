@@ -418,7 +418,7 @@ const FactoringCompanies: React.FC = () => {
                                 </button>
                               )}
                               {funded && (
-                                <span className="text-xs text-slate-400">—</span>
+                                <span className="text-xs text-slate-400">-</span>
                               )}
                             </td>
                           </tr>

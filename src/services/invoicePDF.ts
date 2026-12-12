@@ -508,7 +508,7 @@ export async function generateInvoicePDF(
     doc.setTextColor(154, 52, 18);
     doc.setFont(FONT, 'bold');
     doc.setFontSize(8);
-    doc.text('PAPERWORK HOLD — POD/BOL documents were missing at invoice creation.', margin + 3, y + 6.5);
+    doc.text('PAPERWORK HOLD: POD/BOL documents were missing at invoice creation.', margin + 3, y + 6.5);
     y += 14;
   }
 

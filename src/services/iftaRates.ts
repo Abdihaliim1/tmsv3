@@ -21,7 +21,7 @@ export function defaultIFTARates(date: Date = new Date()): IFTARateTable {
   IFTA_STATES.forEach(state => { rates[state] = 0; });
   return {
     quarter, year, rates,
-    source: 'Prefill — enter official IFTA rates for this quarter',
+    source: 'Prefill - enter official IFTA rates for this quarter',
     effectiveDate: iftaEffectiveDate(year, Math.floor(date.getMonth() / 3) * 3),
   };
 }

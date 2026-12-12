@@ -280,7 +280,7 @@ export const TaxReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               </div>
             )}
             <p className="text-xs text-slate-500">
-              Net profit for period: {fmtMoney(financials.netProfit)}. This is a management summary — not a filed tax return.
+              Net profit for period: {fmtMoney(financials.netProfit)}. This is a management summary - not a filed tax return.
             </p>
             <IFTAReportPanel />
           </div>
@@ -468,7 +468,7 @@ const UnitRevenueReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       <td className="px-6 py-3 text-sm text-right text-slate-600">{Math.round(data.miles).toLocaleString()}</td>
                       <td className="px-6 py-3 text-sm text-right font-medium">{fmtMoney(data.revenue)}</td>
                       <td className="px-6 py-3 text-sm text-right text-slate-600">
-                        {data.miles > 0 ? fmtMoney(data.revenue / data.miles) : '—'}
+                        {data.miles > 0 ? fmtMoney(data.revenue / data.miles) : '-'}
                       </td>
                     </tr>
                   ))
@@ -807,14 +807,14 @@ const MilesPerGallonReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         : data.gallons.toFixed(1)
                       : data.estimatedGallons > 0
                         ? `~${data.estimatedGallons.toFixed(1)} est.`
-                        : '—';
+                        : '-';
                     return (
                       <tr key={unitId}>
                         <td className="px-6 py-3 text-sm text-slate-900">{data.label}</td>
                         <td className="px-6 py-3 text-sm text-right">{Math.round(data.miles).toLocaleString()}</td>
                         <td className="px-6 py-3 text-sm text-right">{fmtMoney(data.fuelSpend)}</td>
                         <td className="px-6 py-3 text-sm text-right text-slate-600">{gallonsDisplay}</td>
-                        <td className="px-6 py-3 text-sm text-right font-medium">{mpg > 0 ? mpg.toFixed(1) : '—'}</td>
+                        <td className="px-6 py-3 text-sm text-right font-medium">{mpg > 0 ? mpg.toFixed(1) : '-'}</td>
                       </tr>
                     );
                   })

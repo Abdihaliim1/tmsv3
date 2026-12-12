@@ -173,7 +173,7 @@ const AccountReceivables: React.FC = () => {
 
   const formatDate = (date: string) => {
     const parsed = parseLocalOrDateTime(date);
-    return parsed ? parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    return parsed ? parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-';
   };
 
   const getStatusBadge = (invoice: Invoice) => {
@@ -673,7 +673,7 @@ const AccountReceivables: React.FC = () => {
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{invoice.brokerName || invoice.customerName}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{formatDate(invoice.date)}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice.dueDate ? formatDate(invoice.dueDate) : '—'}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice.dueDate ? formatDate(invoice.dueDate) : '-'}</td>
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="text-sm font-medium text-slate-900">{formatCurrency(invoice.amount)}</div>
                               </td>
@@ -959,9 +959,9 @@ const AccountReceivables: React.FC = () => {
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{load.brokerName || load.customerName}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{company?.name || 'N/A'}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice?.invoiceNumber || '—'}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice?.invoiceNumber || '-'}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
-                                {load.factoredDate ? formatDate(load.factoredDate) : '—'}
+                                {load.factoredDate ? formatDate(load.factoredDate) : '-'}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900">{formatCurrency(factoredAmount)}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">

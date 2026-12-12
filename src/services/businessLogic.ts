@@ -923,7 +923,7 @@ export function formatDriverPayRate(driver: Driver): string {
   if (pay.type === 'flat_rate') {
     return `$${pay.flatRate.toFixed(2)}/load`;
   }
-  return '—';
+  return '-';
 }
 
 /**

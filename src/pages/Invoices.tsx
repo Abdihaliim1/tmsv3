@@ -386,7 +386,7 @@ const MissingDocumentsModal: React.FC<MissingDocumentsModalProps> = ({
             {blockedLoads.slice(0, 12).map(({ load, missing }) => (
               <li key={load.id} className="text-slate-800">
                 <span className="font-medium">{load.loadNumber}</span>
-                {' — missing '}
+                {' - missing '}
                 <span className="text-amber-800">{missing.join(' + ')}</span>
                 {load.bolNumber ? (
                   <span className="text-slate-500"> (BOL # {load.bolNumber} on file)</span>
@@ -431,7 +431,7 @@ const MissingDocumentsModal: React.FC<MissingDocumentsModalProps> = ({
                   <CheckCircle size={18} className="text-red-600" />
                   <div>
                     <div className="font-medium text-slate-900">Continue without documents</div>
-                    <div className="text-xs text-slate-500">Admin only — requires reason and writes an audit log</div>
+                    <div className="text-xs text-slate-500">Admin only - requires reason and writes an audit log</div>
                   </div>
                 </button>
               )}
@@ -492,7 +492,7 @@ const PaperworkBadges: React.FC<{ load: Load }> = ({ load }) => {
         }`}
         title={status.hasUploadedPOD ? 'Uploaded POD file present' : 'Uploaded POD file missing'}
       >
-        POD {status.hasUploadedPOD ? '✓' : '—'}
+        POD {status.hasUploadedPOD ? '✓' : '-'}
       </span>
       <span
         className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${
@@ -502,7 +502,7 @@ const PaperworkBadges: React.FC<{ load: Load }> = ({ load }) => {
         }`}
         title={status.hasUploadedBOL ? 'Uploaded BOL file present' : 'Uploaded BOL file missing'}
       >
-        BOL {status.hasUploadedBOL ? '✓' : '—'}
+        BOL {status.hasUploadedBOL ? '✓' : '-'}
       </span>
     </div>
   );
@@ -622,7 +622,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
     source?: 'factoring' | 'customer',
     optionId?: string
   ) => {
-    setRemitTo(detail ? `${label} — ${detail}` : label);
+    setRemitTo(detail ? `${label} - ${detail}` : label);
     setRemitSearch('');
     setShowRemitSuggestions(false);
     setShowCreateRemit(false);
@@ -751,7 +751,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
     );
     if (hardBlocked.length > 0) {
       alert(
-        `Cannot invoice — blocked loads:\n` +
+        `Cannot invoice - blocked loads:\n` +
           hardBlocked
             .slice(0, 8)
             .map(x => `• ${x.load.loadNumber}: ${x.check.reason}`)
@@ -996,7 +996,7 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                 onClick={() => {
                   setShowCreateRemit(true);
                   setShowRemitSuggestions(false);
-                  setNewRemitName(remitTo.includes('—') ? remitTo.split('—')[0].trim() : remitTo.trim());
+                  setNewRemitName(remitTo.includes('-') ? remitTo.split('-')[0].trim() : remitTo.trim());
                 }}
                 className="px-3 py-2 text-blue-600 hover:bg-blue-50 rounded-lg text-sm whitespace-nowrap"
               >
@@ -1268,8 +1268,8 @@ export const NewInvoiceForm: React.FC<NewInvoiceFormProps> = ({
                     <td className="py-3 px-3">{isTonuLoad(load) ? 'N/A' : formatDate(load.deliveryDate)}</td>
                     <td className="py-3 px-3">{load.originCity}, {load.originState}</td>
                     <td className="py-3 px-3">{load.destCity}, {load.destState}</td>
-                    <td className="py-3 px-3 text-slate-600" title="Reference number only — not an uploaded file">
-                      {load.bolNumber || '—'}
+                    <td className="py-3 px-3 text-slate-600" title="Reference number only - not an uploaded file">
+                      {load.bolNumber || '-'}
                     </td>
                     <td className="py-3 px-3">
                       <PaperworkBadges load={load} />
@@ -1877,7 +1877,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({ onBack }) => {
                     <td className="py-3 px-4 text-right font-medium">{formatCurrency(invoice.amount)}</td>
                     <td className="py-3 px-4 text-center">{getStatusBadge(effectiveInvoiceStatus(invoice), invoice)}</td>
                     <td className="py-3 px-4 text-center text-xs text-slate-600">
-                      {invoice.isFactored ? (invoice.fundingStatus || 'submitted') : '—'}
+                      {invoice.isFactored ? (invoice.fundingStatus || 'submitted') : '-'}
                     </td>
                     <td className="py-3 px-4 text-right relative menu-container">
                       <button
@@ -2526,7 +2526,7 @@ export const FactoredLoadsTab: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{load.brokerName || load.customerName}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{company?.name || 'N/A'}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
-                        <div>{invoice?.invoiceNumber || '—'}</div>
+                        <div>{invoice?.invoiceNumber || '-'}</div>
                         {invoice && (
                           <div className="text-xs text-slate-400">
                             Inv: {invoice.status}{invoice.fundingStatus ? ` · ${invoice.fundingStatus}` : ''}
@@ -2534,7 +2534,7 @@ export const FactoredLoadsTab: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
-                        {load.factoredDate ? formatDate(load.factoredDate) : '—'}
+                        {load.factoredDate ? formatDate(load.factoredDate) : '-'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900">{formatCurrency(factoredAmount)}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
@@ -2553,7 +2553,7 @@ export const FactoredLoadsTab: React.FC = () => {
                             <button
                               onClick={() => handleMarkLoadFunded(load.id)}
                               className="text-blue-600 hover:text-blue-900 flex items-center gap-1"
-                              title="Fund this load only — does not mark sibling loads"
+                              title="Fund this load only - does not mark sibling loads"
                             >
                               <CheckCircle size={16} /> Mark Load Funded
                             </button>

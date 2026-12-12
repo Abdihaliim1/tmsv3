@@ -21,7 +21,7 @@ import {
 
 /** Display expense dates as YYYY-MM-DD (never raw ISO timestamps). */
 const formatExpenseDate = (raw?: string | null): string => {
-  if (!raw) return '—';
+  if (!raw) return '-';
   const parsed = tryParseDateOnlyLocal(raw);
   if (parsed) return formatLocalDate(parsed);
   // Fallback: strip time portion if present
@@ -529,7 +529,7 @@ const Expenses: React.FC = () => {
                         <span className="block truncate" title={expense.description}>
                           {(expense.description || '').length > 120
                             ? `${expense.description.slice(0, 120)}…`
-                            : (expense.description || '—')}
+                            : (expense.description || '-')}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-600">
@@ -864,7 +864,7 @@ const Expenses: React.FC = () => {
                       .slice(0, 300)
                       .map(load => (
                         <option key={load.id} value={load.id}>
-                          {load.loadNumber} — {load.originCity || '?'}/{load.destCity || '?'}
+                          {load.loadNumber} - {load.originCity || '?'}/{load.destCity || '?'}
                         </option>
                       ))}
                   </select>
@@ -956,7 +956,7 @@ const Expenses: React.FC = () => {
                     ? 'Uploading receipt…'
                     : formData.receipt
                       ? 'Receipt uploaded to storage'
-                      : 'Images or PDF only — other file types are rejected'}
+                      : 'Images or PDF only - other file types are rejected'}
                 </p>
               </div>
 

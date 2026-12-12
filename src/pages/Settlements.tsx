@@ -82,9 +82,9 @@ function resolveSettlementLoads(
     resolved.push({
       id,
       loadNumber: id.slice(0, 8),
-      originCity: '—',
+      originCity: '-',
       originState: '',
-      destCity: '—',
+      destCity: '-',
       destState: '',
       miles: 0,
       rate: 0,
@@ -714,7 +714,7 @@ const Settlements: React.FC = () => {
     });
     if (outsidePeriod.length > 0) {
       showGenerateError(
-        `Cannot create settlement — ${outsidePeriod.length} selected load(s) fall outside the settlement period ` +
+        `Cannot create settlement - ${outsidePeriod.length} selected load(s) fall outside the settlement period ` +
           `(${formatLocalDate(activePeriodBounds.start)} – ${formatLocalDate(activePeriodBounds.end)}):\n\n` +
           outsidePeriod
             .slice(0, 12)
@@ -749,7 +749,7 @@ const Settlements: React.FC = () => {
       customEnd: customPeriodEnd,
     });
     if (!resolvedPeriod) {
-      showGenerateError('Selected loads have no delivery/pickup dates — cannot derive a custom settlement period.');
+      showGenerateError('Selected loads have no delivery/pickup dates - cannot derive a custom settlement period.');
       return;
     }
     const periodStartDate = resolvedPeriod.start;
@@ -963,7 +963,7 @@ const Settlements: React.FC = () => {
   const handleRepairPeriodFromLoads = (settlement: Settlement) => {
     const bounds = deriveSettlementPeriodFromLoads(settlement, loads);
     if (!bounds) {
-      alert('Cannot derive a period — linked loads have no delivery/pickup dates.');
+      alert('Cannot derive a period - linked loads have no delivery/pickup dates.');
       return;
     }
     const oldLabel =
@@ -974,7 +974,7 @@ const Settlements: React.FC = () => {
         `Update ${settlement.settlementNumber || 'settlement'} period?\n\n` +
           `Current: ${oldLabel}\n` +
           `From loads: ${bounds.display}\n\n` +
-          `This does not change pay amounts — only period attribution for This Week / reports.`
+          `This does not change pay amounts - only period attribution for This Week / reports.`
       )
     ) {
       return;
@@ -1409,7 +1409,7 @@ const Settlements: React.FC = () => {
                                   {outsideCount > 0 && (
                                     <span
                                       className="px-2 py-0.5 rounded text-xs font-medium bg-red-50 text-red-700 whitespace-nowrap"
-                                      title={`${outsideCount} load(s) outside stored period — do not process/pay`}
+                                      title={`${outsideCount} load(s) outside stored period - do not process/pay`}
                                     >
                                       Period mismatch
                                     </span>
@@ -1669,7 +1669,7 @@ const Settlements: React.FC = () => {
                   {(settlementType === 'driver' ? drivers : employees.filter(e => e.employeeType === 'dispatcher')).map(p => {
                     const driver = settlementType === 'driver' ? (p as typeof drivers[number]) : null;
                     const rateLabel = driver ? formatDriverPayRate(driver) : '';
-                    const displayName = `${p.firstName} ${p.lastName}${rateLabel && rateLabel !== '—' ? ` (${rateLabel})` : ''}`;
+                    const displayName = `${p.firstName} ${p.lastName}${rateLabel && rateLabel !== '-' ? ` (${rateLabel})` : ''}`;
                     return (
                       <option key={p.id} value={p.id}>{displayName}</option>
                     );
@@ -1722,7 +1722,7 @@ const Settlements: React.FC = () => {
                       <tbody className="bg-white divide-y divide-slate-200">
                         {availableLoads.map(load => {
                           let payAmount = 0;
-                          let payFormula = '—';
+                          let payFormula = '-';
 
                           if (settlementType === 'dispatcher') {
                             const dispatcher = employees.find(e => e.id === selectedDispatcherId);
@@ -1860,7 +1860,7 @@ const Settlements: React.FC = () => {
                         </div>
                         <div className="border-t border-slate-300 pt-4">
                           <h6 className="text-sm font-medium text-slate-700 mb-1">Accessorial earnings</h6>
-                          <p className="text-xs text-slate-500 mb-3">100% pass-through — added to gross pay, not deductions.</p>
+                          <p className="text-xs text-slate-500 mb-3">100% pass-through - added to gross pay, not deductions.</p>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <div>
                               <label htmlFor="settle-tonu" className="block text-sm text-slate-600 mb-1">TONU</label>
@@ -1938,7 +1938,7 @@ const Settlements: React.FC = () => {
                         </div>
                         <div className="border-t border-slate-300 pt-4">
                           <h6 className="text-sm font-medium text-slate-700 mb-1">Accessorial earnings</h6>
-                          <p className="text-xs text-slate-500 mb-3">100% pass-through — added to gross pay, not deductions.</p>
+                          <p className="text-xs text-slate-500 mb-3">100% pass-through - added to gross pay, not deductions.</p>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <div>
                               <label htmlFor="settle-tonu-2" className="block text-sm text-slate-600 mb-1">TONU</label>
@@ -2019,7 +2019,7 @@ const Settlements: React.FC = () => {
                           <p className="font-medium text-slate-700">Owner-operator expenses to recover:</p>
                           {(settlementTotals.recoveredExpenses || []).map(r => (
                             <div key={r.expenseId} className="flex justify-between">
-                              <span>{r.date || '—'} · {(r.description || 'Expense')}</span>
+                              <span>{r.date || '-'} · {(r.description || 'Expense')}</span>
                               <span>{formatCurrency(r.amount || 0)}</span>
                             </div>
                           ))}
@@ -2081,7 +2081,7 @@ const Settlements: React.FC = () => {
                           {settlementType === 'dispatcher' ? (
                             <>Gross is $0 because this dispatcher has no commission type/rate on their employee profile, and loads have no stored commission. Edit the dispatcher under Employees, set Commission Type + Rate, then reload Settlements.</>
                           ) : (
-                            <>Gross is $0 because stored driver pay is 0 and recalculation also returned 0 — usually missing miles on a per-mile driver, or no pay rate on the driver profile. Check driver pay settings and load miles.</>
+                            <>Gross is $0 because stored driver pay is 0 and recalculation also returned 0 - usually missing miles on a per-mile driver, or no pay rate on the driver profile. Check driver pay settings and load miles.</>
                           )}
                         </div>
                       )}
@@ -2112,7 +2112,7 @@ const Settlements: React.FC = () => {
                           Use custom date range
                         </button>
                         <p className="text-xs mt-2 text-yellow-700">
-                          Custom range still requires dates — there is no unrestricted “show all” bypass.
+                          Custom range still requires dates - there is no unrestricted “show all” bypass.
                         </p>
                       </div>
                     )}
@@ -2122,7 +2122,7 @@ const Settlements: React.FC = () => {
 
               {selectedLoads.length > SETTLEMENT_BULK_CONFIRM_THRESHOLD && (
                 <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900">
-                  <strong>{selectedLoads.length} loads selected.</strong> Confirm carefully before generating —
+                  <strong>{selectedLoads.length} loads selected.</strong> Confirm carefully before generating -
                   large multi-month settlements distort weekly reports.
                 </div>
               )}
@@ -2262,7 +2262,7 @@ const Settlements: React.FC = () => {
                               ? formatDriverPayRate(payee as any)
                               : (payee.defaultCommissionRate != null
                                   ? `${payee.defaultCommissionType === 'per_mile' ? `$${payee.defaultCommissionRate}/mi` : payee.defaultCommissionType === 'flat_fee' ? `$${payee.defaultCommissionRate}` : `${payee.defaultCommissionRate}%`}`
-                                  : '—')}
+                                  : '-')}
                           </p>
                         </>
                       ) : (

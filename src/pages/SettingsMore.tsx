@@ -405,19 +405,19 @@ const SettingsMore: React.FC = () => {
             <dl className="space-y-3 text-sm">
               <div className="flex justify-between border-b pb-2">
                 <dt className="text-slate-500">Name</dt>
-                <dd className="font-medium text-slate-900">{user?.displayName || '—'}</dd>
+                <dd className="font-medium text-slate-900">{user?.displayName || '-'}</dd>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <dt className="text-slate-500">Email</dt>
-                <dd className="font-medium text-slate-900">{user?.email || '—'}</dd>
+                <dd className="font-medium text-slate-900">{user?.email || '-'}</dd>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <dt className="text-slate-500">App Role</dt>
-                <dd className="font-medium text-slate-900">{user?.role || '—'}</dd>
+                <dd className="font-medium text-slate-900">{user?.role || '-'}</dd>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <dt className="text-slate-500">Company</dt>
-                <dd className="font-medium text-slate-900">{companyProfile?.companyName || '—'}</dd>
+                <dd className="font-medium text-slate-900">{companyProfile?.companyName || '-'}</dd>
               </div>
             </dl>
           </div>

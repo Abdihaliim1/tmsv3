@@ -109,7 +109,7 @@ const AddressesPage: React.FC = () => {
                   <td className="px-4 py-3 text-sm text-slate-600">
                     {[customer.address, customer.city, customer.state, customer.zipCode]
                       .filter(Boolean)
-                      .join(', ') || '—'}
+                      .join(', ') || '-'}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button

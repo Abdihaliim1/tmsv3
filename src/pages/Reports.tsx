@@ -797,7 +797,7 @@ const Reports: React.FC = () => {
                     {revenueChangePct >= 0 ? '+' : ''}{revenueChangePct.toFixed(1)}%
                   </span>
                 ) : (
-                  <span className="text-slate-400">—</span>
+                  <span className="text-slate-400">-</span>
                 )}
                 <span className="text-slate-500 ml-2">vs previous period</span>
               </div>

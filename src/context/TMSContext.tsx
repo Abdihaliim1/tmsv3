@@ -1963,7 +1963,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             .map(id => loads.find(l => l.id === id)?.loadNumber || id)
             .join(', ');
           throw new Error(
-            `Cannot create invoice — selected load(s) are already invoiced (${nums}). ` +
+            `Cannot create invoice - selected load(s) are already invoiced (${nums}). ` +
               `Delete or unlink the existing invoice first, or pick different loads.`
           );
         }

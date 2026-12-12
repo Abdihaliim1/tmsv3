@@ -778,7 +778,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
             <FileText className="w-5 h-5 text-blue-600 flex-shrink-0" />
             <div className="text-sm">
               <span className="font-medium text-blue-800">This load is delivered.</span>
-              <span className="text-blue-700"> All changes are allowed — you'll just need to provide a reason.</span>
+              <span className="text-blue-700"> All changes are allowed - you'll just need to provide a reason.</span>
             </div>
           </div>
         )}
@@ -1723,7 +1723,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-slate-900">Reason Required</h3>
-                  <p className="text-sm text-slate-600">This load is delivered — please provide a reason for the change</p>
+                  <p className="text-sm text-slate-600">This load is delivered - please provide a reason for the change</p>
                 </div>
               </div>
             </div>
@@ -1754,7 +1754,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   autoFocus
                 />
                 <p className="mt-1 text-xs text-slate-500">
-                  ✓ All changes are allowed — this is just for record-keeping.
+                  ✓ All changes are allowed - this is just for record-keeping.
                 </p>
               </div>
             </div>

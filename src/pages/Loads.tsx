@@ -39,7 +39,7 @@ const getTruckLabel = (truck: { number?: string; truckNumber?: string; make?: st
 
 function driverGrossText(load: Load, driver?: Driver): string {
   const amount = displayedDriverGross(load, driver);
-  return amount == null ? '—' : formatCurrency(amount);
+  return amount == null ? '-' : formatCurrency(amount);
 }
 
 // ============================================================================
@@ -1121,9 +1121,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                 <span className="font-semibold text-blue-600">{load.loadNumber}</span>
                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>{isLateNotDelivered(load) && <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Late: not delivered</span>}
               </div>
-              <p className="text-sm text-slate-600">{load.customerName || '—'} · {load.driverName || 'Unassigned'}</p>
+              <p className="text-sm text-slate-600">{load.customerName || '-'} · {load.driverName || 'Unassigned'}</p>
               <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
-              <p className="text-xs text-slate-500">{load.pickupDate || '—'} → {load.deliveryDate || '—'}</p>
+              <p className="text-xs text-slate-500">{load.pickupDate || '-'} → {load.deliveryDate || '-'}</p>
               <div className="flex items-center justify-between">
                 <span className="font-medium">{limitedRole ? driverGrossText(load, driverById.get(load.driverId)) : formatCurrency(getLoadRevenue(load))}</span>
                 <button onClick={() => handleViewLoad(load)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>

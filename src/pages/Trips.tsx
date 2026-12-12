@@ -2530,8 +2530,8 @@ const Trips: React.FC = () => {
                   <span className="px-2 py-1 text-xs rounded-full bg-slate-100 capitalize">{trip.isEmptyMove ? 'Empty' : tripStatusLabel(trip.status)}</span>
                 </div>
                 <p className="text-sm text-slate-600">{trip.fromCity}, {trip.fromState} → {trip.toCity}, {trip.toState}</p>
-                <p className="text-xs text-slate-500">{trip.pickupDate || '—'} → {trip.deliveryDate || '—'}</p>
-                <p className="text-sm text-slate-600">{trip.driverName || 'Unassigned'} · {trip.truckNumber || '—'}</p>
+                <p className="text-xs text-slate-500">{trip.pickupDate || '-'} → {trip.deliveryDate || '-'}</p>
+                <p className="text-sm text-slate-600">{trip.driverName || 'Unassigned'} · {trip.truckNumber || '-'}</p>
                 <div className="flex items-center justify-between">
                   <span className="font-medium">${(trip.revenue || 0).toLocaleString()}</span>
                   <button onClick={() => handleViewTrip(trip)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
