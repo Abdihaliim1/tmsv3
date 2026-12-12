@@ -1,36 +1,74 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    function isSignedIn() {
-      return request.auth != null;
+    // The membership document, including its role, is scoped to this company.
+    // No platform, profile or token claim substitutes for an active membership.
+    function allowed(tenantId, roles) {
+      return request.auth != null && memberHasRole(tenantId, request.auth.uid, roles);
     }
 
-    // Tenant document uploads (Rate Con, BOL, POD, receipts, etc.)
-    // Auth-only: Firestore membership cross-gets were denying legitimate ATS users
-    // (storage/unauthorized) even when the same user could use the rest of the app.
-    function isAllowedReceiptContentType() {
-      return request.resource.contentType.matches('image/.*')
-        || request.resource.contentType == 'application/pdf';
+    function memberHasRole(tenantId, uid, roles) {
+      let path = /databases/(default)/documents/users/$(uid)/memberships/$(tenantId);
+      return firestore.exists(path) && matchesCompany(firestore.get(path).data, tenantId, uid, roles);
     }
 
-    // Expense receipts: images/PDF only
+    // Same as the database rules: a missing active flag means active, and a membership
+    // saved before company roles existed uses the role kept on the user's own profile.
+    function matchesCompany(member, tenantId, uid, roles) {
+      return member.get('active', true) != false &&
+        (!('tenantId' in member) || member.tenantId == tenantId) &&
+        companyRole(member, uid) in roles;
+    }
+    function companyRole(member, uid) {
+      return member.get('role', '') in ['admin', 'accountant', 'dispatcher', 'driver', 'viewer']
+        ? member.get('role', '')
+        : firestore.get(/databases/(default)/documents/users/$(uid)).data.get('role', '');
+    }
+
+    function validFile(fileName) {
+      let name = fileName.lower();
+      let mime = request.resource.contentType;
+      return request.resource.size > 0 && request.resource.size < 25 * 1024 * 1024
+        && ((name.matches('.+[.]pdf') && mime == 'application/pdf')
+          || (name.matches('.+[.]jpe?g') && mime in ['image/jpeg', 'image/jpg'])
+          || (name.matches('.+[.]png') && mime == 'image/png')
+          || (name.matches('.+[.]webp') && mime == 'image/webp')
+          || (name.matches('.+[.]gif') && mime == 'image/gif')
+          || (name.matches('.+[.]heic') && mime == 'image/heic')
+          || (name.matches('.+[.]heif') && mime == 'image/heif'));
+    }
+
     match /tenants/{tenantId}/expenses/receipts/{fileName} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.size < 25 * 1024 * 1024
-        && isAllowedReceiptContentType();
-      allow update: if isSignedIn()
-        && request.resource.size < 25 * 1024 * 1024
-        && isAllowedReceiptContentType();
-      allow delete: if isSignedIn();
+      allow get: if allowed(tenantId, ['admin', 'accountant', 'dispatcher'])
+        || (allowed(tenantId, ['driver']) && 'ownerUid' in resource.metadata && resource.metadata.ownerUid == request.auth.uid);
+
+      allow create: if validFile(fileName) && (
+        allowed(tenantId, ['admin', 'accountant'])
+        || (resource == null && allowed(tenantId, ['dispatcher']))
+        || (resource == null && allowed(tenantId, ['driver'])
+          && request.resource.metadata.ownerUid == request.auth.uid));
+      allow update: if allowed(tenantId, ['admin', 'accountant']) && validFile(fileName);
+      allow delete: if allowed(tenantId, ['admin', 'accountant']);
     }
 
-    match /tenants/{tenantId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.size < 25 * 1024 * 1024;
-      allow update: if isSignedIn();
-      allow delete: if isSignedIn();
+    // Only the versioned entity paths emitted by documentService. This match
+    // cannot cover an expense receipt. No recursive fallback and no listing.
+    match /tenants/{tenantId}/{collection}/{entityId}/{kind}/{fileName} {
+      function operations() {
+        return collection in ['loads', 'plannedLoads', 'trucks'];
+      }
+      function financial() {
+        return collection in ['invoices', 'settlements'];
+      }
+      // Operations documents (rate confirmation, BOL, POD, truck papers) can be opened by
+      // every member of the company, as the load data itself can (R2b-3: drivers lost their
+      // BOLs). Invoice and settlement files stay with admins and accountants.
+      allow get: if (operations() && allowed(tenantId, ['admin', 'dispatcher', 'accountant', 'driver', 'viewer']))
+        || (financial() && allowed(tenantId, ['admin', 'accountant']));
+      allow create, update: if validFile(fileName)
+        && ((operations() && allowed(tenantId, ['admin', 'dispatcher']))
+          || (financial() && allowed(tenantId, ['admin', 'accountant'])));
+      allow delete: if (operations() || financial()) && allowed(tenantId, ['admin']);
     }
   }
 }

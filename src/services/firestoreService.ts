@@ -651,11 +651,12 @@ export async function commitParentWithLinkedLoads(params: {
 }
 
 /**
- * Atomically delete a settlement and clear settlement link fields on loads.
+ * Atomically remove a pending settlement and release its load and expense links.
  */
 export async function deleteSettlementWithUnlink(params: {
   tenantId: string;
   settlementId: string;
+  expenseIds?: string[];
   loadClears: Array<{
     loadId: string;
     fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
@@ -670,6 +671,13 @@ export async function deleteSettlementWithUnlink(params: {
       updates[f] = deleteField();
     });
     batch.update(getDocRef(tenantId, 'loads', clear.loadId), updates);
+  }
+  for (const expenseId of new Set(params.expenseIds || [])) {
+    batch.update(getDocRef(tenantId, 'expenses', expenseId), {
+      settlementId: deleteField(),
+      settlementNumber: deleteField(),
+      updatedAt: new Date().toISOString(),
+    });
   }
   await batch.commit();
 }

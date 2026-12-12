@@ -3,7 +3,8 @@ import { useFormErrors, FormErrorSummary } from '../components/FormErrors';
 import { alertOnce } from '../services/notifications';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
+import { privateFilePath, uploadReceipt, viewPrivateFile } from '../services/privateFiles';
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
@@ -48,11 +49,11 @@ const PAGE_SIZE = 50;
 const Expenses: React.FC = () => {
   const { drivers, trucks, loads, expenses, addExpense, updateExpense, deleteExpense } = useTMS();
   const { activeTenantId } = useTenant();
-  // Same roles as the database rules: admin and accountant approve expenses.
+  // Same roles as the database rules: admin and accountant edit, approve and delete expenses.
   const { user: expenseUser } = useAuth();
-  const canApproveExpenses = expenseUser?.role === 'admin' || expenseUser?.role === 'accountant';
+  const canManageExpenses = expenseUser?.role === 'admin' || expenseUser?.role === 'accountant';
   // Same roles as the database rules for creating expenses.
-  const canImportFuel = canApproveExpenses || expenseUser?.role === 'dispatcher';
+  const canCreateExpenses = canManageExpenses || expenseUser?.role === 'dispatcher';
   const [showFuelImport, setShowFuelImport] = useState(false);
   const setDriverReportStatus = async (id: string, status: 'approved' | 'rejected') => {
     try {
@@ -80,13 +81,6 @@ const Expenses: React.FC = () => {
   const [period, setPeriod] = useState<ExpensePeriod>('current_month');
   const MAX_EXPENSE_AMOUNT = 999_999.99;
   const MAX_DESCRIPTION_LENGTH = 500;
-  const ALLOWED_RECEIPT_TYPES = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'application/pdf',
-  ]);
   const [selectMonth, setSelectMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -203,19 +197,12 @@ const Expenses: React.FC = () => {
   };
 
   const deleteFirebaseReceiptBestEffort = async (receipt?: string) => {
-    if (!receipt?.startsWith('http')) return;
+    // Do not use legacy links as delete instructions. Only handle private
+    // receipt paths belonging to the selected company.
+    if (!receipt?.startsWith('tenants/')) return;
+    const objectPath = privateFilePath(storage, activeTenantId, receipt, 'receipt');
+    if (!objectPath) return;
     try {
-      const url = new URL(receipt);
-      if (
-        !url.hostname.endsWith('firebasestorage.googleapis.com')
-        && !url.hostname.endsWith('firebasestorage.app')
-      ) {
-        return;
-      }
-      // Download URLs encode the object path after /o/
-      const encodedPath = url.pathname.split('/o/')[1];
-      if (!encodedPath) return;
-      const objectPath = decodeURIComponent(encodedPath);
       await deleteObject(ref(storage, objectPath));
     } catch (error) {
       console.warn('Could not delete previous receipt from Firebase Storage:', error);
@@ -342,7 +329,7 @@ const Expenses: React.FC = () => {
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
-      {showFuelImport && <FuelCardImport onClose={() => setShowFuelImport(false)} />}
+      {canCreateExpenses && showFuelImport && <FuelCardImport onClose={() => setShowFuelImport(false)} />}
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -351,7 +338,7 @@ const Expenses: React.FC = () => {
           <p className="text-slate-500 mt-1">Track fuel, maintenance, lumper fees, and all receipts</p>
         </div>
         <div className="flex gap-3">
-          {canImportFuel && (
+          {canCreateExpenses && (
             <button type="button" onClick={() => setShowFuelImport(true)} className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">
               Import fuel card
             </button>
@@ -370,7 +357,7 @@ const Expenses: React.FC = () => {
                   String(e.amount ?? 0),
                   e.status || '',
                   e.vendor || '',
-                  e.receipt || '',
+                  privateFilePath(storage, activeTenantId, e.receipt || '', 'receipt') || '',
                 ]),
               ];
               const csv = rowsToCsv(rows);
@@ -382,13 +369,13 @@ const Expenses: React.FC = () => {
             <Download size={18} />
             <span>Export CSV</span>
           </button>
-          <button 
+          {canCreateExpenses && <button
             onClick={() => setIsAddModalOpen(true)}
             className="btn-primary px-4 py-2 rounded-lg flex items-center gap-2"
           >
             <Plus size={18} />
             <span>Add Expense</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -556,7 +543,7 @@ const Expenses: React.FC = () => {
                         {expense.submittedByDriver && (
                           <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">Driver report</span>
                         )}
-                        {expense.submittedByDriver && expense.status === 'pending' && canApproveExpenses && (
+                        {expense.submittedByDriver && expense.status === 'pending' && canManageExpenses && (
                           <div className="mt-1 flex gap-1">
                             <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'approved')} className="px-2 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200">Approve</button>
                             <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'rejected')} className="px-2 py-0.5 text-xs rounded bg-red-100 text-red-800 hover:bg-red-200">Reject</button>
@@ -565,26 +552,20 @@ const Expenses: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {expense.receipt ? (
-                          expense.receipt.startsWith('http') ? (
-                            <a
-                              href={expense.receipt}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:text-blue-700 text-sm font-medium"
-                            >
-                              View Receipt
-                            </a>
-                          ) : (
-                            <span className="text-slate-500 text-sm" title={expense.receipt}>
-                              {expense.receipt}
-                            </span>
-                          )
+                          <button
+                            type="button"
+                            onClick={() => viewPrivateFile(storage, activeTenantId, expense.receipt!, 'receipt')
+                              .catch(error => alertOnce(error, error.message))}
+                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                          >
+                            View Receipt
+                          </button>
                         ) : (
                           <span className="text-slate-400 text-sm">No receipt</span>
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right relative">
-                        <button 
+                        {canManageExpenses && <button
                           onClick={(e) => {
                             e.stopPropagation();
                             setOpenMenuId(openMenuId === expense.id ? null : expense.id);
@@ -593,8 +574,8 @@ const Expenses: React.FC = () => {
                           className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg relative"
                         >
                           <MoreHorizontal size={18} />
-                        </button>
-                        {openMenuId === expense.id && (
+                        </button>}
+                        {canManageExpenses && openMenuId === expense.id && (
                           <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 z-10">
                             <button
                               onClick={(e) => {
@@ -694,7 +675,7 @@ const Expenses: React.FC = () => {
       </div>
 
       {/* Add/Edit Expense Modal */}
-      {(isAddModalOpen || isEditModalOpen) && (
+      {(isEditModalOpen ? canManageExpenses : canCreateExpenses && isAddModalOpen) && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={cancelDraft}>
           <div ref={expenseDialogRef} role="dialog" aria-modal="true" aria-label={isEditModalOpen ? 'Edit Expense' : 'Add New Expense'} className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-xl">
@@ -948,31 +929,18 @@ const Expenses: React.FC = () => {
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file || saving.current || pendingReceipt.current) return;
-                    const mimeOk = ALLOWED_RECEIPT_TYPES.has(file.type)
-                      || /\.(jpe?g|png|webp|gif|pdf)$/i.test(file.name);
-                    if (!mimeOk || file.type === 'text/plain') {
-                      alert('Only image (JPEG, PNG, WEBP, GIF) or PDF receipts are allowed.');
-                      e.target.value = '';
-                      return;
-                    }
                     const upload = Symbol();
                     pendingReceipt.current = upload;
                     setUploadingReceipt(true);
                     try {
-                      const tenant = activeTenantId || 'default';
-                      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-                      const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${safeName}`;
-                      const storageRef = ref(storage, path);
-                      await uploadBytes(storageRef, file, { contentType: file.type || 'application/octet-stream' });
-                      if (pendingReceipt.current !== upload) return;
-                      const url = await getDownloadURL(storageRef);
+                      const receipt = await uploadReceipt(storage, activeTenantId, expenseUser?.uid, file);
                       if (pendingReceipt.current === upload) {
-                        setFormData(current => ({ ...current, receipt: url }));
+                        setFormData(current => ({ ...current, receipt }));
                       }
                     } catch (err) {
                       if (pendingReceipt.current !== upload) return;
                       console.error('Receipt upload failed:', err);
-                      alert('Receipt upload failed. Please try again with an image or PDF.');
+                      alert('Receipt upload failed. Choose a photo or PDF smaller than 25 MB.');
                       e.target.value = '';
                     } finally {
                       if (pendingReceipt.current === upload) {
@@ -986,7 +954,7 @@ const Expenses: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-1">
                   {uploadingReceipt
                     ? 'Uploading receipt…'
-                    : formData.receipt?.startsWith('http')
+                    : formData.receipt
                       ? 'Receipt uploaded to storage'
                       : 'Images or PDF only — other file types are rejected'}
                 </p>

@@ -175,7 +175,7 @@ function MainAppContent() {
   // ========================================
   // RBAC: PAGE ACCESS CHECK
   // ========================================
-  const userRole = user?.role || 'admin';
+  const userRole = user?.role || 'viewer';
   if (!canAccessPage(userRole, currentPage)) {
     return (
       <CompanyProvider>
@@ -265,7 +265,7 @@ function MainAppContent() {
  * Auth-gated content - shows login if not authenticated
  */
 function AuthGatedContent() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   // Show loading while checking auth
   if (authLoading) {
@@ -290,7 +290,7 @@ function AuthGatedContent() {
 
   // User is authenticated - show main app with tenant context
   return (
-    <TenantProvider>
+    <TenantProvider key={user?.uid}>
       <MainAppContent />
     </TenantProvider>
   );

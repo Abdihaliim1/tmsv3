@@ -931,6 +931,17 @@ const Settlements: React.FC = () => {
 
   const handleAdvanceStatus = (settlement: Settlement) => {
     const status = settlement.status || 'pending';
+    // Older saved rows can predate the Generate checks. Do not finalize an
+    // unexplained deficit or automatically collect an advance a second time.
+    const advance = settlement.deductions?.cashAdvance;
+    const net = settlement.netPay;
+    const recordedLoan = settlement.type === 'driver' && Number.isFinite(advance) &&
+      advance > 0 && advance === settlement.manualEntries?.cashAdvance &&
+      net + advance >= 0 && (settlement.carryForwardAmount ?? 0) === 0;
+    if (!Number.isFinite(net) || (net < 0 && !recordedLoan)) {
+      alert('Review this settlement before continuing. A negative balance requires a recorded cash advance covering the full deficit.');
+      return;
+    }
     const settlementLoads = resolveSettlementLoads(settlement, loads);
     const outside = findLoadsOutsideSettlementPeriod(settlement, settlementLoads);
     if (outside.length > 0 && (status === 'pending' || status === 'processed')) {

@@ -39,7 +39,7 @@ export interface Employee {
   employeeId?: string;
   employeeType: EmployeeType;
   status: EmployeeStatus;
-  /** App RBAC role — controls who can manage employees/pay/etc. */
+  /** Legacy metadata only. The active company membership controls access. */
   appRole?: AppRole;
   
   // Legacy fields
@@ -147,7 +147,7 @@ export interface Employee {
   deactivatedAt?: string;
   /** Immutable history of rate / role / status changes */
   history?: EmployeeHistoryEntry[];
-  /** Linked Firebase Auth uid when appRole was synced */
+  /** Firebase Auth UID linked through trusted provisioning. */
   linkedUserId?: string;
 }
 

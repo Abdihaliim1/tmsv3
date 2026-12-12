@@ -43,19 +43,21 @@ const USERS = [
 const userIds = {};
 for (const [email, password, role] of USERS) {
   try {
-    const u = await auth.createUser({ email, password, displayName: role });
+    const u = await auth.createUser({ email, password, displayName: role, emailVerified: true });
     userIds[email] = u.uid;
   } catch (e) {
     if (e.code !== 'auth/email-already-exists') throw e;
     userIds[email] = (await auth.getUserByEmail(email)).uid;
+    await auth.updateUser(userIds[email], { emailVerified: true });
   }
   const isOtherAdmin = email === 'other-admin@test.local';
   const userTenant = isOtherAdmin ? OTHER : TENANT;
   await db.doc(`users/${userIds[email]}`).set({
-    email, role, tenantId: userTenant, defaultTenantId: userTenant,
-    isPlatformAdmin: false, updatedAt: iso(now), createdAt: iso(now),
+    email, role: 'viewer', defaultTenantId: userTenant, updatedAt: iso(now), createdAt: iso(now),
   }, { merge: true });
   for (const tenant of [userTenant]) {
+    await db.doc(`tenants/${tenant}/members/${userIds[email]}`).set({ email });
+
     await db.doc(`users/${userIds[email]}/memberships/${tenant}`).set({
       tenantId: tenant, tenantName: tenant === TENANT ? 'Test Company' : 'Other Test Company',
       role, active: true, joinedAt: iso(now),
@@ -84,7 +86,7 @@ if (process.env.SEED_MODE === 'clean') {
 }
 
 const drivers = [
-  { id: 'drv-w2-1', firstName: 'Wendy', lastName: 'Two', type: 'Company', taxType: 'w2', payment: { type: 'per_mile', perMileRate: 0.62 } },
+  { id: 'drv-w2-1', currentTruckId: 'trk-3', firstName: 'Wendy', lastName: 'Two', type: 'Company', taxType: 'w2', payment: { type: 'per_mile', perMileRate: 0.62 } },
   { id: 'drv-w2-2', firstName: 'Walter', lastName: 'Wage', type: 'Company', taxType: 'w2', payment: { type: 'flat_rate', flatRate: 350 } },
   { id: 'drv-1099-1', firstName: 'Nina', lastName: 'Nine', type: 'Company', taxType: '1099', payment: { type: 'percentage', percentage: 30 } },
   { id: 'drv-oo-1', firstName: 'Oscar', lastName: 'Owner', type: 'OwnerOperator', payment: { type: 'percentage', percentage: 88, weeklyInsurance: 100 }, deductionPreferences: { fuel: false, insurance: true, maintenance: false, other: false }, currentTruckId: 'trk-lease' },
@@ -170,17 +172,20 @@ for (const [idx, driverId] of ['drv-oo-1', 'drv-oo-2'].entries()) {
   }, { merge: true });
 }
 
-const settlementLoads = loads.slice(0, 3);
-const settlementDates = settlementLoads.map(l => l.deliveryDate).sort();
-const settlementBase = {
-  type: 'driver', payType: 'percentage', grossPay: 2500, totalDeductions: 500, netPay: 2000,
-  periodStart: settlementDates[0], periodEnd: settlementDates[settlementDates.length - 1],
-  loadIds: settlementLoads.map(l => l.id),
-  createdAt: iso(now), updatedAt: iso(now),
-};
-await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, id: 'set-paid', settlementNumber: 'SET-TEST-PAID', driverId: 'drv-oo-1', driverName: 'Oscar Owner', status: 'paid', paidAt: iso(daysAgo(7)) }, { merge: true });
-await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', userId: userIds['driver@test.local'], taxType: 'w2', status: 'pending' }, { merge: true });
-await db.doc(`tenants/${TENANT}/settlements/set-dispatcher`).set({ ...settlementBase, id: 'set-dispatcher', settlementNumber: 'SET-TEST-DISPATCHER', type: 'dispatcher', dispatcherId: 'dispatcher-pct', driverId: undefined, driverName: undefined, userId: userIds['dispatcher@test.local'], status: 'pending' }, { merge: true });
+// Browser smoke tests must generate their own settlements through the UI.
+if (process.env.R2_BROWSER_SMOKE !== '1') {
+  const settlementLoads = loads.slice(0, 3);
+  const settlementDates = settlementLoads.map(l => l.deliveryDate).sort();
+  const settlementBase = {
+    type: 'driver', payType: 'percentage', grossPay: 2500, totalDeductions: 500, netPay: 2000,
+    periodStart: settlementDates[0], periodEnd: settlementDates[settlementDates.length - 1],
+    loadIds: settlementLoads.map(l => l.id),
+    createdAt: iso(now), updatedAt: iso(now),
+  };
+  await db.doc(`tenants/${TENANT}/settlements/set-paid`).set({ ...settlementBase, id: 'set-paid', settlementNumber: 'SET-TEST-PAID', driverId: 'drv-oo-1', driverName: 'Oscar Owner', status: 'paid', paidAt: iso(daysAgo(7)) }, { merge: true });
+  await db.doc(`tenants/${TENANT}/settlements/set-pending`).set({ ...settlementBase, id: 'set-pending', settlementNumber: 'SET-TEST-PENDING', driverId: 'drv-w2-1', driverName: 'Wendy Two', userId: userIds['driver@test.local'], taxType: 'w2', status: 'pending' }, { merge: true });
+  await db.doc(`tenants/${TENANT}/settlements/set-dispatcher`).set({ ...settlementBase, id: 'set-dispatcher', settlementNumber: 'SET-TEST-DISPATCHER', type: 'dispatcher', dispatcherId: 'dispatcher-pct', driverId: undefined, driverName: undefined, userId: userIds['dispatcher@test.local'], status: 'pending' }, { merge: true });
+}
 
 await db.doc(`tenants/${OTHER}/loads/other-load`).set({ id: 'other-load', loadNumber: 'OTHER-1', status: 'delivered', rate: 999, customerName: 'Other Customer', createdAt: iso(now), updatedAt: iso(now) }, { merge: true });
 for (const coll of ['employees','trucks','trailers','customers','factoringCompanies','loads','expenses','settlements']) {
@@ -200,5 +205,5 @@ for (const coll of ['users']) {
   }
 }
 
-console.log('Seeded TEST COMPANY: 30 loads, 9 employees, 6 trucks, 4 trailers, 8 customers, 2 factors, 2 settlements.');
+console.log('Seeded TEST COMPANY: 30 loads, 9 employees, 6 trucks, 4 trailers, 8 customers, 2 factors.');
 console.log('Also seeded OTHER COMPANY with 1 load.');

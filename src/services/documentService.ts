@@ -11,11 +11,12 @@
  * - Missing documents checklist
  */
 
-import { ref, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
+import { ref, uploadBytes, uploadBytesResumable, deleteObject } from "firebase/storage";
 import { doc, getDoc, updateDoc, setDoc, serverTimestamp, arrayUnion } from "firebase/firestore";
 import { storage, db } from "../lib/firebase";
 import { TmsDocument, DocumentType, Load, LoadStatus } from "../types";
 import { getLoadRevenue, isTonuLoad } from './businessLogic';
+import { uploadMetadata, privateFilePath } from './privateFiles';
 import { auditCreate } from "../data/audit";
 // Tenant ID should be passed as parameter, not derived from subdomain
 
@@ -84,6 +85,7 @@ export async function uploadEntityDocument(params: {
   tags?: string[];
   onProgress?: (pct: number) => void;
 }): Promise<TmsDocument> {
+  const metadata = uploadMetadata(params.file);
   const collectionName =
     params.entityType === 'plannedLoad' ? 'plannedLoads' : `${params.entityType}s`;
   const entityRef = doc(db, `tenants/${params.tenantId}/${collectionName}/${params.entityId}`);
@@ -124,10 +126,11 @@ export async function uploadEntityDocument(params: {
 
   try {
     // Resumable upload; if stalled (wrong bucket/rules/CORS), fall back to uploadBytes
-    let url: string;
+    // Retain the schema used by existing load fields, without bearer credentials.
+    const url = storagePath;
     try {
-      url = await new Promise<string>((resolve, reject) => {
-        const task = uploadBytesResumable(storageRef, params.file);
+      await new Promise<void>((resolve, reject) => {
+        const task = uploadBytesResumable(storageRef, params.file, metadata);
         let lastBytes = 0;
         let lastProgressAt = Date.now();
         const timer = setTimeout(() => {
@@ -161,14 +164,10 @@ export async function uploadEntityDocument(params: {
             clearInterval(stallTimer);
             reject(err);
           },
-          async () => {
+          () => {
             clearTimeout(timer);
             clearInterval(stallTimer);
-            try {
-              resolve(await getDownloadURL(task.snapshot.ref));
-            } catch (e) {
-              reject(e);
-            }
+            resolve();
           },
         );
       });
@@ -177,16 +176,14 @@ export async function uploadEntityDocument(params: {
       const canFallback =
         msg === 'UPLOAD_STALLED'
         || msg === 'UPLOAD_STALLED_AT_ZERO'
-        || String(msg).includes('storage/unauthorized')
         || String(msg).includes('storage/retry-limit-exceeded');
       if (!canFallback) {
         throw resumableErr;
       }
       // Fallback: simple uploadBytes (still needs Storage rules allow)
       params.onProgress?.(10);
-      const snap = await uploadBytes(storageRef, params.file);
+      await uploadBytes(storageRef, params.file, metadata);
       params.onProgress?.(90);
-      url = await getDownloadURL(snap.ref);
     }
 
     // Create document metadata (omit undefined — Firestore rejects it)
@@ -196,7 +193,7 @@ export async function uploadEntityDocument(params: {
       entityType: params.entityType,
       entityId: params.entityId,
       fileName: params.file.name,
-      fileType: params.file.type || 'application/octet-stream',
+      fileType: metadata.contentType,
       fileSize: params.file.size,
       storagePath,
       url,
@@ -417,14 +414,12 @@ export async function deleteDocument(params: {
     throw new Error('Document not found');
   }
 
-  // Delete from Storage
-  try {
-    const storageRef = ref(storage, document.storagePath);
-    await deleteObject(storageRef);
-  } catch (error) {
-    console.error('Error deleting file from storage:', error);
-    // Continue even if storage delete fails (orphaned file)
+  // A refused Storage operation must not remove the document from the load.
+  const objectPath = privateFilePath(storage, params.tenantId, document.storagePath || '', 'document');
+  if (!objectPath?.startsWith(`tenants/${params.tenantId}/${params.entityType}s/${params.entityId}/`)) {
+    throw new Error('This document cannot be removed from this record.');
   }
+  await deleteObject(ref(storage, objectPath));
 
   // Remove from Firestore
   const updated = documents.filter(d => d.id !== params.documentId);

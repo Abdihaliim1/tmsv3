@@ -36,7 +36,6 @@ function change(description: string, amount: number) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.url.mockResolvedValue('https://example.invalid/receipt.pdf');
 });
 
 describe('29: receipt uploads belong to a single expense draft', () => {
@@ -47,8 +46,10 @@ describe('29: receipt uploads belong to a single expense draft', () => {
     change('Edited during upload', 18.75);
     await finish();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Expense' })); });
+    expect(h.url).not.toHaveBeenCalled();
     expect(h.update).toHaveBeenCalledWith('A', expect.objectContaining({
-      amount: 18.75, description: 'Edited during upload', receipt: 'https://example.invalid/receipt.pdf',
+      amount: 18.75, description: 'Edited during upload',
+      receipt: expect.stringMatching(/^tenants\/test-company\/expenses\/receipts\/[^/?#]+_receipt\.pdf$/),
     }));
   });
   it('blocks both a click and form submission until a receipt finishes', async () => {

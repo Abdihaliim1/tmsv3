@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { uploadReceipt } from '../services/privateFiles';
 import { Fuel, X } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
 import { useOptionalTenant } from '../context/TenantContext';
 import { storage } from '../lib/firebase';
 import { alertOnce } from '../services/notifications';
-import { getTodayDateString } from '../utils/dateOnly';
+import { getTodayDateString, tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 /**
  * A driver reports a fuel stop from the phone: state, gallons, amount and a
@@ -15,6 +15,7 @@ import { getTodayDateString } from '../utils/dateOnly';
  */
 export function validateDriverFuelReport(f: { date: string; state: string; gallons: string; amount: string }): string | null {
   if (!f.date) return 'Date is required.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date) || !tryParseDateOnlyLocal(f.date)) return 'Enter a valid date.';
   if (!/^[A-Za-z]{2}$/.test(f.state.trim())) return 'State must be 2 letters, for example TX.';
   const g = Number(f.gallons);
   if (!(g > 0) || g > 400) return 'Gallons must be more than 0 and at most 400 for one fill.';
@@ -26,11 +27,13 @@ export function validateDriverFuelReport(f: { date: string; state: string; gallo
 const DriverFuelReport: React.FC = () => {
   const { employees, trucks, expenses, addExpense } = useTMS();
   const { user } = useAuth();
-  const tenant = useOptionalTenant()?.activeTenantId || 'default';
+  const tenant = useOptionalTenant()?.activeTenantId;
   // A driver sees only their own employee record (linked to this login).
-  const me = useMemo(() => employees.find(e => e.linkedUserId === user?.uid) || employees[0], [employees, user?.uid]);
+  const me = user?.role === 'driver' && user.uid
+    ? employees.find(e => e.linkedUserId === user.uid)
+    : undefined;
   const myTruckId = me?.currentTruckId || me?.truckId;
-  const myTruck = trucks.find(t => t.id === myTruckId);
+  const myTruck = myTruckId ? trucks.find(t => t.id === myTruckId) : undefined;
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -46,6 +49,7 @@ const DriverFuelReport: React.FC = () => {
   const isOO = me.type === 'OwnerOperator';
 
   const save = async () => {
+    if (saving || uploading) return;
     const problem = validateDriverFuelReport(form);
     if (problem) { setError(problem); return; }
     setSaving(true);
@@ -59,16 +63,17 @@ const DriverFuelReport: React.FC = () => {
         gallons: Number(form.gallons),
         amount: Number(form.amount),
         description: `Fuel ${form.city ? `${form.city.trim()}, ` : ''}${form.state.trim().toUpperCase()} (driver report)`,
-        vendor: form.city.trim() || undefined,
+        ...(form.city.trim() && { vendor: form.city.trim() }),
         driverId: me.id,
         driverName: `${me.firstName || ''} ${me.lastName || ''}`.trim(),
-        truckId: myTruck?.id,
-        truckNumber: myTruck?.number,
+        // R2b-4 (owner): a driver without an assigned truck can still report fuel.
+        ...(myTruck && { truckId: myTruck.id }),
+        ...(myTruck?.number && { truckNumber: myTruck.number }),
         paidBy: isOO ? form.paidBy : 'company',
-        receipt: form.receipt || undefined,
+        ...(form.receipt && { receipt: form.receipt }),
         status: 'pending',
         submittedByDriver: true,
-      } as never);
+      });
       setForm(empty);
       setOpen(false);
     } catch (e) {
@@ -80,16 +85,13 @@ const DriverFuelReport: React.FC = () => {
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
-    if (!/^image\//.test(file.type) && file.type !== 'application/pdf') { setError('Receipt must be a photo or a PDF.'); return; }
     setUploading(true);
+    setError(null);
     try {
-      const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-      const r = ref(storage, path);
-      await uploadBytes(r, file, { contentType: file.type });
-      const url = await getDownloadURL(r);
-      setForm(f => ({ ...f, receipt: url }));
+      const receipt = await uploadReceipt(storage, tenant, user?.uid, file);
+      setForm(f => ({ ...f, receipt }));
     } catch {
-      setError('Receipt upload failed. Try again.');
+      setError('Receipt upload failed. Choose a photo or PDF smaller than 25 MB.');
     } finally {
       setUploading(false);
     }
@@ -137,10 +139,10 @@ const DriverFuelReport: React.FC = () => {
                 <input value={form.city} placeholder="Amarillo" onChange={e => setForm({ ...form, city: e.target.value })} className="mt-1 w-full border rounded px-3 py-2" />
               </label>
               <label className="block text-sm">Gallons
-                <input type="number" inputMode="decimal" min="0" step="0.001" value={form.gallons} onChange={e => setForm({ ...form, gallons: e.target.value })} className="mt-1 w-full border rounded px-3 py-2" />
+                <input type="number" inputMode="decimal" min="0.001" max="400" step="0.001" value={form.gallons} onChange={e => setForm({ ...form, gallons: e.target.value })} className="mt-1 w-full border rounded px-3 py-2" />
               </label>
               <label className="block text-sm">Amount ($)
-                <input type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className="mt-1 w-full border rounded px-3 py-2" />
+                <input type="number" inputMode="decimal" min="0.01" max="3000" step="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className="mt-1 w-full border rounded px-3 py-2" />
               </label>
             </div>
             {isOO && (

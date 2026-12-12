@@ -39,9 +39,8 @@ import {
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
   saveExpense, clearExpenseFields, saveFactoringCompany, saveFactoringTransaction, saveBroker, saveCustomer, savePlannedLoad, saveTrip,
   deleteLoadWithUnlink, deleteLoad as firestoreDeleteLoad, deleteInvoice as firestoreDeleteInvoice,
-  deleteSettlement as firestoreDeleteSettlement, deleteEmployee as firestoreDeleteEmployee,
+  deleteEmployee as firestoreDeleteEmployee,
   commitParentWithLinkedLoads, deleteSettlementWithUnlink, deleteInvoiceWithUnlink,
-  clearLoadSettlementLinks,
   clearLoadInvoiceLinks,
   deleteTruck as firestoreDeleteTruck, deleteTrailer as firestoreDeleteTrailer,
   deleteExpense as firestoreDeleteExpense, deleteFactoringCompany as firestoreDeleteFactoringCompany,
@@ -78,9 +77,10 @@ import { inferInvoiceFactoring } from '../services/invoiceFactoring';
 import { canImportAsDelivered, importedDeliveredHistory } from '../services/importDelivered';
 import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
+import { AccessError, grantCompanyAccess } from '../services/userRoleSync';
+import type { UserRole } from '../types/tenant';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
 import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles';
-import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
 import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
 import { filterLoadsBySearch } from '../services/loadSearch';
 import { notifications, saveFailMessage } from '../services/notifications';
@@ -1636,6 +1636,27 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   // Employee functions
+  /**
+   * R2b-2: an admin who saves an employee with an email and App Role gives that person
+   * sign-in access to this company with that role, and the login is linked to the employee.
+   * The employee is saved either way; if the person has not signed in yet, say so.
+   */
+  const syncEmployeeAccess = (emp: Employee, previous?: Employee) => {
+    if (authUser?.role !== 'admin' || !authUser.uid || !tenantId) return;
+    if (!emp.email || !emp.appRole) return;
+    if (previous && previous.email === emp.email && previous.appRole === emp.appRole && previous.linkedUserId) return;
+    grantCompanyAccess({
+      tenantId, email: emp.email, uid: emp.linkedUserId, role: emp.appRole as UserRole, actorUid: authUser.uid,
+    }).then(uid => {
+      if (uid === emp.linkedUserId) return;
+      const linked = { ...emp, linkedUserId: uid };
+      setEmployees(prev => prev.map(e => (e.id === emp.id ? { ...e, linkedUserId: uid } : e)));
+      saveEmployee(tenantId, linked).catch(e => console.error('Failed to link employee login:', e));
+    }).catch(e => {
+      notifications.warning(e instanceof AccessError ? e.message : 'Saved, but sign-in access could not be updated. Try again from Company access.');
+    });
+  };
+
   const addEmployee = async (input: NewEmployeeInput): Promise<void> => {
     for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
       const value = (input.payment as Record<string, unknown> | undefined)?.[key];
@@ -1664,19 +1685,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save employee');
     }
-    // Sync appRole → Auth user when email matches
-    if (newEmployee.email && newEmployee.appRole) {
-      syncEmployeeAppRoleToUser({
-        email: newEmployee.email,
-        appRole: newEmployee.appRole,
-        linkedUserId: newEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid) return;
-        const linked = { ...newEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === newEmployee.id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
+    syncEmployeeAccess(newEmployee);
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
@@ -1720,23 +1729,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       console.error('Failed to save employee:', e);
       alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
     });
-
-    if (
-      (updates.appRole != null || updates.email != null) &&
-      (updatedEmployee.email || updatedEmployee.linkedUserId) &&
-      updatedEmployee.appRole
-    ) {
-      syncEmployeeAppRoleToUser({
-        email: updatedEmployee.email,
-        appRole: updatedEmployee.appRole,
-        linkedUserId: updatedEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid || uid === updatedEmployee.linkedUserId) return;
-        const linked = { ...updatedEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
+    if (updates.appRole != null || updates.email != null) syncEmployeeAccess(updatedEmployee, employee);
   };
 
   const deleteEmployee = (id: string) => {
@@ -2552,9 +2545,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       alert('Only processed settlements can be marked paid.');
       return;
     }
-    const updated = { ...settlement, status: 'paid' as const, paidAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    setSettlements(prev => prev.map(s => s.id === id ? updated : s));
-    saveSettlement(tenantId || 'default', updated).catch(e => { console.error('Failed to save settlement:', e); alert('Failed to save settlement: ' + (e instanceof Error ? e.message : 'Unknown error')); });
+    // Do not replay a stale monetary snapshot when acknowledging payment.
+    const paidAt = new Date().toISOString();
+    const payment = { status: 'paid' as const, paidAt, updatedAt: paidAt };
+    void firestoreUpdateDocument(tenantId || 'default', 'settlements', id, payment)
+      .then(() => setSettlements(prev => prev.map(s => s.id === id ? { ...s, ...payment } : s)))
+      .catch(() => alert('Could not mark this settlement paid. Refresh to check its status.'));
   };
 
   const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
@@ -2571,8 +2567,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (plan.confirmation && !window.confirm(plan.confirmation)) {
       throw Object.assign(new Error('Settlement unchanged.'), { userNotified: true });
     }
+    // Linking a delivered load is a billing action. A generic load edit also
+    // writes adjustment history, which accountants cannot change.
     for (const link of plan.linkFields || []) {
-      await updateLoad(link.loadId, link.fields);
+      const current = loads.find(load => load.id === link.loadId);
+      if (!current) throw new Error('Load not found. Refresh before adding loads.');
+      const patch = { id: link.loadId, ...link.fields, updatedAt: nextLoadVersion(current.updatedAt) };
+      await updateDocumentWithVersion(tenantId || 'default', 'loads', patch, current.updatedAt);
+      setLoads(prev => prev.map(load => load.id === link.loadId ? { ...load, ...patch } : load));
     }
     for (const expenseId of plan.recoveredExpenseIds || []) {
       await updateExpense(expenseId, { settlementId });
@@ -2625,46 +2627,28 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
     }> = [];
 
-    const nextLoads = loads.map(load => {
-      let next = load;
-      const fields: Array<
-        'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'
-      > = [];
-
-      if (load.settlementId === id) {
-        next = { ...next, settlementId: undefined, settlementNumber: undefined };
-        fields.push('settlementId', 'settlementNumber');
-      }
-      if (load.dispatcherSettlementId === id) {
-        next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
-        fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
-      }
-      if (fields.length > 0) {
-        loadClears.push({ loadId: load.id, fields });
-      }
-      return next;
-    });
-
-    setExpenses(prev => prev.map(exp =>
-      (recoveredExpenseIds(settlement)).includes(exp.id)
-        ? { ...exp, settlementId: undefined }
-        : exp
-    ));
-    for (const rec of settlement.recoveredExpenses || []) {
-      clearExpenseFields(tid, rec.expenseId, ['settlementId']).catch(error =>
-        alert('Failed to release recovered expense: ' + (error instanceof Error ? error.message : 'Unknown error'))
-      );
+    for (const load of loads) {
+      const fields: (typeof loadClears)[number]['fields'] = [];
+      if (load.settlementId === id) fields.push('settlementId', 'settlementNumber');
+      if (load.dispatcherSettlementId === id) fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
+      if (fields.length) loadClears.push({ loadId: load.id, fields });
     }
-    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears }).catch(e => {
-      console.error('Failed atomic settlement delete; falling back', e);
-      firestoreDeleteSettlement(tid, id).catch(() => {});
-      loadClears.forEach(clear => {
-        clearLoadSettlementLinks(tid, clear.loadId, clear.fields).catch(() => {});
-      });
-    });
 
-    setSettlements(prev => prev.filter(s => s.id !== id));
-    setLoads(nextLoads);
+    // The rules permit releasing expenses only together with the pending parent.
+    // Never retry a refused batch as separate writes.
+    const expenseIds = recoveredExpenseIds(settlement);
+    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears, expenseIds }).then(() => {
+      setExpenses(prev => prev.map(exp =>
+        expenseIds.includes(exp.id) && exp.settlementId === id ? { ...exp, settlementId: undefined } : exp
+      ));
+      setSettlements(prev => prev.filter(s => s.id !== id));
+      setLoads(prev => prev.map(load => {
+        let next = load;
+        if (load.settlementId === id) next = { ...next, settlementId: undefined, settlementNumber: undefined };
+        if (load.dispatcherSettlementId === id) next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
+        return next;
+      }));
+    }).catch(() => alert('Could not remove the pending settlement. Refresh to check its status.'));
     // The settlement number stays claimed so it is never given to a new settlement.
   };
 
@@ -2721,6 +2705,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     if (!expense) {
       throw new Error('Expense not found');
     }
+    // Generate and append must only claim the expense. A full save would
+    // backfill missing fields or overwrite another user's latest changes.
+    if (updates.settlementId && Object.keys(updates).length === 1) {
+      await firestoreUpdateDocument(tenantId || 'default', 'expenses', id, { settlementId: updates.settlementId });
+      setExpenses(prev => prev.map(e => e.id === id ? { ...e, settlementId: updates.settlementId } : e));
+      return;
+    }
+
     // Linking to a settlement, notes and receipts stay allowed in a closed month.
     if (expenseUpdateIsLocked(updates as Record<string, unknown>)) {
       guardClosedMonth(monthKeyOf(expense.date));

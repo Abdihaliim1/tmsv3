@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { useCompany } from '../context/CompanyContext';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
 import { fleetProfitDateDefaults } from '../utils/dateOnly';
@@ -39,6 +40,9 @@ const fmtMoney = (n: number) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const Fleet: React.FC = () => {
+  const { user } = useAuth();
+  const canDelete = user?.role === 'admin';
+  const canEdit = canDelete || user?.role === 'dispatcher';
   // Company setting: estimate the factoring fee on loads not factored yet (default on).
   const factorAllLoads = useCompany()?.companyProfile?.factorAllLoads !== false;
   const {
@@ -328,7 +332,7 @@ const Fleet: React.FC = () => {
           <h1 className="text-3xl font-bold text-slate-900">Fleet Management</h1>
           <p className="text-slate-600 mt-2">Manage your trucks, trailers, and maintenance schedules</p>
         </div>
-        <button
+        {canEdit && <button
           onClick={() => {
             if (activeView === 'trucks') {
               setEditingTruck(null);
@@ -343,7 +347,7 @@ const Fleet: React.FC = () => {
         >
           <Plus size={20} />
           Add {activeView === 'trucks' ? 'Truck' : 'Trailer'}
-        </button>
+        </button>}
       </div>
 
       {/* Tabs */}
@@ -685,20 +689,20 @@ const Fleet: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center gap-2">
-                            <button
+                            {canEdit && <button
                               onClick={() => handleEdit(truck)}
                               className="text-blue-600 hover:text-blue-900"
                               title="Edit"
                             >
                               <Edit size={18} />
-                            </button>
-                            <button
+                            </button>}
+                            {canDelete && <button
                               onClick={() => handleDelete(truck.id)}
                               className="text-red-600 hover:text-red-900"
                               title="Delete"
                             >
                               <Trash2 size={18} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -748,20 +752,20 @@ const Fleet: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center gap-2">
-                            <button
+                            {canEdit && <button
                               onClick={() => handleEditTrailer(trailer)}
                               className="text-blue-600 hover:text-blue-900"
                               title="Edit"
                             >
                               <Edit size={18} />
-                            </button>
-                            <button
+                            </button>}
+                            {canDelete && <button
                               onClick={() => handleDeleteTrailer(trailer.id)}
                               className="text-red-600 hover:text-red-900"
                               title="Delete"
                             >
                               <Trash2 size={18} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -775,7 +779,7 @@ const Fleet: React.FC = () => {
       </div>
 
       {/* Truck Modal */}
-      {isModalOpen && activeView === 'trucks' && (
+      {canEdit && isModalOpen && activeView === 'trucks' && (
         <TruckModal
           truck={editingTruck}
           onClose={() => {
@@ -805,7 +809,7 @@ const Fleet: React.FC = () => {
       )}
 
       {/* Trailer Modal */}
-      {isModalOpen && activeView === 'trailers' && (
+      {canEdit && isModalOpen && activeView === 'trailers' && (
         <TrailerModal
           trailer={editingTrailer}
           trucks={trucks}

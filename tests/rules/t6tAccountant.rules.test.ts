@@ -24,7 +24,7 @@ beforeAll(async () => {
     const d = ctx.firestore();
     for (const [uid, role] of [['acct-uid', 'accountant'], ['disp-uid', 'dispatcher']]) {
       await setDoc(doc(d, `users/${uid}`), { role });
-      await setDoc(doc(d, `users/${uid}/memberships/co`), { active: true });
+      await setDoc(doc(d, `users/${uid}/memberships/co`), { role, active: true });
     }
     await setDoc(doc(d, 'tenants/co'), { name: 'Co' });
     for (const s of STATUSES) {
