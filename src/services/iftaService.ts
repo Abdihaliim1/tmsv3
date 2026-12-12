@@ -1,116 +1,113 @@
-/**
- * IFTA Service - International Fuel Tax Agreement Reporting
- * 
- * Handles:
- * - State miles tracking
- * - Fuel purchase tracking
- * - IFTA report generation
- * - MPG calculations
- */
+import { IFTARateTable } from './iftaRates';
 
-import { IFTAStateMiles, IFTAFuelPurchase, IFTAReport } from '../types';
+export type IFTAStateMileRow = {
+  date: string; state: string; miles: number;
+  loadId?: string; status?: string; isOwnerOperator?: boolean; isCompanyTruck?: boolean;
+};
+export type IFTAFuelRow = {
+  date: string; state?: string; gallons?: number; cost?: number;
+  paidBy?: 'company' | 'owner_operator'; isOwnerOperator?: boolean;
+};
+export type IFTAStateResult = {
+  state: string; taxableMiles: number; taxableGallons: number;
+  taxPaidGallons: number; netGallons: number; rate: number; taxDue: number;
+};
+export type IFTAReturn = {
+  quarter: IFTARateTable['quarter']; year: number;
+  totalMiles: number; totalGallons: number; mpg: number;
+  states: IFTAStateResult[]; totalDue: number;
+  warnings: string[];
+  excludedMiles: Array<{ reason: string; miles: number }>;
+  source: string; effectiveDate: string;
+};
 
-/**
- * Get quarter start date
- */
-export function getQuarterStart(quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4', year: number): Date {
-  const month = quarter === 'Q1' ? 0 : quarter === 'Q2' ? 3 : quarter === 'Q3' ? 6 : 9;
-  return new Date(year, month, 1);
-}
+const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/**
- * Get quarter end date
- */
-export function getQuarterEnd(quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4', year: number): Date {
-  const month = quarter === 'Q1' ? 2 : quarter === 'Q2' ? 5 : quarter === 'Q3' ? 8 : 11;
-  const day = quarter === 'Q1' ? 31 : quarter === 'Q2' ? 30 : quarter === 'Q3' ? 30 : 31;
-  return new Date(year, month, day, 23, 59, 59);
-}
-
-/**
- * Generate IFTA report
- */
-export function generateIFTAReport(
-  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4',
-  year: number,
-  stateMiles: IFTAStateMiles[],
-  fuelPurchases: IFTAFuelPurchase[]
-): IFTAReport {
-  const quarterStart = getQuarterStart(quarter, year);
-  const quarterEnd = getQuarterEnd(quarter, year);
-
-  // Filter to quarter
-  const quarterMiles = stateMiles.filter(m => {
-    const date = new Date(m.date);
-    return date >= quarterStart && date <= quarterEnd;
-  });
-
-  const quarterFuel = fuelPurchases.filter(f => {
-    const date = new Date(f.date);
-    return date >= quarterStart && date <= quarterEnd;
-  });
-
-  // Aggregate miles by state
-  const milesByState: Record<string, number> = {};
-  quarterMiles.forEach(m => {
-    milesByState[m.state] = (milesByState[m.state] || 0) + m.miles;
-  });
-
-  // Aggregate fuel by state
-  const fuelByState: Record<string, { gallons: number; cost: number }> = {};
-  quarterFuel.forEach(f => {
-    if (!fuelByState[f.state]) {
-      fuelByState[f.state] = { gallons: 0, cost: 0 };
+export function calculateIFTAReturn(input: {
+  quarter: IFTARateTable['quarter']; year: number;
+  rates: IFTARateTable;
+  stateMiles: IFTAStateMileRow[];
+  fuelPurchases: IFTAFuelRow[];
+}): IFTAReturn {
+  const warnings: string[] = [];
+  const inQuarter = (date: string) => {
+    const d = new Date(`${date.slice(0, 10)}T12:00:00`);
+    const qStartMonth = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[input.quarter];
+    return d.getFullYear() === input.year && Math.floor(d.getMonth() / 3) === Math.floor(qStartMonth / 3);
+  };
+  const revenueStatuses = ['delivered','delivered_with_bol','invoiced','paid','completed'];
+  const excluded = new Map<string, number>();
+  const addExcluded = (reason: string, miles: number) => {
+    excluded.set(reason, (excluded.get(reason) || 0) + (Number(miles) || 0));
+  };
+  const rows = input.stateMiles.filter(r => {
+    if (!inQuarter(r.date)) return false;
+    if (r.status && !revenueStatuses.includes(String(r.status))) {
+      const status = String(r.status);
+      const reason = status === 'in_transit'
+        ? 'In Transit (counted when delivered)'
+        : status === 'dispatched' || status === 'available'
+          ? 'Dispatched or Available (not driven yet)'
+          : 'Cancelled or TONU';
+      addExcluded(reason, r.miles);
+      return false;
     }
-    fuelByState[f.state].gallons += f.gallons;
-    fuelByState[f.state].cost += f.cost;
+    // Owner rule: O/O loads and O/O empty moves are not company IFTA, whoever owns the truck.
+    if (r.isOwnerOperator) { addExcluded('Owner-operator trucks', r.miles); return false; }
+    if (!r.state || !(Number(r.miles) > 0)) {
+      warnings.push(`Load ${r.loadId || '(unknown)'} has no state miles.`);
+      addExcluded('Missing state miles', r.miles);
+      return false;
+    }
+    return true;
   });
-
-  // Calculate total miles and fuel
-  const totalMiles = Object.values(milesByState).reduce((a, b) => a + b, 0);
-  const totalGallons = Object.values(fuelByState).reduce((sum, f) => sum + f.gallons, 0);
+  const fuel = input.fuelPurchases.filter(f => {
+    if (!inQuarter(f.date)) return false;
+    if (f.paidBy === 'owner_operator' || f.isOwnerOperator) return false;
+    if (!f.state || !(Number(f.gallons) > 0)) {
+      warnings.push(`Fuel purchase ${f.date || '(unknown date)'} has no state or gallons.`);
+      return false;
+    }
+    return true;
+  });
+  const byState: Record<string, { miles: number; gallons: number }> = {};
+  rows.forEach(r => {
+    const state = r.state.toUpperCase();
+    if (!byState[state]) byState[state] = { miles: 0, gallons: 0 };
+    byState[state].miles += Number(r.miles) || 0;
+  });
+  fuel.forEach(f => {
+    const state = String(f.state).toUpperCase();
+    if (!byState[state]) byState[state] = { miles: 0, gallons: 0 };
+    byState[state].gallons += Number(f.gallons) || 0;
+  });
+  const totalMiles = Object.values(byState).reduce((s, v) => s + v.miles, 0);
+  const totalGallons = Object.values(byState).reduce((s, v) => s + v.gallons, 0);
   const mpg = totalGallons > 0 ? totalMiles / totalGallons : 0;
-
-  // Calculate tax due per state (simplified - actual IFTA calculation requires state tax rates)
-  // This is a placeholder - real IFTA tax calculation requires state-specific tax rates
-  const taxDue: Record<string, number> = {};
-  Object.keys(milesByState).forEach(state => {
-    // Placeholder tax calculation
-    // Real implementation would use state tax rates and IFTA formulas
-    taxDue[state] = 0;
+  const states: IFTAStateResult[] = Object.entries(byState).sort(([a], [b]) => a.localeCompare(b)).map(([state, v]) => {
+    const rate = Number(input.rates.rates[state]);
+    if (!Number.isFinite(rate) || rate <= 0) warnings.push(`No IFTA rate for ${state}`);
+    const taxableGallons = mpg > 0 ? v.miles / mpg : 0;
+    const netGallons = taxableGallons - v.gallons;
+    const effectiveRate = Number.isFinite(rate) ? rate : 0;
+    return {
+      state, taxableMiles: cents(v.miles), taxableGallons: cents(taxableGallons),
+      taxPaidGallons: cents(v.gallons), netGallons: cents(netGallons),
+      rate: effectiveRate, taxDue: cents((netGallons * effectiveRate) / 100),
+    };
   });
-
   return {
-    id: `ifta-${quarter}-${year}-${Date.now()}`,
-    quarter,
-    year,
-    stateMiles: milesByState,
-    fuelPurchases: fuelByState,
-    mpg,
-    taxDue,
-    status: 'draft',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    quarter: input.quarter, year: input.year,
+    totalMiles: cents(totalMiles), totalGallons: cents(totalGallons), mpg,
+    states, totalDue: cents(states.reduce((s, r) => s + r.taxDue, 0)),
+    warnings,
+    excludedMiles: [...excluded.entries()].map(([reason, miles]) => ({ reason, miles: cents(miles) })), source: input.rates.source, effectiveDate: input.rates.effectiveDate,
   };
 }
 
-/**
- * Calculate MPG for a state
- */
-export function calculateStateMPG(
-  state: string,
-  stateMiles: IFTAStateMiles[],
-  fuelPurchases: IFTAFuelPurchase[]
-): number {
-  const stateMilesTotal = stateMiles
-    .filter(m => m.state === state)
-    .reduce((sum, m) => sum + m.miles, 0);
-
-  const stateFuelTotal = fuelPurchases
-    .filter(f => f.state === state)
-    .reduce((sum, f) => sum + f.gallons, 0);
-
-  return stateFuelTotal > 0 ? stateMilesTotal / stateFuelTotal : 0;
+export function getQuarterStart(quarter: 'Q1'|'Q2'|'Q3'|'Q4', year: number): Date {
+  return new Date(year, { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[quarter], 1);
 }
-
-
+export function getQuarterEnd(quarter: 'Q1'|'Q2'|'Q3'|'Q4', year: number): Date {
+  return new Date(year, { Q1: 2, Q2: 5, Q3: 8, Q4: 11 }[quarter] + 1, 0, 23, 59, 59, 999);
+}

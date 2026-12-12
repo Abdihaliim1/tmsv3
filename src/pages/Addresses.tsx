@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { alertOnce } from '../services/notifications';
 import { MapPin, Search, Trash2 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import type { CustomerEntity as Customer } from '../types';
@@ -31,7 +32,7 @@ const AddressesPage: React.FC = () => {
     try {
       await Promise.resolve(deleteCustomer(customer.id));
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete customer.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to delete customer.');
     } finally {
       setBusyId(null);
     }
@@ -108,7 +109,7 @@ const AddressesPage: React.FC = () => {
                   <td className="px-4 py-3 text-sm text-slate-600">
                     {[customer.address, customer.city, customer.state, customer.zipCode]
                       .filter(Boolean)
-                      .join(', ') || '—'}
+                      .join(', ') || '-'}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button

@@ -1,12 +1,13 @@
 import React, { useState, useMemo } from 'react';
+import { alertOnce } from '../services/notifications';
 import { Plus, Building2, Edit, Trash2, Search, X, MapPin, DollarSign, FileText, CheckCircle, Clock, AlertCircle, Truck } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { FactoringCompany, NewFactoringCompanyInput, Load, Invoice } from '../types';
 import { useDebounce } from '../utils/debounce';
 import {
-  buildMarkLoadFundedPatch,
+  buildMarkLoadFundedPatch, askFundingDate,
   deriveInvoiceFundingFromLoads,
-  getLoadAllocatedFee,
+  getLoadAllocatedFee, summarizeFactoredLoads,
   getLoadExpectedNet,
   getLoadFactoredAmount,
   getLoadFactoringStatus,
@@ -15,7 +16,7 @@ import {
 } from '../services/factoringFunding';
 
 const FactoringCompanies: React.FC = () => {
-  const { factoringCompanies, loads, invoices, addFactoringCompany, updateFactoringCompany, deleteFactoringCompany, updateInvoice, updateLoad } = useTMS();
+  const { factoringCompanies, loads, invoices, invoiceFeesByLoad, addFactoringCompany, updateFactoringCompany, deleteFactoringCompany, updateInvoice, updateLoad } = useTMS();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<FactoringCompany | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -66,7 +67,7 @@ const FactoringCompanies: React.FC = () => {
       setIsModalOpen(false);
       setEditingCompany(null);
     } catch (error: any) {
-      alert(error?.message || 'Failed to save factoring company');
+      alertOnce(error, error?.message || 'Failed to save factoring company');
     }
   };
 
@@ -112,27 +113,10 @@ const FactoringCompanies: React.FC = () => {
   const factoringStats = useMemo(() => {
     const totalFactored = factoredData.length;
     // Total Factored Amount = sum of grandTotal (invoice amounts that were factored)
-    const totalFactoredAmount = factoredData.reduce((sum, item) => {
-      // Use grandTotal (total invoice amount) as the factored amount
-      return sum + (item.load.grandTotal || item.load.rate || 0);
-    }, 0);
-    
-    // Calculate total fees and net received using factoring company fee rates
-    let totalFees = 0;
-    let totalNetReceived = 0;
-    
-    factoredData.forEach(item => {
-      const factoredAmount = item.load.grandTotal || item.load.rate || 0;
-      // Get fee rate from factoring company (default to 2.5% if not set)
-      const feeRate = item.factoringCompany?.feePercentage || item.load.factoringFeePercent || 2.5;
-      // Net Received = Factored Amount * (1 - Fee Rate / 100)
-      const netReceived = factoredAmount * (1 - feeRate / 100);
-      // Fee = Factored Amount - Net Received
-      const fee = factoredAmount - netReceived;
-      totalFees += fee;
-      totalNetReceived += netReceived;
-    });
-    
+    const { totalFactoredAmount, expectedFees: totalFees, expectedNet: totalNetReceived } = summarizeFactoredLoads(
+      factoredData.map(item => ({ ...item, feePercent: item.factoringCompany?.feePercentage })),
+      invoiceFeesByLoad
+    );
     const paidCount = factoredData.filter(item => item.invoice?.status === 'paid').length;
     
     return {
@@ -143,7 +127,7 @@ const FactoringCompanies: React.FC = () => {
       paidCount,
       pendingCount: totalFactored - paidCount
     };
-  }, [factoredData]);
+  }, [factoredData, invoiceFeesByLoad]);
 
   const formatCurrency = (amount: number) => {
     return `$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -339,8 +323,8 @@ const FactoringCompanies: React.FC = () => {
                         const company = item.factoringCompany;
                         const amount = getLoadFactoredAmount(load);
                         const pct = getLoadFeePercent(load, invoice, company?.feePercentage);
-                        const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage);
-                        const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage);
+                        const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage, invoiceFeesByLoad);
+                        const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage, invoiceFeesByLoad);
                         const funded = isLoadFunded(load);
                         const status = getLoadFactoringStatus(load);
 
@@ -398,11 +382,15 @@ const FactoringCompanies: React.FC = () => {
                                     if (!window.confirm(`Mark load ${load.loadNumber} as funded? Sibling loads will not change.`)) {
                                       return;
                                     }
+                                    const fundedDate = askFundingDate();
+                                    if (!fundedDate) return;
                                     const patch = buildMarkLoadFundedPatch(
                                       load,
                                       invoice,
                                       company?.feePercentage,
-                                      `Factored-${load.loadNumber}`
+                                      `Factored-${load.loadNumber}`,
+                                      fundedDate,
+                                      invoiceFeesByLoad
                                     );
                                     await updateLoad(load.id, patch);
                                     if (invoice) {
@@ -430,7 +418,7 @@ const FactoringCompanies: React.FC = () => {
                                 </button>
                               )}
                               {funded && (
-                                <span className="text-xs text-slate-400">—</span>
+                                <span className="text-xs text-slate-400">-</span>
                               )}
                             </td>
                           </tr>

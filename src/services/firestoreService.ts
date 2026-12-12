@@ -5,19 +5,23 @@
  * Data is stored at: tenants/{tenantId}/{collection}/{docId}
  */
 
+import { STALE_RECORD_MESSAGE, ssnLast4 } from './dataSafety';
 import {
   collection,
   doc,
   getDoc,
   getDocs,
+  type Query,
   setDoc,
   updateDoc,
   deleteDoc,
   deleteField,
   query,
   orderBy,
+  where,
   onSnapshot,
-  writeBatch
+  writeBatch,
+  runTransaction
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Load, Invoice, Settlement, Employee, Truck, Trailer, Expense, FactoringCompany, FactoringTransaction, Broker, Dispatcher, CustomerEntity, PlannedLoad, Trip, Task } from '../types';
@@ -62,20 +66,37 @@ function getDocRef(tenantId: string, collectionName: CollectionName, docId: stri
 /**
  * Load all documents from a collection
  */
+export function sortByCreatedAtDesc<T>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const aDate = String((a as { createdAt?: string })?.createdAt || '');
+    const bDate = String((b as { createdAt?: string })?.createdAt || '');
+    return bDate.localeCompare(aDate);
+  });
+}
+
+// A cache-only query may return an empty or partial snapshot after a network failure.
+async function getVerifiedDocs(ref: Query) {
+  const snapshot = await getDocs(ref);
+  if (snapshot.metadata?.fromCache) throw new Error('Could not verify the data with the server.');
+  return snapshot;
+}
+
 export async function loadCollection<T>(tenantId: string, collectionName: CollectionName): Promise<T[]> {
   try {
     const collRef = getCollectionRef(tenantId, collectionName);
-    const q = query(collRef, orderBy('createdAt', 'desc'));
-    const snapshot = await getDocs(q);
+    // Do not orderBy(createdAt): Firestore omits docs that lack the field.
+    // Sort in code so legacy records without createdAt can never disappear.
+    const snapshot = await getVerifiedDocs(collRef);
 
     const items: T[] = [];
     snapshot.forEach((doc) => {
       // Doc id must win over any embedded `id` field in the document data
       items.push({ ...doc.data(), id: doc.id } as T);
     });
+    const sorted = sortByCreatedAtDesc(items);
 
-    logger.debug(`Loaded ${items.length} ${collectionName}`, { tenantId, collectionName });
-    return items;
+    logger.debug(`Loaded ${sorted.length} ${collectionName}`, { tenantId, collectionName });
+    return sorted;
   } catch (error) {
     errorHandler.handle(
       error,
@@ -86,7 +107,7 @@ export async function loadCollection<T>(tenantId: string, collectionName: Collec
       },
       { severity: ErrorSeverity.HIGH, notifyUser: false }
     );
-    return [];
+    throw error;
   }
 }
 
@@ -132,7 +153,7 @@ export async function saveDocument<T extends { id: string }>(
     const docRef = getDocRef(tenantId, collectionName, data.id);
     const dataToSave = removeUndefinedValues({
       ...data,
-      updatedAt: new Date().toISOString(),
+      updatedAt: (data as { updatedAt?: string }).updatedAt || new Date().toISOString(),
     });
 
     await setDoc(docRef, dataToSave, { merge: true });
@@ -164,7 +185,7 @@ export async function updateDocument(
 
     const cleanUpdates = removeUndefinedValues({
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt: (collectionName === 'loads' && updates.updatedAt) || new Date().toISOString(),
     });
 
     await updateDoc(docRef, cleanUpdates);
@@ -313,7 +334,7 @@ export async function batchPatchLoads(
           docRef,
           removeUndefinedValues({
             ...updates,
-            updatedAt: new Date().toISOString(),
+            updatedAt: updates.updatedAt || new Date().toISOString(),
           }) as Record<string, unknown>
         );
       });
@@ -337,10 +358,46 @@ export async function batchPatchLoads(
 // Type-specific loaders
 // =============================================
 
-export const loadLoads = (tenantId: string) => loadCollection<Load>(tenantId, 'loads');
+// Uploads use Firestore server timestamps. Keep the same version format after refresh and reload.
+function readVersion(value: unknown): string | undefined {
+  const timestamp = value as { toDate?: () => Date };
+  if (typeof timestamp?.toDate === 'function') return timestamp.toDate().toISOString();
+  return value == null ? undefined : String(value);
+}
+
+export async function loadLoads(tenantId: string): Promise<Load[]> {
+  const loads = await loadCollection<Load>(tenantId, 'loads');
+  return loads.map(load => ({ ...load, updatedAt: readVersion(load.updatedAt) }));
+}
 export const loadInvoices = (tenantId: string) => loadCollection<Invoice>(tenantId, 'invoices');
 export const loadSettlements = (tenantId: string) => loadCollection<Settlement>(tenantId, 'settlements');
 export const loadEmployees = (tenantId: string) => loadCollection<Employee>(tenantId, 'employees');
+
+/** Role-aware loads: rules are not filters, so non-admin roles must use constrained queries. */
+export async function loadEmployeesForUser(tenantId: string, role?: string, uid?: string): Promise<Employee[]> {
+  if (!uid || role === 'admin' || role === 'accountant' || role === 'dispatcher') return loadEmployees(tenantId);
+  const snap = await getVerifiedDocs(query(getCollectionRef(tenantId, 'employees'), where('linkedUserId', '==', uid)));
+  return sortByCreatedAtDesc(snap.docs.map(d => ({ ...d.data(), id: d.id } as Employee)));
+}
+export async function loadSettlementsForUser(tenantId: string, role?: string, uid?: string): Promise<Settlement[]> {
+  if (!uid || role === 'admin' || role === 'accountant') return loadSettlements(tenantId);
+  const snap = await getVerifiedDocs(query(getCollectionRef(tenantId, 'settlements'), where('userId', '==', uid)));
+  const own = snap.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
+  if (role !== 'dispatcher') return sortByCreatedAtDesc(own);
+  // Dispatchers also see driver settlements when the company allows it
+  // (Settings > Dispatchers can see driver pay). Refused by the rules when off.
+  let driverSettlements: Settlement[] = [];
+  try {
+    const ds = await getVerifiedDocs(query(getCollectionRef(tenantId, 'settlements'), where('type', '==', 'driver')));
+    driverSettlements = ds.docs.map(d => ({ ...d.data(), id: d.id } as Settlement));
+  } catch (error) {
+    // Only access denied is expected when the optional pay setting is off.
+    if ((error as { code?: string })?.code !== 'permission-denied') throw error;
+  }
+  const byId = new Map<string, Settlement>();
+  for (const s of [...own, ...driverSettlements]) byId.set(s.id, s);
+  return sortByCreatedAtDesc([...byId.values()]);
+}
 export const loadTrucks = (tenantId: string) => loadCollection<Truck>(tenantId, 'trucks');
 export const loadTrailers = (tenantId: string) => loadCollection<Trailer>(tenantId, 'trailers');
 export const loadExpenses = (tenantId: string) => loadCollection<Expense>(tenantId, 'expenses');
@@ -355,6 +412,35 @@ export const loadTrips = (tenantId: string) => loadCollection<Trip>(tenantId, 't
 // =============================================
 // Type-specific savers
 // =============================================
+
+export async function updateDocumentWithVersion<T extends { id: string; updatedAt?: string }>(
+  tenantId: string,
+  collectionName: string,
+  record: T,
+  expectedUpdatedAt?: string
+): Promise<void> {
+  const ref = doc(db, `tenants/${tenantId}/${collectionName}`, record.id);
+  const payload = removeUndefinedValues({
+    ...record,
+    updatedAt: record.updatedAt || new Date().toISOString(),
+  }) as Record<string, unknown>;
+  try {
+    await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      // A versionless legacy load can be upgraded only while it is still versionless.
+      if (!snapshot.exists() || readVersion(snapshot.data().updatedAt) !== expectedUpdatedAt) {
+        throw new Error(STALE_RECORD_MESSAGE);
+      }
+      transaction.set(ref, payload, { merge: true });
+    });
+  } catch (error) {
+    // A blind queued write could undo a newer rate after reconnecting.
+    if ((error as { code?: string })?.code === 'unavailable' || (error instanceof Error && /offline/i.test(error.message))) {
+      throw new Error('Could not verify this load. Reconnect and reload before trying again.');
+    }
+    throw error;
+  }
+}
 
 export const saveLoad = (tenantId: string, load: Load) => saveDocument(tenantId, 'loads', load);
 
@@ -394,7 +480,17 @@ export async function clearLoadInvoiceLinks(
 }
 export const saveInvoice = (tenantId: string, invoice: Invoice) => saveDocument(tenantId, 'invoices', invoice);
 export const saveSettlement = (tenantId: string, settlement: Settlement) => saveDocument(tenantId, 'settlements', settlement);
-export const saveEmployee = (tenantId: string, employee: Employee) => saveDocument(tenantId, 'employees', employee);
+export const saveEmployee = async (tenantId: string, employee: Employee) => {
+  const { ssn: _ssn, ...rest } = employee as Employee & { ssn?: string };
+  const last4 = ssnLast4(employee.ssn) || ssnLast4(employee.ssnLast4);
+  const payload = removeUndefinedValues({
+    ...rest,
+    ...(last4 ? { ssnLast4: last4 } : {}),
+    updatedAt: employee.updatedAt || new Date().toISOString(),
+  }) as Record<string, unknown>;
+  payload.ssn = deleteField();
+  await setDoc(doc(db, `tenants/${tenantId}/employees`, employee.id), payload, { merge: true });
+};
 export const saveTruck = (tenantId: string, truck: Truck) => saveDocument(tenantId, 'trucks', truck);
 export const saveTrailer = (tenantId: string, trailer: Trailer) => saveDocument(tenantId, 'trailers', trailer);
 export const saveExpense = (tenantId: string, expense: Expense) => saveDocument(tenantId, 'expenses', expense);
@@ -403,7 +499,7 @@ export const saveExpense = (tenantId: string, expense: Expense) => saveDocument(
 export async function clearExpenseFields(
   tenantId: string,
   expenseId: string,
-  fields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'>
+  fields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber' | 'settlementId'>
 ): Promise<void> {
   const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
   fields.forEach(f => {
@@ -477,6 +573,16 @@ export const deleteDispatcher = (tenantId: string, id: string) => deleteDocument
 export const deleteCustomer = (tenantId: string, id: string) => deleteDocument(tenantId, 'customers', id);
 export const deletePlannedLoad = (tenantId: string, id: string) => deleteDocument(tenantId, 'plannedLoads', id);
 
+/** Fetch one load, for example after a document upload changed it on the server. */
+export async function getLoadById(tenantId: string, id: string): Promise<Load | null> {
+  const snap = await getDoc(getDocRef(tenantId, 'loads', id));
+  if (snap.metadata?.fromCache) throw new Error('Could not verify the latest load.');
+  if (!snap.exists()) return null;
+  const data = snap.data() as Record<string, unknown>;
+  const updatedAt = readVersion(data.updatedAt);
+  return { ...data, updatedAt, id: snap.id } as Load;
+}
+
 /** Fetch a single planned load (avoids list/orderBy races during Rate Con attach → dispatch). */
 export async function getPlannedLoad(
   tenantId: string,
@@ -529,10 +635,10 @@ export async function commitParentWithLinkedLoads(params: {
   );
 
   for (const load of linkedLoads) {
-    batch.set(
+    // Link patches require an existing load. A missing load must fail the whole batch.
+    batch.update(
       getDocRef(tenantId, 'loads', load.id),
-      removeUndefinedValues({ ...load, updatedAt: now }),
-      { merge: true }
+      removeUndefinedValues({ ...load, updatedAt: load.updatedAt || now })
     );
   }
 
@@ -545,7 +651,7 @@ export async function commitParentWithLinkedLoads(params: {
 }
 
 /**
- * Atomically delete a settlement and clear settlement link fields on loads.
+ * Atomically remove a pending settlement and release its load and expense links.
  */
 export async function deleteSettlementWithUnlink(params: {
   tenantId: string;
@@ -554,16 +660,28 @@ export async function deleteSettlementWithUnlink(params: {
     loadId: string;
     fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
   }>;
+  /** Company expenses this settlement took back: released in the same save. */
+  expenseIds?: string[];
+  /** Carried balances this settlement deducted: their claims are released in the same save. */
+  carrySourceIds?: string[];
 }): Promise<void> {
-  const { tenantId, settlementId, loadClears } = params;
+  const { tenantId, settlementId, loadClears, expenseIds = [], carrySourceIds = [] } = params;
   const batch = writeBatch(db);
   batch.delete(getDocRef(tenantId, 'settlements', settlementId));
+  for (const id of carrySourceIds) batch.delete(doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
   for (const clear of loadClears) {
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     clear.fields.forEach(f => {
       updates[f] = deleteField();
     });
     batch.update(getDocRef(tenantId, 'loads', clear.loadId), updates);
+  }
+  for (const expenseId of new Set(expenseIds)) {
+    batch.update(getDocRef(tenantId, 'expenses', expenseId), {
+      settlementId: deleteField(),
+      settlementNumber: deleteField(),
+      updatedAt: new Date().toISOString(),
+    });
   }
   await batch.commit();
 }
@@ -605,3 +723,141 @@ export async function deleteInvoiceWithUnlink(params: {
 }
 
 
+
+/** Claim marker that a carried owner operator balance was taken by one settlement (never twice). */
+export function carryClaimDocId(sourceSettlementId: string): string {
+  return `carryConsumed_${sourceSettlementId.replace(/[/#[\]]/g, '_')}`;
+}
+
+/**
+ * Save a settlement and everything it claims in ONE transaction: the settlement,
+ * its load links, the company expenses it takes back, and the carried balances it
+ * deducts. Every claimed item is re-read first; if another settlement already has
+ * it (two people clicking Generate at once), nothing at all is written.
+ *
+ * mode 'create': the settlement must not exist yet (create only).
+ * mode 'append': the settlement must exist and still be pending.
+ */
+/** A version strictly later than `previous` (two writes in the same millisecond never share one). */
+export function laterVersion(previous: unknown, now: string): string {
+  const prior = Date.parse(typeof previous === 'string' ? previous : '');
+  return new Date(Math.max(Date.parse(now), (Number.isFinite(prior) ? prior : 0) + 1)).toISOString();
+}
+
+export async function commitSettlementTransaction(params: {
+  tenantId: string;
+  mode: 'create' | 'append';
+  settlement: { id: string; settlementNumber?: string } & Record<string, unknown>;
+  linkAs: 'driver' | 'dispatcher';
+  loadIds: string[];
+  expenseIds: string[];
+  carrySourceIds: string[];
+  /**
+   * The version (updatedAt) of each load as the screen had it when it worked out the pay.
+   * If a load was changed since, nothing is saved: the pay would be computed on old numbers.
+   */
+  loadVersions?: Record<string, string | undefined>;
+}): Promise<Record<string, string>> {
+  const { tenantId, mode, settlement, linkAs, loadIds, expenseIds, carrySourceIds, loadVersions = {} } = params;
+  const idField = linkAs === 'dispatcher' ? 'dispatcherSettlementId' : 'settlementId';
+  const numberField = linkAs === 'dispatcher' ? 'dispatcherSettlementNumber' : 'settlementNumber';
+  const settlementRef = getDocRef(tenantId, 'settlements', settlement.id);
+  const loadRefs = loadIds.map(id => getDocRef(tenantId, 'loads', id));
+  const expenseRefs = expenseIds.map(id => getDocRef(tenantId, 'expenses', id));
+  const claimRefs = carrySourceIds.map(id => doc(db, `tenants/${tenantId}/uniqueKeys`, carryClaimDocId(id)));
+  const now = new Date().toISOString();
+
+  return runTransaction(db, async tx => {
+    // Reads first (Firestore requires every read before any write).
+    const sSnap = await tx.get(settlementRef);
+    const loadSnaps = await Promise.all(loadRefs.map(r => tx.get(r)));
+    const expenseSnaps = await Promise.all(expenseRefs.map(r => tx.get(r)));
+    const claimSnaps = await Promise.all(claimRefs.map(r => tx.get(r)));
+
+    if (mode === 'create' && sSnap.exists()) throw new Error('This settlement was already saved. Reload the page.');
+    if (mode === 'append') {
+      if (!sSnap.exists()) throw new Error('Settlement not found. Reload the page.');
+      if ((sSnap.data()?.status || 'pending') !== 'pending') throw new Error('Only a pending settlement can get more loads.');
+    }
+    loadSnaps.forEach((snap, i) => {
+      if (!snap.exists()) throw new Error('A selected load no longer exists. Reload the page.');
+      const owner = snap.data()?.[idField];
+      if (owner && owner !== settlement.id) {
+        const num = snap.data()?.loadNumber || loadIds[i];
+        throw new Error(`Load ${num} is already on settlement ${snap.data()?.[numberField] || owner}. Reload the page and try again.`);
+      }
+      const expected = loadVersions[loadIds[i]];
+      if (expected !== undefined && (snap.data()?.updatedAt || undefined) !== expected) {
+        const num = snap.data()?.loadNumber || loadIds[i];
+        throw new Error(`Load ${num} was changed by someone else after this page loaded it. Reload the page and try again.`);
+      }
+    });
+    expenseSnaps.forEach(snap => {
+      if (!snap.exists()) throw new Error('An expense to take back no longer exists. Reload the page.');
+      const owner = snap.data()?.settlementId;
+      if (owner && owner !== settlement.id) throw new Error('An expense in this settlement was already taken back by another settlement. Reload the page and try again.');
+    });
+    claimSnaps.forEach(snap => {
+      const owner = snap.exists() ? snap.data()?.entityId : undefined;
+      if (owner && owner !== settlement.id) throw new Error('A carried balance in this settlement was already taken by another settlement. Reload the page and try again.');
+    });
+
+    // Writes: all or nothing.
+    const clean = removeUndefinedValues({ ...settlement, updatedAt: now });
+    if (mode === 'create') tx.set(settlementRef, clean);
+    else tx.set(settlementRef, clean, { merge: true });
+    // Each linked load gets a newer version than the one just read.
+    const versions: Record<string, string> = {};
+    loadRefs.forEach((r, i) => {
+      versions[loadIds[i]] = laterVersion(loadSnaps[i].data()?.updatedAt, now);
+      tx.update(r, { [idField]: settlement.id, [numberField]: settlement.settlementNumber || '', updatedAt: versions[loadIds[i]] });
+    });
+    expenseRefs.forEach(r => tx.update(r, { settlementId: settlement.id, updatedAt: now }));
+    claimRefs.forEach((r, i) => tx.set(r, { kind: 'carryConsumed', value: carrySourceIds[i], entityId: settlement.id, createdAt: now, updatedAt: now }));
+    return versions;
+  });
+}
+
+/**
+ * Record something on an invoice and its loads in ONE transaction, computed from the
+ * CURRENT saved invoice and loads (not a copy held by this screen). Two people recording
+ * payments at once both count; a missing linked load stops everything.
+ * `compute` gets the fresh invoice and its loads and returns what to write.
+ */
+export async function commitInvoiceTransaction<TInv extends { id: string }, TLoad extends { id: string }>(params: {
+  tenantId: string;
+  invoiceId: string;
+  /** false: a load that no longer exists is skipped instead of stopping the save (plain edits). */
+  requireLoads?: boolean;
+  compute: (invoice: TInv, loads: TLoad[]) => { invoice: TInv; loadPatches: Array<{ id: string; patch: Record<string, unknown> }> };
+}): Promise<{ invoice: TInv; loads: TLoad[] }> {
+  const { tenantId, invoiceId, compute, requireLoads = true } = params;
+  const invoiceRef = getDocRef(tenantId, 'invoices', invoiceId);
+  return runTransaction(db, async tx => {
+    const invSnap = await tx.get(invoiceRef);
+    if (!invSnap.exists()) throw new Error('Invoice not found. Reload the page.');
+    const invoice = { ...(invSnap.data() as Record<string, unknown>), id: invoiceId } as unknown as TInv;
+    const raw = invoice as unknown as { loadId?: string; loadIds?: string[] };
+    const loadIds = Array.from(new Set([...(raw.loadId ? [raw.loadId] : []), ...(raw.loadIds || [])]));
+    const loadSnaps = await Promise.all(loadIds.map(id => tx.get(getDocRef(tenantId, 'loads', id))));
+    const missing = loadIds.filter((_, i) => !loadSnaps[i].exists());
+    if (missing.length > 0 && requireLoads) throw new Error(`A load on this invoice is missing (${missing.join(', ')}). Nothing was saved.`);
+    const loads = loadSnaps
+      .map((s, i) => (s.exists() ? ({ ...(s.data() as Record<string, unknown>), id: loadIds[i] }) as unknown as TLoad : null))
+      .filter((l): l is TLoad => l !== null);
+    const result = compute(invoice, loads);
+    const now = new Date().toISOString();
+    tx.set(invoiceRef, removeUndefinedValues({ ...result.invoice, updatedAt: now }));
+    for (const p of result.loadPatches) {
+      if (!loads.some(l => l.id === p.id)) throw new Error('Only loads on this invoice can be changed with it.');
+      const prior = loads.find(l => l.id === p.id) as unknown as { updatedAt?: string } | undefined;
+      p.patch = { ...p.patch, updatedAt: laterVersion(prior?.updatedAt, now) };
+      tx.update(getDocRef(tenantId, 'loads', p.id), removeUndefinedValues(p.patch));
+    }
+    const patched = loads.map(l => {
+      const p = result.loadPatches.find(x => x.id === l.id);
+      return p ? ({ ...l, ...p.patch } as TLoad) : l;
+    });
+    return { invoice: result.invoice, loads: patched };
+  });
+}

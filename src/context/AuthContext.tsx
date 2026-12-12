@@ -4,14 +4,15 @@ import {
   signInWithEmailAndPassword,
   signOut,
   createUserWithEmailAndPassword,
-  onAuthStateChanged,
+  onIdTokenChanged,
   sendPasswordResetEmail,
   updateProfile
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { auth } from '../lib/firebase';
+import { clearCompanyCachesOnLogout } from '../utils/storage';
+import { shouldClearOnLogout } from '../services/dataSafety';
 import { setSentryUser, clearSentryUser } from '../lib/sentry';
-import { upsertEmailIndex } from '../services/userRoleSync';
+import { ensureViewerProfile, upsertEmailIndex } from '../services/userRoleSync';
 
 export type UserRole = 'admin' | 'dispatcher' | 'driver' | 'accountant' | 'viewer';
 
@@ -21,6 +22,7 @@ export interface User {
   displayName: string | null;
   role: UserRole;
   tenantId?: string;
+  isPlatformAdmin?: boolean;
 }
 
 interface AuthContextType {
@@ -30,65 +32,26 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  register: (email: string, password: string, displayName: string, role?: UserRole) => Promise<void>;
+  register: (email: string, password: string, displayName: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  updateUserRole: (uid: string, role: UserRole) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-/**
- * Get user role from Firestore user document
- * Defaults to 'viewer' if not found
- */
-async function getUserRole(uid: string, email: string | null): Promise<UserRole> {
-  try {
-    const userDoc = await getDoc(doc(db, 'users', uid));
-    if (userDoc.exists()) {
-      const data = userDoc.data();
-      return (data.role as UserRole) || 'viewer';
-    }
-    // If user document doesn't exist, create one with default role
-    await setDoc(doc(db, 'users', uid), {
-      email: email || null,
-      role: 'viewer',
-      tenants: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    return 'viewer';
-  } catch (error) {
-    console.error('Error fetching user role:', error);
-    return 'viewer';
-  }
-}
-
-/**
- * Convert Firebase User to our User type
- */
-async function convertFirebaseUser(firebaseUser: FirebaseUser | null): Promise<User | null> {
-  if (!firebaseUser) return null;
-
-  const role = await getUserRole(firebaseUser.uid, firebaseUser.email);
-  
-  // Get tenantId from user document if available
-  let tenantId: string | undefined;
-  try {
-    const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-    if (userDoc.exists()) {
-      tenantId = userDoc.data().tenantId;
-    }
-  } catch (error) {
-    console.error('Error fetching tenantId:', error);
-  }
-
-  return {
-    uid: firebaseUser.uid,
-    email: firebaseUser.email,
-    displayName: firebaseUser.displayName,
-    role,
-    tenantId,
+// Descendants of the selected company receive its own role, never a global profile role.
+export function CompanyAuthScope({ children, tenantId, role }: {
+  children: ReactNode;
+  tenantId: string | null;
+  role?: UserRole;
+}) {
+  const authState = useAuth();
+  const { user } = authState;
+  const scoped: User | null = user && {
+    ...user,
+    tenantId: tenantId || undefined,
+    role: user.isPlatformAdmin ? 'admin' : role || 'viewer',
   };
+  return <AuthContext.Provider value={{ ...authState, user: scoped }}>{children}</AuthContext.Provider>;
 }
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -98,42 +61,35 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Listen to Firebase Auth state changes
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setFirebaseUser(firebaseUser);
-      
-      if (firebaseUser) {
-        const convertedUser = await convertFirebaseUser(firebaseUser);
-        setUser(convertedUser);
-        // Index email → uid so employee appRole can sync to Auth users
-        upsertEmailIndex(firebaseUser.uid, firebaseUser.email).catch(() => {});
-        
-        // Set Sentry user context
-        if (convertedUser) {
-          try {
-            setSentryUser({
-              id: convertedUser.uid,
-              email: convertedUser.email || undefined,
-              role: convertedUser.role,
-            });
-          } catch {
-            // Sentry not available
-          }
-        }
-      } else {
+    let revision = 0;
+    const unsubscribe = onIdTokenChanged(auth, async current => {
+      const tokenRevision = ++revision;
+      if (!current) {
+        setFirebaseUser(null);
         setUser(null);
-        
-        // Clear Sentry user context
-        try {
-          clearSentryUser();
-        } catch {
-          // Sentry not available
-        }
+        clearSentryUser();
+        setIsLoading(false);
+        return;
       }
-      
+
+      const token = await current.getIdTokenResult().catch(() => null);
+      if (revision !== tokenRevision) return;
+      const platform = token?.claims.isPlatformAdmin === true;
+      const identity: User = {
+        uid: current.uid, email: current.email, displayName: current.displayName,
+        role: platform ? 'admin' : 'viewer', isPlatformAdmin: platform,
+      };
+      setFirebaseUser(current);
+      setUser(identity);
       setIsLoading(false);
+      setSentryUser({ id: identity.uid, email: identity.email || undefined, role: identity.role });
+
+      // Profile and email indexing are optional for access. Neither can authorize the session.
+      void ensureViewerProfile(current).catch(() => console.warn('Profile initialization unavailable.'));
+      void upsertEmailIndex(current).catch(() => console.warn('Verified account index unavailable.'));
     });
 
-    return () => unsubscribe();
+    return () => { revision++; unsubscribe(); };
   }, []);
 
   const login = async (email: string, password: string): Promise<void> => {
@@ -165,8 +121,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = async (): Promise<void> => {
     try {
       // Clear tenant selection from sessionStorage
-      sessionStorage.removeItem('somtms_activeTenantId');
       sessionStorage.removeItem('somtms_redirectAfterTenantSelect');
+      clearCompanyCachesOnLogout();
       
       await signOut(auth);
       // Auth state change will clear user automatically
@@ -179,8 +135,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const register = async (
     email: string, 
     password: string, 
-    displayName: string, 
-    role: UserRole = 'viewer'
+    displayName: string
   ): Promise<void> => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -189,16 +144,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (userCredential.user) {
         await updateProfile(userCredential.user, { displayName });
         
-        // Create user document in Firestore with role
-        await setDoc(doc(db, 'users', userCredential.user.uid), {
-          email: email.trim().toLowerCase(),
-          displayName,
-          role: 'viewer',
-          tenants: [],
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-        await upsertEmailIndex(userCredential.user.uid, email);
+        await ensureViewerProfile(userCredential.user, displayName);
       }
     } catch (error: any) {
       console.error('Registration error:', error);
@@ -235,24 +181,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const updateUserRole = async (uid: string, role: UserRole): Promise<void> => {
-    try {
-      await setDoc(doc(db, 'users', uid), {
-        role,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-      
-      // Refresh user data if it's the current user
-      if (firebaseUser && firebaseUser.uid === uid) {
-        const updatedUser = await convertFirebaseUser(firebaseUser);
-        setUser(updatedUser);
-      }
-    } catch (error) {
-      console.error('Error updating user role:', error);
-      throw new Error('Failed to update user role.');
-    }
-  };
-
   const isAuthenticated = !!user;
 
   return (
@@ -265,7 +193,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       logout,
       register,
       resetPassword,
-      updateUserRole,
     }}>
       {children}
     </AuthContext.Provider>
@@ -279,3 +206,6 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
+
+/** Signed-in user's role, or undefined outside an AuthProvider (does not throw). */
+export const useOptionalRole = (): UserRole | undefined => useContext(AuthContext)?.user?.role;

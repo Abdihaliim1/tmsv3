@@ -106,6 +106,7 @@ export interface FactoringCompany {
   contactPerson?: string;
   contactName?: string;
   notes?: string;
+  isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -125,6 +126,7 @@ export interface Broker {
   phone?: string;
   email?: string;
   notes?: string;
+  isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

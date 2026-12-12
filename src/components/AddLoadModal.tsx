@@ -1,15 +1,24 @@
 import React, { useState, useEffect } from 'react';
+import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { X, MapPin, Calculator, Clock, FileText } from 'lucide-react';
 import { LoadStatus, NewLoadInput, Load, Broker, NewBrokerInput } from '../types';
+import { calculateFscAmount, calculateDetentionAmount } from '../services/loadInputs';
 import { useTMS } from '../context/TMSContext';
-import { calculateDistance, validatePayPercentage } from '../services/utils';
+import { useCompany } from '../context/CompanyContext';
+import { useOptionalRole } from '../context/AuthContext';
+import { useFormErrors, FormErrorSummary } from './FormErrors';
+import { findDuplicateBrokerReference } from '../services/loadDuplicates';
+import { registerUnsavedCheck } from '../services/unsavedGuard';
+import { calculateDistance } from '../services/utils';
 import { allocateStateMiles } from '../services/stateMiles';
-import { resolveDispatcherCommission } from '../services/businessLogic';
+import { resolveDispatcherCommission, computeStoredDriverPayFields, isTonuLoad, calculateTonuBillTotal } from '../services/businessLogic';
+import { buildTrailerPickerOptions } from '../services/trailerOptions';
 import { normalize } from '../services/brokerUtils';
 import { BrokerAutocomplete } from './BrokerAutocomplete';
 import DocumentUpload from './DocumentUpload';
 import { isLoadLocked, validatePostDeliveryUpdates } from '../services/loadLocking';
-import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { dispatchLoadFields } from '../services/loadCopy';
+import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
 
 interface AddLoadModalProps {
   isOpen: boolean;
@@ -19,7 +28,19 @@ interface AddLoadModalProps {
 }
 
 const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, editingLoad }) => {
-  const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker } = useTMS();
+  const { employees, drivers, factoringCompanies, brokers, trucks, trailers, addBroker, loads: liveLoads, refreshLoad } = useTMS();
+  const { companyProfile } = useCompany();
+  const userRole = useOptionalRole();
+  const canSetFactoring = !editingLoad || userRole !== 'dispatcher';
+  // Documents shown in Edit come from the live load, so an upload appears at once.
+  const liveDocuments = (editingLoad && (liveLoads || []).find(l => l.id === editingLoad.id)?.documents) || editingLoad?.documents || [];
+  const refreshAfterUpload = () => {
+    // Re-read this load instead of reloading the page, so unsaved edits stay.
+    if (editingLoad && refreshLoad) void refreshLoad(editingLoad.id).catch(() => {});
+    else window.location.reload();
+  };
+  const { errors: fieldErrors, validate: validateFields, clear: clearFieldErrors } = useFormErrors();
+  useEffect(() => { if (!isOpen) clearFieldErrors(); }, [isOpen, clearFieldErrors]);
 
   // Get dispatchers from employees
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
@@ -58,11 +79,12 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     brokerReference: '',
     factoringCompanyId: '',
     factoringCompanyName: '',
-    isFactored: false,
+    // New loads follow Settings > "We factor every load" (on unless turned off).
+    isFactored: companyProfile.factorAllLoads !== false,
     factoredDate: '',
     factoredAmount: 0,
     factoringFee: 0,
-    factoringFeePercent: 0,
+    factoringFeePercent: companyProfile.factoringFeePercent ?? 2.5,
     // Dispatcher fields
     dispatcherId: '',
     dispatcherName: '',
@@ -91,6 +113,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     hasLumper: false,
     lumperFee: 0,
     lumperAmount: 0,
+    lumperPaidBy: 'company',
     // Fuel Surcharge
     hasFSC: false,
     fscType: undefined,
@@ -158,8 +181,15 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     }, 100);
   };
 
-  // Reset form on open or populate for editing
+  // Reset form on open or populate for editing. Only when the dialog opens or
+  // another load is chosen: a refresh of the same load (after a document
+  // upload) must not wipe edits the user has not saved yet.
+  const initKeyRef = React.useRef('');
   useEffect(() => {
+    if (!isOpen) { initKeyRef.current = ''; return; }
+    const initKey = editingLoad ? `edit:${editingLoad.id}` : 'new';
+    if (initKeyRef.current === initKey && (drivers.length > 0 || !editingLoad?.driverId)) return;
+    initKeyRef.current = initKey;
     if (isOpen) {
       if (editingLoad) {
         // Populate form with existing load data for editing
@@ -223,11 +253,16 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           hasLumper: editingLoad.hasLumper || false,
           lumperFee: editingLoad.lumperFee || editingLoad.lumperAmount || 0,
           lumperAmount: editingLoad.lumperAmount || editingLoad.lumperFee || 0,
+          lumperPaidBy: editingLoad.lumperPaidBy || 'company',
           // Fuel Surcharge
-          hasFSC: editingLoad.hasFSC || false,
+          // A saved FSC amount means FSC is on (imported loads have no hasFSC flag).
+          hasFSC: !!editingLoad.hasFSC || Number(editingLoad.fscAmount) > 0,
           fscType: editingLoad.fscType,
           fscRate: editingLoad.fscRate || 0,
           fscAmount: editingLoad.fscAmount || 0,
+          // TONU (keep the saved fee; it was reset to 0 on edit before)
+          hasTONU: !!editingLoad.hasTONU || Number(editingLoad.tonuFee) > 0,
+          tonuFee: editingLoad.tonuFee || 0,
           // Other
           otherAccessorials: editingLoad.otherAccessorials || 0,
           totalAccessorials: editingLoad.totalAccessorials || 0,
@@ -273,6 +308,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
   // Auto-setup factoring when "Is Factored?" is checked
   // Uses the default (first) factoring company and auto-calculates fees
   useEffect(() => {
+    if (!canSetFactoring) return;
     if (formData.isFactored) {
       // Auto-select default factoring company if not already selected
       const defaultCompany = factoringCompanies[0]; // Use first/primary factoring company
@@ -281,7 +317,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         : defaultCompany;
 
       if (selectedCompany) {
-        const feePercentage = selectedCompany.feePercentage || 0;
+        const feePercentage = selectedCompany.feePercentage || companyProfile.factoringFeePercent || 2.5;
         const fee = formData.grandTotal > 0 ? formData.grandTotal * (feePercentage / 100) : 0;
         // factoredAmount = GROSS submitted to factor (fee base). Net = gross − fee.
         const factoredAmount = formData.grandTotal > 0 ? formData.grandTotal : 0;
@@ -298,11 +334,16 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
           expectedNet: factoredAmount > 0 ? factoredAmount - fee : 0,
         }));
       } else if (formData.grandTotal > 0) {
-        // No factoring company but has grandTotal - just clear
+        const feePercentage = companyProfile.factoringFeePercent ?? 2.5;
+        const fee = Math.round((formData.grandTotal * (feePercentage / 100) + Number.EPSILON) * 100) / 100;
         setFormData(prev => ({
           ...prev,
-          factoringFee: 0,
-          factoredAmount: 0
+          factoringCompanyId: '',
+          factoringCompanyName: '',
+          factoringFeePercent: feePercentage,
+          factoringFee: fee,
+          factoredAmount: formData.grandTotal,
+          expectedNet: Math.round((formData.grandTotal - fee + Number.EPSILON) * 100) / 100
         }));
       }
     } else {
@@ -317,22 +358,28 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         factoredDate: '',
       }));
     }
-  }, [formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies]);
+  }, [canSetFactoring, formData.isFactored, formData.grandTotal, formData.deliveryDate, factoringCompanies, companyProfile.factoringFeePercent]);
 
   // Auto-calculate detention amount
   useEffect(() => {
-    if (formData.hasDetention && formData.detentionHours > 0 && formData.detentionRate > 0) {
-      const detentionAmount = formData.detentionHours * formData.detentionRate;
-      setFormData(prev => ({ ...prev, detentionAmount }));
-    } else {
-      setFormData(prev => ({ ...prev, detentionAmount: 0 }));
-    }
+    setFormData(prev => {
+      const detentionAmount = calculateDetentionAmount(prev.detentionHours, prev.detentionRate, prev.detentionAmount);
+      return detentionAmount === prev.detentionAmount ? prev : { ...prev, detentionAmount };
+    });
   }, [formData.hasDetention, formData.detentionHours, formData.detentionRate]);
+
+  useEffect(() => {
+    setFormData(prev => {
+      const fscAmount = calculateFscAmount({ enabled: prev.hasFSC, type: prev.fscType, rate: prev.fscRate, miles: prev.miles, linehaul: prev.rate, savedAmount: prev.fscAmount });
+      return fscAmount === prev.fscAmount ? prev : { ...prev, fscAmount };
+    });
+  }, [formData.hasFSC, formData.fscType, formData.fscRate, formData.miles, formData.rate]);
 
   // Auto-calculate TONU amount
   useEffect(() => {
     if (!formData.hasTONU) {
-      setFormData(prev => ({ ...prev, tonuFee: 0 }));
+      // prev.hasTONU is true when an edited load with a fee was just loaded
+      setFormData(prev => (prev.hasTONU ? prev : { ...prev, tonuFee: 0 }));
     }
   }, [formData.hasTONU]);
 
@@ -345,9 +392,12 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     const tonuAmount = formData.tonuFee || 0;
     const otherAmount = formData.otherAccessorials || 0;
     const totalAccessorials = detentionAmount + layoverAmount + lumperAmount + fscAmount + tonuAmount + otherAmount;
-    const grandTotal = formData.rate + totalAccessorials;
+    // A TONU load bills only the TONU fee plus detention and layover.
+    const grandTotal = isTonuLoad({ status: formData.status, statusHistory: editingLoad?.statusHistory })
+      ? calculateTonuBillTotal(formData)
+      : formData.rate + totalAccessorials;
     setFormData(prev => ({ ...prev, totalAccessorials, grandTotal }));
-  }, [formData.rate, formData.detentionAmount, formData.layoverAmount, formData.lumperAmount, formData.fscAmount, formData.tonuFee, formData.otherAccessorials]);
+  }, [formData.rate, formData.detentionAmount, formData.layoverAmount, formData.lumperAmount, formData.fscAmount, formData.tonuFee, formData.otherAccessorials, formData.status, editingLoad?.statusHistory]);
 
   // Auto-calculate driver pay.
   // Percentage: % of company gross (rate+FSC+accessorials) — do NOT add detention again.
@@ -356,30 +406,25 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     if (formData.driverId && formData.rate > 0) {
       const driver = drivers.find(d => d.id === formData.driverId);
       if (driver) {
-        const driverDetentionPay = formData.detentionAmount || 0;
-        const driverLayoverPay = formData.layoverAmount || 0;
-        let driverBasePay = 0;
-        let driverTotalGross = 0;
-
-        if (driver.payment?.type === 'percentage') {
-          const payPercentage = validatePayPercentage(driver.payPercentage || driver.rateOrSplit || 0, driver.type);
-          const companyGross = formData.grandTotal || formData.rate || 0;
-          driverBasePay = companyGross * payPercentage;
-          driverTotalGross = driverBasePay;
-        } else if (driver.payment?.type === 'per_mile') {
-          driverBasePay = (formData.miles || 0) * (driver.payment.perMileRate || 0);
-          driverTotalGross = driverBasePay + driverDetentionPay + driverLayoverPay;
-        } else {
-          driverBasePay = driver.payment?.flatRate || 0;
-          driverTotalGross = driverBasePay + driverDetentionPay + driverLayoverPay;
-        }
+        const fields = computeStoredDriverPayFields({
+          ...(formData as unknown as Load),
+          loadNumber: formData.loadNumber || 'DRAFT',
+          status: formData.status,
+          rate: formData.rate || 0,
+          fscAmount: formData.fscAmount || 0,
+          detentionAmount: formData.detentionAmount || 0,
+          layoverAmount: formData.layoverAmount || 0,
+          lumperFee: formData.lumperFee || 0,
+          lumperAmount: formData.lumperAmount || 0,
+          tonuFee: formData.tonuFee || 0,
+        } as Load, driver);
 
         setFormData(prev => ({
           ...prev,
-          driverBasePay,
-          driverDetentionPay,
-          driverLayoverPay,
-          driverTotalGross
+          driverBasePay: fields.driverBasePay,
+          driverDetentionPay: fields.driverDetentionPay,
+          driverLayoverPay: fields.driverLayoverPay,
+          driverTotalGross: fields.driverTotalGross
         }));
       }
     } else {
@@ -391,7 +436,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
         driverTotalGross: 0
       }));
     }
-  }, [formData.driverId, formData.rate, formData.miles, formData.detentionAmount, formData.layoverAmount, formData.grandTotal, drivers]);
+  }, [formData.driverId, formData.rate, formData.miles, formData.detentionAmount, formData.layoverAmount, formData.grandTotal, formData.status, formData.tonuFee, drivers]);
 
   // Auto-calculate dispatcher commission on gross revenue (rate+FSC+accessorials) by default
   useEffect(() => {
@@ -460,10 +505,25 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     setFormData(prev => ({ ...prev, totalDriverPay }));
   }, [formData.driverTotalGross, formData.isTeamLoad, formData.driver2Earnings]);
 
+  // Keyboard: Escape asks to close like the backdrop (dirty check included).
+  const loadDialogRef = React.useRef<HTMLDivElement>(null);
+  const requestCloseRef = React.useRef<() => void>(() => onClose());
+  // Leaving the page (menu, browser Back, reload) asks first when this dialog has unsaved edits.
+  const isDirtyRef = React.useRef<() => boolean>(() => false);
+  useEffect(() => (isOpen ? registerUnsavedCheck(() => isDirtyRef.current()) : undefined), [isOpen]);
+  useModalKeyboard(isOpen, () => requestCloseRef.current(), loadDialogRef);
+
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submission = () => userRole === 'dispatcher' ? dispatchLoadFields(formData, !editingLoad) : formData;
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // Field errors show in the dialog, not as the browser's pop-up.
+    if (!validateFields(e.currentTarget)) return;
+    // Same PO / broker reference on another load from the same broker: likely a double entry.
+    const dup = findDuplicateBrokerReference(liveLoads || [], { ...formData, id: editingLoad?.id });
+    if (dup && !window.confirm(`Load ${dup.loadNumber || ''} from ${dup.customerName || 'this broker'} already has PO / reference ${formData.poNumber || formData.brokerReference}. This may be the same load entered twice. Save anyway?`)) return;
 
     // For delivered loads, check if material fields are being changed (require reason)
     if (editingLoad && isDeliveredLoad) {
@@ -502,7 +562,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
     // Normal submit (new load or non-material changes to delivered load)
     try {
-      const result = onSubmit(formData) as unknown;
+      const result = onSubmit(submission()) as unknown;
       if (result && typeof (result as Promise<unknown>).then === 'function') {
         void (result as Promise<unknown>).then(() => onClose()).catch(() => {
           /* parent shows error; keep modal open */
@@ -526,7 +586,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     // The reason will be passed to the updateLoad function which logs it
     try {
       const result = onSubmit({
-        ...formData,
+        ...submission(),
         adjustmentReason: adjustmentReason.trim(),
       } as NewLoadInput & { adjustmentReason: string }) as unknown;
       setShowAdjustmentModal(false);
@@ -544,7 +604,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
     }
   };
 
-  const requestClose = () => {
+  const isFormDirty = (): boolean => {
     // Compare only editable form fields to avoid false dirty prompts from lock/invoice metadata
     const keys = Object.keys(initialState) as Array<keyof typeof formData>;
     const snapshot = (src: Record<string, unknown>) => {
@@ -555,14 +615,30 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
       delete out.documents;
       return out;
     };
+    // A new load fills in the default factoring company by itself; that is not a user edit.
+    const defaultFc = initialState.isFactored ? factoringCompanies[0] : undefined;
+    const newLoadBaseline = defaultFc
+      ? {
+          ...initialState,
+          factoringCompanyId: defaultFc.id,
+          factoringCompanyName: defaultFc.name,
+          factoringFeePercent: defaultFc.feePercentage || companyProfile.factoringFeePercent || 2.5,
+        }
+      : initialState;
     const baseline = editingLoad
       ? snapshot(editingLoad as unknown as Record<string, unknown>)
-      : snapshot(initialState as unknown as Record<string, unknown>);
+      : snapshot(newLoadBaseline as unknown as Record<string, unknown>);
     const current = snapshot(formData as unknown as Record<string, unknown>);
-    const dirty = JSON.stringify(current) !== JSON.stringify(baseline);
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    return JSON.stringify(current) !== JSON.stringify(baseline);
+  };
+  isDirtyRef.current = isFormDirty;
+
+  const requestClose = () => {
+    if (isFormDirty() && !window.confirm('Discard unsaved changes?')) return;
     onClose();
   };
+
+  requestCloseRef.current = requestClose;
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -680,6 +756,10 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
       onClick={handleBackdropClick}
     >
       <div
+        ref={loadDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingLoad ? 'Edit Load' : 'Add Load'}
         className="bg-white rounded-xl md:rounded-xl shadow-xl w-full max-w-2xl mx-4 md:mx-4 overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] md:max-h-[90vh] h-full md:h-auto"
         onClick={(e) => e.stopPropagation()}
       >
@@ -698,14 +778,15 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
             <FileText className="w-5 h-5 text-blue-600 flex-shrink-0" />
             <div className="text-sm">
               <span className="font-medium text-blue-800">This load is delivered.</span>
-              <span className="text-blue-700"> All changes are allowed — you'll just need to provide a reason.</span>
+              <span className="text-blue-700"> All changes are allowed - you'll just need to provide a reason.</span>
             </div>
           </div>
         )}
 
         {/* Form Scrollable Area */}
         <div className="overflow-y-auto p-6">
-          <form id="add-load-form" onSubmit={handleSubmit} className="space-y-6">
+          <form id="add-load-form" onSubmit={handleSubmit} noValidate className="space-y-6">
+            <FormErrorSummary errors={fieldErrors} />
 
             {/* Section: Route */}
             <div className="space-y-4">
@@ -733,44 +814,44 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Origin City</label>
-                  <input required name="originCity" value={formData.originCity} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Columbus" />
+                  <label htmlFor="load-originCity" className="text-xs font-medium text-slate-600">Origin City</label>
+                  <input id="load-originCity" required name="originCity" value={formData.originCity} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Columbus" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Origin State</label>
-                  <input required name="originState" value={formData.originState} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all uppercase" placeholder="OH" maxLength={2} />
+                  <label htmlFor="load-originState" className="text-xs font-medium text-slate-600">Origin State</label>
+                  <input id="load-originState" required name="originState" value={formData.originState} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all uppercase" placeholder="OH" maxLength={2} />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Destination City</label>
-                  <input required name="destCity" value={formData.destCity} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Chicago" />
+                  <label htmlFor="load-destCity" className="text-xs font-medium text-slate-600">Destination City</label>
+                  <input id="load-destCity" required name="destCity" value={formData.destCity} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Chicago" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Destination State</label>
-                  <input required name="destState" value={formData.destState} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all uppercase" placeholder="IL" maxLength={2} />
+                  <label htmlFor="load-destState" className="text-xs font-medium text-slate-600">Destination State</label>
+                  <input id="load-destState" required name="destState" value={formData.destState} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all uppercase" placeholder="IL" maxLength={2} />
                 </div>
               </div>
 
               {/* BOL/PO Numbers */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4 pt-4 border-t border-slate-100">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">BOL Number</label>
-                  <input name="bolNumber" value={formData.bolNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="BOL-12345" />
+                  <label htmlFor="load-bolNumber" className="text-xs font-medium text-slate-600">BOL Number</label>
+                  <input id="load-bolNumber" name="bolNumber" value={formData.bolNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="BOL-12345" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">PO Number</label>
-                  <input name="poNumber" value={formData.poNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="PO-67890" />
+                  <label htmlFor="load-poNumber" className="text-xs font-medium text-slate-600">PO Number</label>
+                  <input id="load-poNumber" name="poNumber" value={formData.poNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="PO-67890" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">POD Number</label>
-                  <input name="podNumber" value={formData.podNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="POD-11111" />
+                  <label htmlFor="load-podNumber" className="text-xs font-medium text-slate-600">POD Number</label>
+                  <input id="load-podNumber" name="podNumber" value={formData.podNumber || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="POD-11111" />
                 </div>
               </div>
 
               {/* Trailer Tracking */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Trailer</label>
-                  <select
+                  <label htmlFor="load-trailerId" className="text-xs font-medium text-slate-600">Trailer</label>
+                  <select id="load-trailerId"
                     name="trailerId"
                     value={formData.trailerId || ''}
                     onChange={(e) => {
@@ -788,17 +869,15 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                   >
                     <option value="">No Trailer (Bobtail)</option>
-                    {trailers.filter(t => t.status === 'available' || t.status === 'in_use').map(trailer => (
-                      <option key={trailer.id} value={trailer.id}>
-                        {trailer.trailerNumber || trailer.number || trailer.id} - {(trailer.type || 'trailer').replace('_', ' ')} {trailer.assignedTruckId ? '(Assigned)' : ''}
-                      </option>
+                    {buildTrailerPickerOptions(trailers, formData.trailerId).map(option => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
                     ))}
                   </select>
                   <p className="text-xs text-slate-500">Select from trailer pool or leave empty for bobtail</p>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Trailer Number (Auto-filled)</label>
-                  <input
+                  <label htmlFor="load-trailer-number-auto-filled" className="text-xs font-medium text-slate-600">Trailer Number (Auto-filled)</label>
+                  <input id="load-trailer-number-auto-filled"
                     disabled
                     value={formData.trailerNumber || 'N/A'}
                     className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed"
@@ -813,17 +892,17 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
               <h3 className="text-sm font-medium text-slate-900 border-b border-slate-100 pb-2">Financials</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Base Rate ($) *</label>
-                  <input required name="rate" value={formData.rate || ''} onChange={handleChange} type="number" step="0.01" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="0.00" />
+                  <label htmlFor="load-rate" className="text-xs font-medium text-slate-600">Base Rate ($) *</label>
+                  <input id="load-rate" required name="rate" value={formData.rate || ''} onChange={handleChange} type="number" step="0.01" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="0.00" />
                   <p className="text-xs text-slate-500">What broker pays for the haul</p>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Total Miles *</label>
-                  <input required name="miles" value={formData.miles || ''} onChange={handleChange} type="number" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="0" />
+                  <label htmlFor="load-miles" className="text-xs font-medium text-slate-600">Total Miles *</label>
+                  <input id="load-miles" required name="miles" value={formData.miles || ''} onChange={handleChange} type="number" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="0" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Rate Per Mile</label>
-                  <input disabled value={`$${rpm}`} className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium cursor-not-allowed" />
+                  <label htmlFor="load-rate-per-mile" className="text-xs font-medium text-slate-600">Rate Per Mile</label>
+                  <input id="load-rate-per-mile" disabled value={`$${rpm}`} className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium cursor-not-allowed" />
                 </div>
               </div>
 
@@ -845,8 +924,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     {formData.hasDetention && (
                       <div className="grid grid-cols-3 gap-2 ml-6">
                         <div>
-                          <label className="text-xs text-slate-500">Location</label>
-                          <select
+                          <label htmlFor="load-detentionLocation" className="text-xs text-slate-500">Location</label>
+                          <select id="load-detentionLocation"
                             name="detentionLocation"
                             value={formData.detentionLocation || ''}
                             onChange={handleChange}
@@ -858,8 +937,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           </select>
                         </div>
                         <div>
-                          <label className="text-xs text-slate-500">Hours</label>
-                          <input
+                          <label htmlFor="load-detentionHours" className="text-xs text-slate-500">Hours</label>
+                          <input id="load-detentionHours"
                             name="detentionHours"
                             type="number"
                             step="0.5"
@@ -870,8 +949,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           />
                         </div>
                         <div>
-                          <label className="text-xs text-slate-500">Rate/hr</label>
-                          <input
+                          <label htmlFor="load-detentionRate" className="text-xs text-slate-500">Rate/hr</label>
+                          <input id="load-detentionRate"
                             name="detentionRate"
                             type="number"
                             step="0.01"
@@ -882,8 +961,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           />
                         </div>
                         <div className="col-span-3">
-                          <label className="text-xs text-slate-500">Detention Amount</label>
-                          <input
+                          <label htmlFor="load-detention-amount" className="text-xs text-slate-500">Detention Amount</label>
+                          <input id="load-detention-amount"
                             disabled
                             value={`$${(formData.detentionAmount || 0).toFixed(2)}`}
                             className="w-full px-2 py-1 text-xs bg-slate-100 border border-slate-200 rounded text-slate-500 cursor-not-allowed"
@@ -908,8 +987,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     {formData.hasLayover && (
                       <div className="grid grid-cols-2 gap-2 ml-6">
                         <div>
-                          <label className="text-xs text-slate-500">Days</label>
-                          <input
+                          <label htmlFor="load-layoverDays" className="text-xs text-slate-500">Days</label>
+                          <input id="load-layoverDays"
                             name="layoverDays"
                             type="number"
                             step="0.5"
@@ -920,8 +999,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           />
                         </div>
                         <div>
-                          <label className="text-xs text-slate-500">Rate/day</label>
-                          <input
+                          <label htmlFor="load-layoverRate" className="text-xs text-slate-500">Rate/day</label>
+                          <input id="load-layoverRate"
                             name="layoverRate"
                             type="number"
                             step="0.01"
@@ -932,8 +1011,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           />
                         </div>
                         <div className="col-span-2">
-                          <label className="text-xs text-slate-500">Layover Amount</label>
-                          <input
+                          <label htmlFor="load-layover-amount" className="text-xs text-slate-500">Layover Amount</label>
+                          <input id="load-layover-amount"
                             disabled
                             value={`$${(formData.layoverAmount || 0).toFixed(2)}`}
                             className="w-full px-2 py-1 text-xs bg-slate-100 border border-slate-200 rounded text-slate-500 cursor-not-allowed"
@@ -957,8 +1036,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
                     {formData.hasLumper && (
                       <div className="ml-6">
-                        <label className="text-xs text-slate-500">Lumper Fee ($)</label>
-                        <input
+                        <label htmlFor="load-lumperFee" className="text-xs text-slate-500">Lumper Fee ($)</label>
+                        <input id="load-lumperFee"
                           name="lumperFee"
                           type="number"
                           step="0.01"
@@ -967,6 +1046,18 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-blue-500"
                           placeholder="0.00"
                         />
+                        <label htmlFor="lumperPaidBy" className="block text-xs text-slate-500 mt-2">Lumper paid by</label>
+                        <select
+                          id="lumperPaidBy"
+                          name="lumperPaidBy"
+                          value={formData.lumperPaidBy || 'company'}
+                          onChange={(e) => setFormData(prev => ({ ...prev, lumperPaidBy: e.target.value as 'driver' | 'company' | 'broker' }))}
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-blue-500"
+                        >
+                          <option value="company">Company</option>
+                          <option value="driver">Driver</option>
+                          <option value="broker">Broker</option>
+                        </select>
                         <p className="text-xs text-slate-400 mt-0.5">Lumper fee amount</p>
                       </div>
                     )}
@@ -986,8 +1077,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     {formData.hasFSC && (
                       <div className="space-y-2 ml-6">
                         <div>
-                          <label className="text-xs text-slate-500">FSC Type</label>
-                          <select
+                          <label htmlFor="load-fscType" className="text-xs text-slate-500">FSC Type</label>
+                          <select id="load-fscType"
                             name="fscType"
                             value={formData.fscType || ''}
                             onChange={handleChange}
@@ -1000,8 +1091,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           </select>
                         </div>
                         <div>
-                          <label className="text-xs text-slate-500">FSC Rate</label>
-                          <input
+                          <label htmlFor="load-fscRate" className="text-xs text-slate-500">FSC Rate</label>
+                          <input id="load-fscRate"
                             name="fscRate"
                             type="number"
                             step="0.01"
@@ -1017,8 +1108,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                           </p>
                         </div>
                         <div>
-                          <label className="text-xs text-slate-500">FSC Amount</label>
-                          <input
+                          <label htmlFor="load-fsc-amount" className="text-xs text-slate-500">FSC Amount</label>
+                          <input id="load-fsc-amount"
                             disabled
                             value={`$${(formData.fscAmount || 0).toFixed(2)}`}
                             className="w-full px-2 py-1 text-xs bg-slate-100 border border-slate-200 rounded text-slate-500 cursor-not-allowed"
@@ -1042,8 +1133,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
                     {formData.hasTONU && (
                       <div className="ml-6">
-                        <label className="text-xs text-slate-500">TONU Fee ($)</label>
-                        <input
+                        <label htmlFor="load-tonuFee" className="text-xs text-slate-500">TONU Fee ($)</label>
+                        <input id="load-tonuFee"
                           name="tonuFee"
                           type="number"
                           step="0.01"
@@ -1058,8 +1149,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </div>
                   {/* Other Accessorials */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-slate-600">Other Accessorials ($)</label>
-                    <input
+                    <label htmlFor="load-otherAccessorials" className="text-xs font-medium text-slate-600">Other Accessorials ($)</label>
+                    <input id="load-otherAccessorials"
                       name="otherAccessorials"
                       type="number"
                       step="0.01"
@@ -1070,8 +1161,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     />
                   </div>
                   <div className="space-y-2 sm:col-span-2">
-                    <label className="text-xs font-medium text-slate-600">Grand Total ($)</label>
-                    <input
+                    <label htmlFor="load-grand-total" className="text-xs font-medium text-slate-600">Grand Total ($)</label>
+                    <input id="load-grand-total"
                       disabled
                       value={`$${(formData.grandTotal || formData.rate || 0).toFixed(2)}`}
                       className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium cursor-not-allowed"
@@ -1087,8 +1178,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
               <h3 className="text-sm font-medium text-slate-900 border-b border-slate-100 pb-2">Assignment & Status</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Booked By (Dispatcher)</label>
-                  <select
+                  <label htmlFor="load-dispatcherId" className="text-xs font-medium text-slate-600">Booked By (Dispatcher)</label>
+                  <select id="load-dispatcherId"
                     name="dispatcherId"
                     value={formData.dispatcherId || ''}
                     onChange={(e) => {
@@ -1139,8 +1230,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Assign Driver</label>
-                  <select name="driverId" value={formData.driverId} onChange={handleDriverChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
+                  <label htmlFor="load-driverId" className="text-xs font-medium text-slate-600">Assign Driver</label>
+                  <select id="load-driverId" name="driverId" value={formData.driverId} onChange={handleDriverChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
                     <option value="">Select Driver...</option>
                     {drivers.length === 0 ? (
                       <option value="" disabled>No drivers available. Add drivers in Drivers page.</option>
@@ -1154,8 +1245,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Assigned Truck</label>
-                  <select
+                  <label htmlFor="load-assigned-truck" className="text-xs font-medium text-slate-600">Assigned Truck</label>
+                  <select id="load-assigned-truck"
                     value={formData.truckId || ''}
                     onChange={(e) => {
                       const truckId = e.target.value;
@@ -1173,10 +1264,10 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     {trucks.length === 0 ? (
                       <option value="" disabled>No trucks available. Add trucks in Fleet page.</option>
                     ) : (() => {
-                      const availableTrucks = trucks.filter(t => t.status === 'available' || t.status === 'in_transit');
+                      const availableTrucks = trucks.filter(t => t.status !== 'inactive' && (t.status === 'available' || t.status === 'in_transit'));
                       if (availableTrucks.length === 0) {
                         // Show all trucks if none are available, with status indicator
-                        return trucks.map(truck => (
+                        return trucks.filter(t => t.status !== 'inactive').map(truck => (
                           <option key={truck.id} value={truck.id}>
                             {truck.number} - {truck.make} {truck.model} {truck.year} ({truck.status || 'unknown'})
                           </option>
@@ -1224,17 +1315,18 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label htmlFor="load-customerName" className="text-xs font-medium text-slate-600">
                     Customer Name <span className="text-slate-400 font-normal">(Shipper/Consignee - Optional)</span>
                   </label>
-                  <input name="customerName" value={formData.customerName || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Midwest Distribution (Optional)" />
+                  <input id="load-customerName" name="customerName" value={formData.customerName || ''} onChange={handleChange} type="text" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Midwest Distribution (Optional)" />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Status</label>
-                  <select name="status" value={formData.status} onChange={handleChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
+                  <label htmlFor="load-status" className="text-xs font-medium text-slate-600">Status</label>
+                  <select id="load-status" name="status" value={formData.status} onChange={handleChange} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
                     {(editingLoad
-                      ? getAllowedLoadStatusOptions(editingLoad.status || formData.status || LoadStatus.Available)
+                      ? getAllowedLoadStatusOptions(editingLoad.status || formData.status || LoadStatus.Available, userRole ?? 'unknown')
+                        .filter(status => !tonuBillingMessage(editingLoad, status))
                       : [
                           LoadStatus.Available,
                           LoadStatus.Dispatched,
@@ -1259,8 +1351,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">Driver 2</label>
-                      <select
+                      <label htmlFor="load-driver2Id" className="text-xs font-medium text-slate-600">Driver 2</label>
+                      <select id="load-driver2Id"
                         name="driver2Id"
                         value={formData.driver2Id || ''}
                         onChange={(e) => {
@@ -1296,8 +1388,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">Driver 2 Pay Type</label>
-                      <select
+                      <label htmlFor="load-driver2PayType" className="text-xs font-medium text-slate-600">Driver 2 Pay Type</label>
+                      <select id="load-driver2PayType"
                         name="driver2PayType"
                         value={formData.driver2PayType || ''}
                         onChange={handleChange}
@@ -1311,13 +1403,13 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">
+                      <label htmlFor="load-driver2PayRate" className="text-xs font-medium text-slate-600">
                         Driver 2 Rate
                         {formData.driver2PayType === 'percentage' && ' (%)'}
                         {formData.driver2PayType === 'per_mile' && ' ($/mile)'}
                         {formData.driver2PayType === 'flat_rate' && ' ($)'}
                       </label>
-                      <input
+                      <input id="load-driver2PayRate"
                         name="driver2PayRate"
                         value={formData.driver2PayRate || ''}
                         onChange={handleChange}
@@ -1329,8 +1421,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">Driver 2 Earnings</label>
-                      <input
+                      <label htmlFor="load-driver-2-earnings" className="text-xs font-medium text-slate-600">Driver 2 Earnings</label>
+                      <input id="load-driver-2-earnings"
                         disabled
                         value={`$${(formData.driver2Earnings || 0).toFixed(2)}`}
                         className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium cursor-not-allowed"
@@ -1357,12 +1449,12 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 )}
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Pickup Date</label>
-                  <input required name="pickupDate" value={formData.pickupDate} onChange={handleChange} type="date" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" />
+                  <label htmlFor="load-pickupDate" className="text-xs font-medium text-slate-600">Pickup Date</label>
+                  <input id="load-pickupDate" required name="pickupDate" value={formData.pickupDate} onChange={handleChange} type="date" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Delivery Date</label>
-                  <input required name="deliveryDate" value={formData.deliveryDate} onChange={handleChange} type="date" min={formData.pickupDate || undefined} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" />
+                  <label htmlFor="load-deliveryDate" className="text-xs font-medium text-slate-600">Delivery Date</label>
+                  <input id="load-deliveryDate" required name="deliveryDate" value={formData.deliveryDate} onChange={handleChange} type="date" min={formData.pickupDate || undefined} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" />
                 </div>
               </div>
             </div>
@@ -1384,8 +1476,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Broker Reference #</label>
-                  <input
+                  <label htmlFor="load-brokerReference" className="text-xs font-medium text-slate-600">Broker Reference #</label>
+                  <input id="load-brokerReference"
                     name="brokerReference"
                     value={formData.brokerReference || ''}
                     onChange={handleChange}
@@ -1396,7 +1488,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
               </div>
 
-              <div className="space-y-4 pt-2 border-t border-slate-100">
+              {canSetFactoring && <div className="space-y-4 pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
@@ -1445,7 +1537,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                     )}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
 
             {/* Section: Dispatcher Commission */}
@@ -1471,8 +1563,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-slate-600">Commission Type</label>
-                    <select
+                    <label htmlFor="load-dispatcherCommissionType" className="text-xs font-medium text-slate-600">Commission Type</label>
+                    <select id="load-dispatcherCommissionType"
                       name="dispatcherCommissionType"
                       value={formData.dispatcherCommissionType || ''}
                       onChange={handleChange}
@@ -1486,8 +1578,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-slate-600">Commission Base</label>
-                    <select
+                    <label htmlFor="load-dispatcherCommissionBase" className="text-xs font-medium text-slate-600">Commission Base</label>
+                    <select id="load-dispatcherCommissionBase"
                       name="dispatcherCommissionBase"
                       value={formData.dispatcherCommissionBase || 'gross'}
                       onChange={(e) =>
@@ -1504,13 +1596,13 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-slate-600">
+                    <label htmlFor="load-dispatcherCommissionRate" className="text-xs font-medium text-slate-600">
                       Commission Rate
                       {formData.dispatcherCommissionType === 'percentage' && ' (%)'}
                       {formData.dispatcherCommissionType === 'flat_fee' && ' ($)'}
                       {formData.dispatcherCommissionType === 'per_mile' && ' ($/mile)'}
                     </label>
-                    <input
+                    <input id="load-dispatcherCommissionRate"
                       name="dispatcherCommissionRate"
                       value={formData.dispatcherCommissionRate || ''}
                       onChange={handleChange}
@@ -1522,8 +1614,8 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   </div>
 
                   <div className="space-y-2 sm:col-span-2">
-                    <label className="text-xs font-medium text-slate-600">Commission Amount ($)</label>
-                    <input
+                    <label htmlFor="load-commission-amount" className="text-xs font-medium text-slate-600">Commission Amount ($)</label>
+                    <input id="load-commission-amount"
                       disabled
                       value={`$${(formData.dispatcherCommissionAmount || 0).toFixed(2)}`}
                       className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium cursor-not-allowed"
@@ -1558,11 +1650,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="POD"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        // Refresh load data
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />
@@ -1577,10 +1667,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="BOL"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />
@@ -1595,10 +1684,9 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                       entityType="load"
                       entityId={editingLoad.id}
                       documentType="RATE_CON"
-                      existingDocuments={editingLoad.documents || []}
-                      onUploadComplete={() => {
-                        window.location.reload();
-                      }}
+                      existingDocuments={liveDocuments}
+                      onUploadComplete={refreshAfterUpload}
+                      onDocumentsChanged={refreshAfterUpload}
                       maxFileSize={10}
                       acceptedFileTypes={['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']}
                     />
@@ -1635,7 +1723,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-slate-900">Reason Required</h3>
-                  <p className="text-sm text-slate-600">This load is delivered — please provide a reason for the change</p>
+                  <p className="text-sm text-slate-600">This load is delivered - please provide a reason for the change</p>
                 </div>
               </div>
             </div>
@@ -1666,7 +1754,7 @@ const AddLoadModal: React.FC<AddLoadModalProps> = ({ isOpen, onClose, onSubmit, 
                   autoFocus
                 />
                 <p className="mt-1 text-xs text-slate-500">
-                  ✓ All changes are allowed — this is just for record-keeping.
+                  ✓ All changes are allowed - this is just for record-keeping.
                 </p>
               </div>
             </div>

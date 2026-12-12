@@ -9,7 +9,7 @@ import { autoSeedFactoringCompanies } from '../services/factoringCompanySeed';
 import { generateSearchKey, generatePrefixes } from '../services/brokerUtils';
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { generateUniqueLoadNumber } from '../services/counterService';
-import { generateShortId, generateStopId } from '../utils/idGenerator';
+import { generateRecordId, generateShortId, generateStopId } from '../utils/idGenerator';
 import { triggerLoadCreated, triggerLoadStatusChanged, triggerLoadDelivered, triggerInvoiceCreated } from '../services/workflow/workflowEngine';
 import {
   updateTask,
@@ -18,11 +18,11 @@ import {
   normalizeTenantId,
   hydrateTasksFromBackend,
 } from '../services/workflow/taskService';
-import { useAuth } from './AuthContext';
+import { useAuth, User } from './AuthContext';
 import { auditCreate, auditUpdate, auditStatusChange, auditAdjustment } from '../data/audit';
 import { validatePostDeliveryUpdates, isLoadLocked } from '../services/loadLocking';
 import { canDispatchLoad, canInvoiceLoad } from '../services/documentService';
-import { canTransitionLoadStatus } from '../services/loadLifecycle';
+import { tonuBillingMessage, canTransitionLoadStatus } from '../services/loadLifecycle';
 import {
   addPaymentToInvoice,
   allocatePaymentAcrossLoads,
@@ -34,41 +34,69 @@ import { errorHandler, ErrorSeverity } from '../services/errorHandler';
 import { sanitizeText } from '../security/sanitize';
 // Firestore persistence
 import {
+  commitSettlementTransaction,
+  commitInvoiceTransaction,
   loadLoads, loadInvoices, loadSettlements, loadEmployees, loadTrucks, loadTrailers,
   loadExpenses, loadFactoringCompanies, loadFactoringTransactions, loadBrokers, loadCustomers, loadPlannedLoads, loadTrips,
   saveLoad, saveInvoice, saveSettlement, saveEmployee, saveTruck, saveTrailer,
   saveExpense, clearExpenseFields, saveFactoringCompany, saveFactoringTransaction, saveBroker, saveCustomer, savePlannedLoad, saveTrip,
   deleteLoadWithUnlink, deleteLoad as firestoreDeleteLoad, deleteInvoice as firestoreDeleteInvoice,
-  deleteSettlement as firestoreDeleteSettlement, deleteEmployee as firestoreDeleteEmployee,
+  deleteEmployee as firestoreDeleteEmployee,
   commitParentWithLinkedLoads, deleteSettlementWithUnlink, deleteInvoiceWithUnlink,
-  clearLoadSettlementLinks,
   clearLoadInvoiceLinks,
   deleteTruck as firestoreDeleteTruck, deleteTrailer as firestoreDeleteTrailer,
   deleteExpense as firestoreDeleteExpense, deleteFactoringCompany as firestoreDeleteFactoringCompany,
   deleteFactoringTransaction as firestoreDeleteFactoringTransaction,
   deleteBroker as firestoreDeleteBroker, deleteCustomer as firestoreDeleteCustomer,
   deletePlannedLoad as firestoreDeletePlannedLoad, deleteTrip as firestoreDeleteTrip,
-  getPlannedLoad, updateDocument as firestoreUpdateDocument, batchPatchLoads,
+  getPlannedLoad, getLoadById, updateDocument as firestoreUpdateDocument, updateDocumentWithVersion, batchPatchLoads,
+  loadEmployeesForUser, loadSettlementsForUser,
   batchSave
 } from '../services/firestoreService';
+import { importExpenseOnce } from '../services/importExpenseOnce';
 import { buildDueInsuranceExpenses } from '../services/insuranceRecurrence';
+import { buildInvoiceSyncFromFactoringTx } from '../services/factoringFunding';
+import { buildAddLoadsPlan, assertSettlementMutable, canMarkSettlementPaid, nextFreeSettlementNumber } from '../services/settlementRulesT2';
+import { assertCurrentVersion, customerDeleteBlockReason, isDuplicateCustomer, CUSTOMER_DUPLICATE_MESSAGE, personDeleteBlockReason, sanitizeDriverSsn, truckDeleteBlockReason, validateLoadRate, validateNonNegative, validateTruckNumber, canMutateInvoice, recoveredExpenseIds, brokerDeleteBlockReason, trailerDeleteBlockReason, deleteThenUpdate } from '../services/dataSafety';
+import { validateInvoiceAmount, validateTripMiles } from '../services/part2T3d';
+import { grandTotalForNewLoad, grandTotalPatchForUpdate } from '../services/loadTotals';
 import {
   withDispatcherCommission,
   computeStoredDriverPayFields,
+  isTonuLoad,
+  calculateLoadGrandTotal,
+  dispatcherCommissionForUpdate,
+  driverPayForUpdate,
   getDispatcherAssignmentFields,
+  getInvoiceFeeAllocations,
+  calculateInvoiceTotal,
   getLoadRevenue,
+  resolveDefaultFactoringPercent,
+  roundFactoringFee,
 } from '../services/businessLogic';
+import { buildInvoiceLinkedLoadPatch } from '../services/invoiceLoadPatch';
+import { inferInvoiceFactoring } from '../services/invoiceFactoring';
+import { canImportAsDelivered, importedDeliveredHistory } from '../services/importDelivered';
+import { canWriteBrokers, canWriteFactoringCompanies } from '../services/seedPermissions';
 import { appendEmployeeHistory } from '../services/employeeHistory';
+import { AccessError, grantCompanyAccess } from '../services/userRoleSync';
+import type { UserRole } from '../types/tenant';
 import { claimUniqueKey, releaseUniqueKey } from '../services/uniqueKeyService';
-import { allocateStateMiles } from '../services/stateMiles';
-import { syncEmployeeAppRoleToUser } from '../services/userRoleSync';
-import { assertDeliveryOnOrAfterPickup } from '../utils/dateOnly';
+import { allocateStateMiles, stateMilesForUpdate } from '../services/stateMiles';
+import { assertDeliveryOnOrAfterPickup, defaultExpenseDate, formatLocalDate } from '../utils/dateOnly';
+import { filterLoadsBySearch } from '../services/loadSearch';
+import { notifications, saveFailMessage } from '../services/notifications';
+import { closedMonthMessage, isMonthClosed, loadMonthKey, monthKeyOf, settlementMonthKey, loadUpdateIsLocked, loadStatusChangeIsLocked, expenseUpdateIsLocked } from '../services/monthClose';
+import { useOptionalCompany } from './CompanyContext';
+import { buildLoadFeesFromPlanned } from '../services/plannedFeeConversion';
+import { assertEmptyMoveDate, buildNewTripForSave, persistNewTripWithRollback } from '../services/tripEmptyMove';
 import {
   createPlannedLoadPersisted,
   deletePlannedLoadPersisted,
   updatePlannedLoadPersisted,
 } from '../services/plannedLoadPersistence';
 import {
+  findPlanForStatus,
   resolveLinkedPlannedLoads,
   resolvePlannedLoadsForTripCascade,
 } from '../services/plannedLoadLifecycle';
@@ -77,6 +105,20 @@ import {
 const inFlightInvoiceKeys = new Set<string>();
 const inFlightPlannedDispatchIds = new Set<string>();
 const inFlightLoadNumbers = new Set<string>();
+
+function nextLoadVersion(previous?: string): string {
+  const priorMillis = Date.parse(previous || '');
+  // Two rapid edits must not share a version, even in the same millisecond.
+  return new Date(Math.max(Date.now(), (priorMillis || 0) + 1)).toISOString();
+}
+
+/** Only write explicitly edited or recalculated fields. A status change must not replay cached money or documents. */
+function changedLoadFields(before: Load, after: Load, edited: Partial<Load> = {}) {
+  const changed = Object.entries(after).filter(([key, value]) =>
+    Object.hasOwn(edited, key) || before[key as keyof Load] !== value
+  );
+  return { ...Object.fromEntries(changed), id: before.id, updatedAt: after.updatedAt };
+}
 
 function withAllocatedStateMiles<T extends Partial<Load>>(load: T): T {
   const segments = allocateStateMiles({
@@ -94,6 +136,7 @@ interface TMSContextType {
   employees: Employee[]; // New: unified employees
   drivers: Driver[]; // Legacy: filtered employees where type is driver/owner_operator
   invoices: Invoice[];
+  invoiceFeesByLoad?: ReadonlyMap<string, number>;
   settlements: Settlement[];
   trucks: Truck[];
   trailers: Trailer[];
@@ -109,6 +152,8 @@ interface TMSContextType {
   kpis: KPIMetrics;
   addLoad: (load: NewLoadInput) => Promise<void>;
   updateLoad: (id: string, load: Partial<Load>, reason?: string) => Promise<void>;
+  /** Re-read one load from the database (after a document upload) without a page reload. */
+  refreshLoad?: (id: string) => Promise<void>;
   updateLoadStatus: (id: string, newStatus: LoadStatus, statusChangeInfo: StatusChangeInfo) => Promise<void>;
   deleteLoad: (id: string, force?: boolean) => Promise<void>;
   addEmployee: (employee: NewEmployeeInput) => Promise<void>;
@@ -128,7 +173,7 @@ interface TMSContextType {
   markLoadsFunded: (
     items: Array<{ loadId: string; patch: Partial<Load> }>
   ) => Promise<{ fundedIds: string[]; failed: Array<{ loadId: string; error: string }> }>;
-  updateInvoice: (id: string, invoice: Partial<Invoice>) => void;
+  updateInvoice: (id: string, invoice: Partial<Invoice>) => Promise<boolean>;
   deleteInvoice: (id: string, force?: boolean) => void;
   recordInvoicePayment: (
     invoiceId: string,
@@ -136,9 +181,11 @@ interface TMSContextType {
   ) => Promise<Invoice>;
   addSettlement: (
     settlement: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ) => Promise<string>;
   updateSettlement: (id: string, settlement: Partial<Settlement>) => void;
+  markSettlementPaid: (id: string) => void;
+  addLoadsToSettlement: (settlementId: string, loadIds: string[]) => Promise<void>;
   deleteSettlement: (id: string, force?: boolean) => void;
   addExpense: (expense: NewExpenseInput) => Promise<void>;
   updateExpense: (id: string, expense: Partial<Expense> & {
@@ -185,11 +232,27 @@ interface TMSContextType {
   clearPendingDispatchLoadIds: () => void;
 }
 
+class CollectionReadError extends Error {}
+
+async function loadOrReport<T>(promise: Promise<T[]>, name: string): Promise<T[]> {
+  try {
+    return await promise;
+  } catch {
+    // Only display the known collection name, never raw database errors.
+    throw new CollectionReadError(`Could not load ${name}.`);
+  }
+}
+
 const TMSContext = createContext<TMSContextType | undefined>(undefined);
 
 interface TMSProviderProps {
   children: ReactNode;
   tenantId: string | null;
+}
+
+/** A payment date as YYYY-MM-DD: a date-only value as it is, a timestamp in local time. */
+function paidDateOnly(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : formatLocalDate(new Date(value));
 }
 
 export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) => {
@@ -239,13 +302,15 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
           throw new Error('TMS not ready');
         },
         markLoadsFunded: async () => ({ fundedIds: [], failed: [] }),
-        updateInvoice: () => { },
+        updateInvoice: async () => false,
         deleteInvoice: () => { },
         recordInvoicePayment: async () => {
           throw new Error('TMS not ready');
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        markSettlementPaid: () => { },
+        addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
         updateExpense: async () => { },
@@ -288,22 +353,39 @@ export const TMSProvider: React.FC<TMSProviderProps> = ({ children, tenantId }) 
   }
 
   return (
-    <TMSProviderInner tenantId={tenantId}>
+    <TMSProviderInner key={tenantId} tenantId={tenantId}>
       {children}
     </TMSProviderInner>
   );
 };
 
 const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({ children, tenantId }) => {
+  const companyProfile = useOptionalCompany()?.companyProfile;
   // Get current user from Firebase Auth for tracking changes
-  const { user: authUser } = useAuth();
+  const { user: authUser, logout } = useAuth();
 
   // Initialize state with empty arrays (will be loaded from Firestore)
   const [loads, setLoads] = useState<Load[]>([]);
   const loadsRef = React.useRef<Load[]>([]);
   loadsRef.current = loads;
+
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  // One message per refusal: shown here, and marked so page catches do not show it again.
+  const guardClosedMonth = (key: string | null) => {
+    if (!isMonthClosed(companyProfile, key)) return;
+    const message = closedMonthMessage(key!);
+    notifications.error(message);
+    const error = new Error(message) as Error & { userNotified?: boolean };
+    error.userNotified = true;
+    throw error;
+  };
+  /** For functions that return nothing: true (and the message shown) when the month is closed. */
+  const closedMonthBlocks = (key: string | null): boolean => {
+    try { guardClosedMonth(key); return false; } catch { return true; }
+  };
+  const invoicesRef = React.useRef<Invoice[]>([]);
+  invoicesRef.current = invoices;
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [trailers, setTrailers] = useState<Trailer[]>([]);
@@ -316,7 +398,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const [trips, setTrips] = useState<Trip[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [, setIsDataLoaded] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [pendingDispatchLoadIds, setPendingDispatchLoadIds] = useState<string[]>([]);
 
   // Helper to clear pending dispatch load IDs
@@ -335,6 +419,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         console.log(`[TMSContext] Loading data from Firestore for tenant: ${tenantId}`);
       }
       setIsDataLoaded(false);
+      setReadError(null);
 
       try {
         // Load all collections in parallel
@@ -353,26 +438,40 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           plannedLoadsData,
           tripsData
         ] = await Promise.all([
-          loadLoads(tenantId),
-          loadEmployees(tenantId),
-          loadInvoices(tenantId),
-          loadSettlements(tenantId),
-          loadTrucks(tenantId),
-          loadTrailers(tenantId),
-          loadExpenses(tenantId),
-          loadFactoringCompanies(tenantId),
-          loadFactoringTransactions(tenantId),
-          loadBrokers(tenantId),
-          loadCustomers(tenantId),
-          loadPlannedLoads(tenantId),
-          loadTrips(tenantId)
+          loadOrReport(loadLoads(tenantId), 'loads'),
+          loadOrReport(loadEmployeesForUser(tenantId, authUser?.role, authUser?.uid), 'employees'),
+          loadOrReport(loadInvoices(tenantId), 'invoices'),
+          loadOrReport(loadSettlementsForUser(tenantId, authUser?.role, authUser?.uid), 'settlements'),
+          loadOrReport(loadTrucks(tenantId), 'trucks'),
+          loadOrReport(loadTrailers(tenantId), 'trailers'),
+          loadOrReport(loadExpenses(tenantId), 'expenses'),
+          loadOrReport(loadFactoringCompanies(tenantId), 'factoring companies'),
+          loadOrReport(loadFactoringTransactions(tenantId), 'factoring transactions'),
+          loadOrReport(loadBrokers(tenantId), 'brokers'),
+          loadOrReport(loadCustomers(tenantId), 'customers'),
+          loadOrReport(loadPlannedLoads(tenantId), 'planned loads'),
+          loadOrReport(loadTrips(tenantId), 'trips')
         ]);
 
         if (!isMounted) return;
 
         // Set all state
-        setLoads(loadsData);
-        setEmployees(employeesData);
+        const ownEmployee = employeesData.find(e => e.linkedUserId === authUser?.uid);
+        const visibleLoads = (authUser?.role === 'driver' || authUser?.role === 'viewer')
+          ? loadsData.filter(l => l.driverId && l.driverId === ownEmployee?.id)
+          : loadsData;
+        setLoads(visibleLoads);
+        const legacySsn = employeesData.filter(e => !!e.ssn);
+        if (legacySsn.length) {
+          const cleaned = employeesData.map(e => e.ssn ? sanitizeDriverSsn(e as Driver) : e);
+          setEmployees(cleaned);
+          legacySsn.forEach(e => {
+            const safe = sanitizeDriverSsn(e as Driver);
+            saveEmployee(tenantId, safe as Employee).catch(error => console.error('SSN cleanup failed', error));
+          });
+        } else {
+          setEmployees(employeesData);
+        }
         setInvoices(invoicesData);
         setSettlements(settlementsData);
         setTrucks(trucksData);
@@ -384,14 +483,15 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         setCustomers(customersData);
         setPlannedLoads(plannedLoadsData);
         setTrips(tripsData);
+        setIsDataLoaded(true);
 
         // Auto-seed brokers if empty
         if (brokersData.length === 0) {
           try {
             const seededBrokers = autoSeedBrokers(tenantId);
             setBrokers(seededBrokers);
-            // Save seeded brokers to Firestore
-            await batchSave(tenantId, 'brokers', seededBrokers);
+            // Save seeded brokers only for roles the rules allow
+            if (canWriteBrokers(authUser?.role)) await batchSave(tenantId, 'brokers', seededBrokers);
           } catch (error) {
             console.warn('Could not auto-seed brokers:', error);
           }
@@ -402,8 +502,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           try {
             const seededFC = autoSeedFactoringCompanies(tenantId);
             setFactoringCompanies(seededFC);
-            // Save seeded factoring companies to Firestore
-            await batchSave(tenantId, 'factoringCompanies', seededFC);
+            // Save seeded factoring companies only for roles the rules allow
+            if (canWriteFactoringCompanies(authUser?.role)) await batchSave(tenantId, 'factoringCompanies', seededFC);
           } catch (error) {
             console.warn('Could not auto-seed factoring companies:', error);
           }
@@ -434,14 +534,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           console.warn('Error loading tasks:', error);
         }
 
-        setIsDataLoaded(true);
         if (import.meta.env.DEV) {
           console.log(`[TMSContext] Data loaded successfully for tenant: ${tenantId}`);
         }
 
       } catch (error) {
-        console.error('[TMSContext] Error loading data from Firestore:', error);
-        setIsDataLoaded(true); // Set to true even on error to prevent infinite loading
+        if (!isMounted) return;
+        setIsDataLoaded(false);
+        setReadError(error instanceof CollectionReadError ? error.message : 'Could not load company data.');
       }
     };
 
@@ -450,7 +550,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return () => {
       isMounted = false;
     };
-  }, [tenantId]);
+  }, [tenantId, authUser?.uid, authUser?.role, readAttempt]);
 
   // Computed: Drivers (filtered employees)
   const drivers = useMemo(() => {
@@ -565,7 +665,54 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     );
   };
 
+  /** A load that just became TONU re-stores driver pay as the TONU fee, not linehaul pay. */
+  const tonuStoredPayPatch = (oldLoad: Load, next: Load): Partial<Load> => {
+    if (isTonuLoad(oldLoad) || !isTonuLoad(next) || !next.driverId) return {};
+    if (!(Number(oldLoad.driverTotalGross) > 0 || Number(oldLoad.driverBasePay) > 0)) return {};
+    const driver = drivers.find(d => d.id === next.driverId);
+    return driver ? computeStoredDriverPayFields(next, driver) : {};
+  };
+
+  /** Owner rule: when a load becomes TONU it bills only the TONU fee plus detention and layover. */
+  const tonuBillPatch = (oldLoad: Load, next: Load): Partial<Load> => {
+    if (isTonuLoad(oldLoad) || !isTonuLoad(next)) return {};
+    return { grandTotal: calculateLoadGrandTotal(next) };
+  };
+
+  /**
+   * A new driver on a load brings their own truck and pay, unless the change
+   * already set them (the Edit Load form does).
+   */
+  const driverChangePatch = (oldLoad: Load, updates: Partial<Load>): Partial<Load> => {
+    if (!updates.driverId || updates.driverId === oldLoad.driverId) return {};
+    const driver = drivers.find(d => d.id === updates.driverId);
+    if (!driver) return {};
+    const patch: Partial<Load> = {};
+    if (updates.truckId === undefined) {
+      const truckId = driver.truckId || driver.currentTruckId || '';
+      const truck = truckId ? trucks.find(t => t.id === truckId) : undefined;
+      if (truck) {
+        patch.truckId = truck.id;
+        patch.truckNumber = truck.truckNumber || truck.number;
+      }
+    }
+    const hadStoredPay = Number(oldLoad.driverTotalGross) > 0 || Number(oldLoad.driverBasePay) > 0;
+    if (hadStoredPay && updates.driverTotalGross === undefined && updates.driverBasePay === undefined) {
+      Object.assign(patch, computeStoredDriverPayFields({ ...oldLoad, ...updates } as Load, driver));
+    }
+    return patch;
+  };
+
   const addLoad = async (input: NewLoadInput) => {
+    guardClosedMonth(monthKeyOf(input.deliveryDate || input.pickupDate));
+    const rateCheck = validateLoadRate(input.rate, String(input.status));
+    if (!rateCheck.ok) throw new Error(rateCheck.error);
+    for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
+      if (input[key] !== undefined) {
+        const check = validateNonNegative(input[key], label);
+        if (!check.ok) throw new Error(check.error);
+      }
+    }
     // Sanitize user input before saving
     const sanitizedInput = sanitizeLoadInput(input) as NewLoadInput;
     const dispatcher = sanitizedInput.dispatcherId
@@ -589,7 +736,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       LoadStatus.InTransit,
     ]);
     const requestedStatus = (sanitizedInput.status || LoadStatus.Available) as LoadStatus;
-    if (!allowedCreateStatuses.has(requestedStatus)) {
+    const adminImportedDelivered = canImportAsDelivered(authUser?.role, requestedStatus, sanitizedInput.importedAsDelivered);
+    if (!allowedCreateStatuses.has(requestedStatus) && !adminImportedDelivered) {
       throw new Error(
         `Cannot create a load as "${requestedStatus}". Start as Available, Dispatched, or In Transit, then advance through the lifecycle with Rate Con / POD.`
       );
@@ -616,7 +764,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
     inFlightLoadNumbers.add(loadKey);
 
-    const newLoadId = generateShortId();
+    const newLoadId = generateRecordId();
     try {
       await claimUniqueKey({
         tenantId: tid,
@@ -632,6 +780,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const newLoad: Load = withAllocatedStateMiles({
       ...sanitizedInput,
       ...withCommission,
+      grandTotal: grandTotalForNewLoad(sanitizedInput),
       id: newLoadId,
       status: requestedStatus,
       loadNumber,
@@ -641,7 +790,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         : sanitizedInput.factoringStatus,
       factoredDate: sanitizedInput.isFactored ? undefined : sanitizedInput.factoredDate,
       createdAt: new Date().toISOString(),
+      updatedAt: nextLoadVersion(),
       createdBy: authUser?.uid || 'system',
+      userId: employees.find(e => e.id === sanitizedInput.driverId)?.linkedUserId,
+      importedAsDelivered: adminImportedDelivered || undefined,
+      statusHistory: adminImportedDelivered ? importedDeliveredHistory(new Date().toISOString(), authUser?.displayName || authUser?.email || 'system', authUser?.uid) : undefined,
     } as Load);
 
     // Optimistic Update - add to state immediately
@@ -711,9 +864,32 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const updateLoad = async (id: string, updates: Partial<Load>, reason?: string): Promise<void> => {
+    const guardLoad = loads.find(l => l.id === id);
+    // Billing, payment, funding, settlement links and documents stay allowed in a closed month.
+    if (guardLoad && loadUpdateIsLocked(guardLoad, updates)) {
+      try {
+        guardClosedMonth(loadMonthKey(guardLoad));
+        if (updates.deliveryDate || updates.pickupDate) guardClosedMonth(monthKeyOf(updates.deliveryDate || updates.pickupDate));
+      } catch (error) { return Promise.reject(error); }
+    }
     const oldLoad = loads.find(l => l.id === id);
-    if (!oldLoad) {
-      return Promise.reject(new Error('Load not found'));
+    if (!oldLoad) return Promise.reject(new Error('Load not found'));
+    const expectedVersion = Object.hasOwn(updates, 'updatedAt') ? updates.updatedAt : oldLoad.updatedAt;
+    assertCurrentVersion(oldLoad.updatedAt ?? '', expectedVersion ?? '');
+    // Owner rule: a load becomes TONU only with a TONU fee.
+    if (updates.status === LoadStatus.TONU && oldLoad.status !== LoadStatus.TONU) {
+      const fee = updates.tonuFee !== undefined ? updates.tonuFee : oldLoad.tonuFee;
+      if (!(Number(fee) > 0)) return Promise.reject(new Error('Enter the TONU fee first'));
+    }
+    if (updates.rate !== undefined) {
+      const rateCheck = validateLoadRate(updates.rate, String(updates.status || oldLoad.status));
+      if (!rateCheck.ok) return Promise.reject(new Error(rateCheck.error));
+    }
+    for (const [key, label] of [['miles', 'Miles'], ['detentionAmount', 'Detention'], ['lumperAmount', 'Lumper'], ['lumperFee', 'Lumper']] as const) {
+      if (updates[key] !== undefined) {
+        const check = validateNonNegative(updates[key], label);
+        if (!check.ok) return Promise.reject(new Error(check.error));
+      }
     }
 
     // Sanitize user input in updates before processing
@@ -761,20 +937,21 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       sanitizedUpdates.stateMiles != null
     ) {
       const mergedForMiles = { ...oldLoad, ...sanitizedUpdates };
-      Object.assign(
-        sanitizedUpdates,
-        withAllocatedStateMiles({
-          originState: mergedForMiles.originState,
-          destState: mergedForMiles.destState,
-          miles: mergedForMiles.miles,
-          stateMiles: sanitizedUpdates.stateMiles ?? mergedForMiles.stateMiles,
-        })
-      );
+      // An unchanged old split must follow new miles/route (IRP/IFTA).
+      const segments = stateMilesForUpdate(oldLoad, sanitizedUpdates);
+      Object.assign(sanitizedUpdates, {
+        originState: mergedForMiles.originState,
+        destState: mergedForMiles.destState,
+        miles: mergedForMiles.miles,
+        ...(segments.length > 0 ? { stateMiles: segments } : {}),
+      });
     }
 
     // Document / assignment / legal lifecycle guards for status transitions
     if (sanitizedUpdates.status && sanitizedUpdates.status !== oldLoad.status) {
-      const transition = canTransitionLoadStatus(oldLoad.status, sanitizedUpdates.status);
+      const billingError = tonuBillingMessage(oldLoad, sanitizedUpdates.status);
+      if (billingError) throw new Error(billingError);
+      const transition = canTransitionLoadStatus(oldLoad.status, sanitizedUpdates.status, authUser?.role || 'unknown');
       if (!transition.ok) {
         return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
       }
@@ -844,7 +1021,10 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         const oldValue = (oldLoad as any)[key];
         const newValue = (sanitizedUpdates as any)[key];
 
-        // Only log if value actually changed
+        // Only log if value actually changed. A missing value and an empty
+        // form field ('' or null) are the same, not a change.
+        const isBlank = (v: unknown) => v === undefined || v === null || v === '';
+        if (isBlank(oldValue) && isBlank(newValue)) return;
         if (oldValue !== newValue && JSON.stringify(oldValue) !== JSON.stringify(newValue)) {
           adjustmentEntries.push({
             id: generateStopId(),
@@ -873,13 +1053,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const dispatcher = nextDispatcherId
       ? employees.find(e => e.id === nextDispatcherId)
       : null;
-    const commissionPatch =
-      sanitizedUpdates.dispatcherId ||
-      sanitizedUpdates.dispatcherCommissionType ||
-      sanitizedUpdates.dispatcherCommissionRate !== undefined ||
-      (!oldLoad.dispatcherCommissionAmount && nextDispatcherId)
-        ? withDispatcherCommission({ ...oldLoad, ...sanitizedUpdates }, dispatcher)
-        : {};
+    // Commission follows the load: new money, miles, status or dispatcher means a new amount.
+    const commissionPatch = {
+      ...(sanitizedUpdates.dispatcherId && dispatcher ? { dispatcherName: getDispatcherAssignmentFields(dispatcher).dispatcherName } : {}),
+      ...dispatcherCommissionForUpdate(oldLoad, sanitizedUpdates, dispatcher),
+    };
 
     // Append statusHistory when status changes via generic edit (same trail as updateLoadStatus)
     let statusHistory = oldLoad.statusHistory || [];
@@ -900,7 +1078,16 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updatedLoad = {
       ...oldLoad,
       ...sanitizedUpdates,
+      ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
+      ...driverChangePatch(oldLoad, sanitizedUpdates),
       ...commissionPatch,
+      ...tonuStoredPayPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
+      ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load),
+      // Stored driver pay follows the load (new driver, money, miles or status).
+      ...driverPayForUpdate(oldLoad, sanitizedUpdates, {
+        ...oldLoad, ...sanitizedUpdates, ...grandTotalPatchForUpdate(oldLoad, sanitizedUpdates),
+        ...tonuBillPatch(oldLoad, { ...oldLoad, ...sanitizedUpdates, statusHistory } as Load), statusHistory,
+      } as Load, drivers.find(d => d.id === (sanitizedUpdates.driverId ?? oldLoad.driverId))),
       statusHistory,
       adjustmentLog: adjustmentEntries.length > 0 ? newAdjustmentLog : oldLoad.adjustmentLog,
       isLocked: shouldLock
@@ -909,7 +1096,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       lockedAt: shouldLock
         ? new Date().toISOString()
         : (sanitizedUpdates.isLocked === false ? undefined : oldLoad.lockedAt),
-      updatedAt: new Date().toISOString()
+      updatedAt: nextLoadVersion(oldLoad.updatedAt)
     };
 
     // Optimistic Update
@@ -917,7 +1104,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await saveLoad(tenantId || 'default', updatedLoad);
+      await updateDocumentWithVersion(
+        tenantId || 'default', 'loads', changedLoadFields(oldLoad, updatedLoad, sanitizedUpdates), expectedVersion
+      );
 
       // Audit logging (non-blocking)
       try {
@@ -1007,16 +1196,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         if (linkedInvoice) {
           const linkedLoadIds = linkedInvoice.loadIds || (linkedInvoice.loadId ? [linkedInvoice.loadId] : []);
-          let newAmount = 0;
-
-          linkedLoadIds.forEach(loadId => {
-            const linkedLoad = loadId === id
-              ? updatedLoad
-              : loads.find(l => l.id === loadId);
-            if (linkedLoad) {
-              newAmount += linkedLoad.grandTotal || linkedLoad.rate || 0;
-            }
-          });
+          const linkedLoads = loads.filter(l => linkedLoadIds.includes(l.id))
+            .map(l => l.id === id ? updatedLoad : l);
+          const newAmount = calculateInvoiceTotal(linkedLoads);
 
           const invoiceUpdates: Partial<Invoice> = {
             amount: newAmount,
@@ -1043,12 +1225,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
       // AUTO-SYNC: Update associated PlannedLoad status when Load status changes (TruckingOffice workflow)
       if (sanitizedUpdates.status && sanitizedUpdates.status !== oldLoad.status) {
-        // Find PlannedLoad linked to this Load (via tripId or loadNumber match)
-        const linkedPlannedLoad = plannedLoads.find(pl =>
-          pl.tripId === updatedLoad.tripId ||
-          pl.customLoadNumber === updatedLoad.loadNumber ||
-          pl.systemLoadNumber === updatedLoad.loadNumber
-        );
+        const linkedPlannedLoad = findPlanForStatus(updatedLoad, plannedLoads);
 
         if (linkedPlannedLoad) {
           // Map LoadStatus to PlannedLoadStatus and currentStep
@@ -1088,6 +1265,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (error) {
       // Rollback optimistic update
       setLoads(prev => prev.map(load => load.id === id ? oldLoad : load));
+      // One message with the real reason (for example "changed by someone else"),
+      // marked as shown so the page does not show it again.
+      const alreadyShown = !!(error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified);
+      if (!alreadyShown) notifications.error(saveFailMessage(error, 'Failed to save load.'));
+      if (error && typeof error === 'object') (error as { userNotified?: boolean }).userNotified = true;
 
       errorHandler.handle(
         error,
@@ -1097,7 +1279,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           userId: authUser?.uid,
           metadata: { loadId: id, loadNumber: oldLoad.loadNumber },
         },
-        { severity: ErrorSeverity.HIGH }
+        { severity: ErrorSeverity.HIGH, notifyUser: false }
       );
 
       throw error;
@@ -1112,15 +1294,25 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
    * @param newStatus - New status to set
    * @param statusChangeInfo - Required info: changedByName, changedByRole, optional note
    */
+  const refreshLoad = async (id: string): Promise<void> => {
+    const fresh = await getLoadById(tenantId || 'default', id);
+    if (!fresh) throw new Error('Load not found.');
+    setLoads(prev => prev.map(l => l.id === id ? fresh : l));
+  };
+
   const updateLoadStatus = async (
     id: string,
     newStatus: LoadStatus,
     statusChangeInfo: StatusChangeInfo
   ): Promise<void> => {
+    if (loadStatusChangeIsLocked(newStatus)) {
+      try { guardClosedMonth(loadMonthKey(loads.find(l => l.id === id) || {})); } catch (error) { return Promise.reject(error); }
+    }
     const load = loads.find(l => l.id === id);
     if (!load) {
       return Promise.reject(new Error('Load not found'));
     }
+    if (newStatus === LoadStatus.TONU && !(Number(load.tonuFee) > 0)) return Promise.reject(new Error('Enter the TONU fee first'));
 
     // Validate required fields
     if (!statusChangeInfo.changedByName || statusChangeInfo.changedByName.trim() === '') {
@@ -1131,7 +1323,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       return Promise.reject(new Error('Role (admin/dispatcher/driver/viewer) is required'));
     }
 
-    const transition = canTransitionLoadStatus(load.status, newStatus);
+    const billingError = tonuBillingMessage(load, newStatus);
+    if (billingError) throw new Error(billingError);
+    const transition = canTransitionLoadStatus(load.status, newStatus, authUser?.role || 'unknown');
     if (!transition.ok) {
       return Promise.reject(new Error(transition.reason || 'Illegal status transition'));
     }
@@ -1175,7 +1369,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const updates: Partial<Load> = {
       status: newStatus,
       statusHistory: updatedStatusHistory,
-      updatedAt: now,
+      updatedAt: nextLoadVersion(load.updatedAt),
       changedBy: statusChangeInfo.changedByName.trim(),
     };
 
@@ -1184,6 +1378,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updates.isLocked = true;
       updates.lockedAt = now;
     }
+
+    Object.assign(updates, tonuStoredPayPatch(load, { ...load, ...updates } as Load));
+    Object.assign(updates, tonuBillPatch(load, { ...load, ...updates } as Load));
+    // A status change (for example to TONU) can change pay and commission: keep the stored amounts right.
+    Object.assign(updates, driverPayForUpdate(load, { status: newStatus }, { ...load, ...updates } as Load, drivers.find(d => d.id === load.driverId)));
+    Object.assign(updates, dispatcherCommissionForUpdate(load, { status: newStatus, ...(updates.grandTotal !== undefined ? { grandTotal: updates.grandTotal } : {}) }, employees.find(e => e.id === load.dispatcherId)));
 
     // Log the status change
     logger.info('[TMSContext] Load status changed', {
@@ -1204,7 +1404,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     try {
       // Save to Firestore
-      await saveLoad(tenantId || 'default', updatedLoad);
+      await updateDocumentWithVersion(
+        tenantId || 'default', 'loads', changedLoadFields(load, updatedLoad), load.updatedAt
+      );
 
       // Audit logging
       try {
@@ -1282,6 +1484,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const deleteLoad = async (id: string, _force: boolean = false) => {
+    const statusLoad = loads.find(l => l.id === id);
+    guardClosedMonth(loadMonthKey(statusLoad || {}));
     const load = loads.find(l => l.id === id);
     if (!load) return;
 
@@ -1434,10 +1638,38 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   // Employee functions
+  /**
+   * R2b-2: an admin who saves an employee with an email and App Role gives that person
+   * sign-in access to this company with that role, and the login is linked to the employee.
+   * The employee is saved either way; if the person has not signed in yet, say so.
+   */
+  const syncEmployeeAccess = (emp: Employee, previous?: Employee) => {
+    if (authUser?.role !== 'admin' || !authUser.uid || !tenantId) return;
+    if (!emp.email || !emp.appRole) return;
+    if (previous && previous.email === emp.email && previous.appRole === emp.appRole && previous.linkedUserId) return;
+    grantCompanyAccess({
+      tenantId, email: emp.email, uid: emp.linkedUserId, role: emp.appRole as UserRole, actorUid: authUser.uid,
+    }).then(uid => {
+      if (uid === emp.linkedUserId) return;
+      const linked = { ...emp, linkedUserId: uid };
+      setEmployees(prev => prev.map(e => (e.id === emp.id ? { ...e, linkedUserId: uid } : e)));
+      saveEmployee(tenantId, linked).catch(e => console.error('Failed to link employee login:', e));
+    }).catch(e => {
+      notifications.warning(e instanceof AccessError ? e.message : 'Saved, but sign-in access could not be updated. Try again from Company access.');
+    });
+  };
+
   const addEmployee = async (input: NewEmployeeInput): Promise<void> => {
+    for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
+      const value = (input.payment as Record<string, unknown> | undefined)?.[key];
+      if (value !== undefined) {
+        const check = validateNonNegative(value, label);
+        if (!check.ok) { alert(check.error); return; }
+      }
+    }
     const newEmployee: Employee = {
-      ...input,
-      id: generateShortId(),
+      ...sanitizeDriverSsn(input as Driver),
+      id: generateRecordId(),
       employeeNumber: input.employeeNumber || input.driverNumber || `EMP-${employees.length + 101}`,
       employeeType: input.employeeType || 'driver', // Default to driver if not specified
       // Set legacy type field based on employeeType
@@ -1452,28 +1684,25 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setEmployees(previous);
       console.error('Failed to save employee:', e);
+      alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save employee');
     }
-    // Sync appRole → Auth user when email matches
-    if (newEmployee.email && newEmployee.appRole) {
-      syncEmployeeAppRoleToUser({
-        email: newEmployee.email,
-        appRole: newEmployee.appRole,
-        linkedUserId: newEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid) return;
-        const linked = { ...newEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === newEmployee.id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
+    syncEmployeeAccess(newEmployee);
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
-
-    const history = appendEmployeeHistory(employee, updates, authUser?.email || authUser?.uid);
+    try { assertCurrentVersion(employee.updatedAt, updates.updatedAt); } catch (error) { alert((error as Error).message); return; }
+    for (const [key, label] of [['perMileRate', 'Per-mile rate'], ['percentage', 'Pay percentage'], ['flatRate', 'Flat rate'], ['weeklyInsurance', 'Weekly insurance']] as const) {
+      const value = (updates.payment as Record<string, unknown> | undefined)?.[key];
+      if (value !== undefined) {
+        const check = validateNonNegative(value, label);
+        if (!check.ok) { alert(check.error); return; }
+      }
+    }
+    const safeUpdates = sanitizeDriverSsn(updates as Driver);
+    const history = appendEmployeeHistory(employee, safeUpdates as Partial<Employee>, authUser?.email || authUser?.uid);
     const statusPatch: Partial<Employee> = {};
     if (updates.status && updates.status !== 'active' && employee.status === 'active') {
       statusPatch.deactivatedAt = new Date().toISOString();
@@ -1484,7 +1713,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const updatedEmployee: Employee = {
       ...employee,
-      ...updates,
+      ...safeUpdates,
       ...statusPatch,
       history,
       driverNumber: updates.employeeNumber || employee.employeeNumber || employee.driverNumber,
@@ -1495,30 +1724,24 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updatedAt: new Date().toISOString(),
     };
 
+    const previousEmployees = employees;
     setEmployees(prev => prev.map(emp => emp.id === id ? updatedEmployee : emp));
-    saveEmployee(tenantId || 'default', updatedEmployee).catch(e => console.error('Failed to save employee:', e));
-
-    if (
-      (updates.appRole != null || updates.email != null) &&
-      (updatedEmployee.email || updatedEmployee.linkedUserId) &&
-      updatedEmployee.appRole
-    ) {
-      syncEmployeeAppRoleToUser({
-        email: updatedEmployee.email,
-        appRole: updatedEmployee.appRole,
-        linkedUserId: updatedEmployee.linkedUserId,
-      }).then(uid => {
-        if (!uid || uid === updatedEmployee.linkedUserId) return;
-        const linked = { ...updatedEmployee, linkedUserId: uid };
-        setEmployees(prev => prev.map(e => (e.id === id ? linked : e)));
-        saveEmployee(tenantId || 'default', linked).catch(() => {});
-      });
-    }
+    saveEmployee(tenantId || 'default', updatedEmployee).catch(e => {
+      setEmployees(previousEmployees);
+      console.error('Failed to save employee:', e);
+      alert('Failed to save employee: ' + (e instanceof Error ? e.message : 'Unknown error'));
+    });
+    if (updates.appRole != null || updates.email != null) syncEmployeeAccess(updatedEmployee, employee);
   };
 
   const deleteEmployee = (id: string) => {
     const employee = employees.find(e => e.id === id);
     if (!employee) return;
+    const personReason = personDeleteBlockReason(employee, loads, settlements);
+    if (personReason) {
+      if (window.confirm(`${personReason}\n\nMark this person inactive instead?`)) updateEmployee(id, { status: 'inactive' });
+      return;
+    }
 
     const linkedLoads = loads.filter(load => load.driverId === id || load.dispatcherId === id);
     const linkedTrips = trips.filter(t => t.driverId === id || t.dispatcherId === id);
@@ -1573,11 +1796,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addTruck = async (input: NewTruckInput): Promise<string> => {
     const number = (input.number || input.truckNumber || '').trim();
+    validateTruckNumber(number, trucks);
     const newTruck: Truck = {
       ...input,
       number,
       truckNumber: number,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     const previous = trucks;
@@ -1606,51 +1830,27 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     setTrucks(prev => prev.map(t => t.id === id ? updatedTruck! : t));
     if (updatedTruck) {
-      saveTruck(tenantId || 'default', updatedTruck).catch(e => console.error('Failed to save truck:', e));
+      saveTruck(tenantId || 'default', updatedTruck).catch(e => { console.error('Failed to save truck:', e); alert('Failed to save truck: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
   const deleteTruck = (id: string) => {
     const truck = trucks.find(t => t.id === id);
     if (!truck) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.truckId === id);
-    // Check for linked drivers (drivers with this truck assigned via unitNumber)
-    const linkedDrivers = employees.filter(e => e.unitNumber === truck.truckNumber);
-
-    if (linkedLoads.length > 0 || linkedDrivers.length > 0) {
-      const loadList = linkedLoads.map(l => l.loadNumber).slice(0, 3).join(', ');
-      const driverList = linkedDrivers.map(d => `${d.firstName} ${d.lastName}`).slice(0, 3).join(', ');
-
-      let message = `Truck ${truck.truckNumber} is linked to:\n`;
-      if (linkedLoads.length > 0) {
-        message += `- ${linkedLoads.length} load(s): ${loadList}${linkedLoads.length > 3 ? '...' : ''}\n`;
-      }
-      if (linkedDrivers.length > 0) {
-        message += `- ${linkedDrivers.length} driver(s): ${driverList}${linkedDrivers.length > 3 ? '...' : ''}\n`;
-      }
-      message += '\nDeleting will unlink this truck. Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.truckId === id ? { ...load, truckId: undefined } : load
-      ));
-      // Note: Drivers are linked via unitNumber matching truckNumber, not assignedTruckId
+    const reason = truckDeleteBlockReason(truck, loads, trips);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this truck inactive instead?`)) updateTruck(id, { status: 'inactive' });
+      return;
     }
-
-    setTrucks(prev => prev.filter(truck => truck.id !== id));
-    firestoreDeleteTruck(tenantId || 'default', id).catch(e => console.error('Failed to delete truck:', e));
+    if (!window.confirm(`Permanently delete truck ${truck.number || truck.truckNumber}?`)) return;
+    setTrucks(prev => prev.filter(t => t.id !== id));
+    firestoreDeleteTruck(tenantId || 'default', id).catch(e => alert('Failed to delete truck: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
   const addTrailer = (input: NewTrailerInput): string => {
     const newTrailer: Trailer = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
     setTrailers([...trailers, newTrailer]);
@@ -1668,35 +1868,27 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const deleteTrailer = (id: string) => {
+  const deleteTrailer = async (id: string) => {
     const trailer = trailers.find(t => t.id === id);
     if (!trailer) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.trailerId === id);
-
-    if (linkedLoads.length > 0) {
-      const loadList = linkedLoads.map(l => l.loadNumber).slice(0, 5).join(', ');
-      const message =
-        `Trailer ${trailer.trailerNumber} is assigned to ${linkedLoads.length} load(s):\n` +
-        `${loadList}${linkedLoads.length > 5 ? '...' : ''}\n\n` +
-        'Deleting will unlink this trailer from these loads. Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.trailerId === id ? { ...load, trailerId: undefined } : load
-      ));
+    const reason = trailerDeleteBlockReason(trailer, loads);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this trailer inactive instead?`)) updateTrailer(id, { status: 'inactive' });
+      return;
     }
-
-    setTrailers(prev => prev.filter(trailer => trailer.id !== id));
-    firestoreDeleteTrailer(tenantId || 'default', id).catch(e => console.error('Failed to delete trailer:', e));
+    if (!window.confirm(`Permanently delete trailer ${trailer.trailerNumber}?`)) return;
+    await deleteThenUpdate(
+      () => firestoreDeleteTrailer(tenantId || 'default', id),
+      () => setTrailers(prev => prev.filter(t => t.id !== id)),
+      (e) => alert('Failed to delete trailer: ' + (e instanceof Error ? e.message : 'Unknown error'))
+    );
   };
 
   const addInvoice = async (input: Omit<Invoice, 'id'>) => {
+    guardClosedMonth(monthKeyOf(input.date));
+    input = inferInvoiceFactoring(input, loads);
+    const amountCheck = validateInvoiceAmount(input.amount);
+    if (!amountCheck.ok) throw new Error(amountCheck.error);
     // Invoice number uniqueness (case-insensitive)
     const proposedNumber = (input.invoiceNumber || '').trim();
     if (proposedNumber) {
@@ -1771,7 +1963,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             .map(id => loads.find(l => l.id === id)?.loadNumber || id)
             .join(', ');
           throw new Error(
-            `Cannot create invoice — selected load(s) are already invoiced (${nums}). ` +
+            `Cannot create invoice - selected load(s) are already invoiced (${nums}). ` +
               `Delete or unlink the existing invoice first, or pick different loads.`
           );
         }
@@ -1783,23 +1975,28 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const invoiceLoadIds = input.loadIds || (input.loadId ? [input.loadId] : []);
     let amount = input.amount || 0;
     if (invoiceLoadIds.length > 0) {
-      amount = invoiceLoadIds.reduce((sum, id) => {
-        const load = loads.find(l => l.id === id);
-        return sum + (load?.grandTotal || load?.rate || 0);
-      }, 0);
+      const selected = loads.filter(load => invoiceLoadIds.includes(load.id));
+      if (selected.length !== invoiceLoadIds.length) {
+        throw new Error('Review the selected loads. A load is missing or selected more than once.');
+      }
+      for (const load of selected.filter(isTonuLoad)) {
+        const check = canInvoiceLoad(load);
+        if (!check.canInvoice) throw new Error(check.reason);
+      }
+      amount = calculateInvoiceTotal(selected);
       input = { ...input, amount };
       if (input.isFactored) {
-        const feePct = input.factoringFeePercent || 2.5;
-        const feeAmount = amount * (feePct / 100);
+        const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
+        const feeAmount = roundFactoringFee(amount, feePct);
         input = {
           ...input,
           factoringFee: feeAmount,
-          netFundedAmount: amount - feeAmount,
+          netFundedAmount: Math.round((amount - feeAmount) * 100) / 100,
         };
       }
     }
 
-    const invoiceId = generateShortId();
+    const invoiceId = generateRecordId();
     const invoiceNumber = input.invoiceNumber || generateUniqueInvoiceNumber(tenantId, invoices);
 
     // Transactional uniqueness claim (cross-tab / concurrent create)
@@ -1814,12 +2011,12 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     let pendingFactoringTx: FactoringTransaction | null = null;
 
     if (input.isFactored) {
-      const feePct = input.factoringFeePercent || 2.5;
+      const feePct = input.factoringFeePercent || resolveDefaultFactoringPercent(factoringCompanies);
       const gross = amount;
-      const feeAmount = input.factoringFee ?? (gross * (feePct / 100));
-      const netFunded = input.netFundedAmount ?? (gross - feeAmount);
+      const feeAmount = input.factoringFee ?? roundFactoringFee(gross, feePct);
+      const netFunded = input.netFundedAmount ?? Math.round((gross - feeAmount) * 100) / 100;
       const txId = `ftx_${invoiceId}`;
-      const today = new Date().toISOString().split('T')[0];
+      const today = formatLocalDate(new Date());
       pendingFactoringTx = {
         id: txId,
         invoiceId,
@@ -1856,44 +2053,18 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     };
 
     // Link invoice to loads and update Load status to 'invoiced' (TruckingOffice Step 6)
-    const invoicedAt = new Date().toISOString();
-    const linkedLoadDocs: Load[] = [];
+    const linkedFees = getInvoiceFeeAllocations(loads, [newInvoice], factoringCompanies);
+    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
     const nextLoads =
       invoiceLoadIds.length > 0
         ? loads.map(load => {
             if (!invoiceLoadIds.includes(load.id)) return load;
-            const factoredPatch = newInvoice.isFactored
-              ? {
-                  isFactored: true as const,
-                  factoringCompanyId: newInvoice.factoringCompanyId,
-                  factoringCompanyName: newInvoice.factoringCompanyName,
-                  factoringFeePercent: newInvoice.factoringFeePercent,
-                  factoringFee:
-                    (load.grandTotal || load.rate || 0) *
-                    ((newInvoice.factoringFeePercent || 2.5) / 100),
-                  factoredDate: newInvoice.factoredDate || newInvoice.factorSubmittedDate,
-                }
-              : {};
             const linked: Load = {
               ...load,
-              ...factoredPatch,
-              invoiceId: newInvoice.id,
-              invoiceNumber: newInvoice.invoiceNumber,
-              invoicedAt,
-              status: LoadStatus.Invoiced,
-              statusHistory: [
-                ...(load.statusHistory || []),
-                {
-                  status: LoadStatus.Invoiced,
-                  timestamp: invoicedAt,
-                  changedBy: authUser?.displayName || authUser?.email || 'system',
-                  changedByRole: (authUser?.role as 'admin' | 'dispatcher' | 'driver' | 'viewer') || 'system',
-                  changedByUserId: authUser?.uid,
-                  note: `Invoiced as ${newInvoice.invoiceNumber}`,
-                },
-              ],
+              updatedAt: nextLoadVersion(load.updatedAt),
+              ...buildInvoiceLinkedLoadPatch(load, newInvoice, authUser as User | null, factoringCompanies, linkedFees),
             };
-            linkedLoadDocs.push(linked);
+            linkedLoadDocs.push(changedLoadFields(load, linked));
             return linked;
           })
         : loads;
@@ -1904,7 +2075,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         tenantId: tenantId || 'default',
         parentCollection: 'invoices',
         parent: newInvoice as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+        linkedLoads: linkedLoadDocs,
       });
     } catch (e) {
       await releaseUniqueKey({
@@ -1936,11 +2107,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       invoiceLoadIds.forEach(loadId => {
         const load = loads.find(l => l.id === loadId);
         if (load) {
-          const linkedPlannedLoad = plannedLoads.find(pl =>
-            pl.tripId === load.tripId ||
-            pl.customLoadNumber === load.loadNumber ||
-            pl.systemLoadNumber === load.loadNumber
-          );
+          const linkedPlannedLoad = findPlanForStatus(load, plannedLoads);
           if (linkedPlannedLoad) {
             updatePlannedLoad(linkedPlannedLoad.id, {
               status: 'invoiced',
@@ -1993,8 +2160,9 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         failed.push({ loadId: item.loadId, error: 'Load is held/rejected' });
         continue;
       }
-      patches.push({ id: item.loadId, updates: item.patch as Record<string, unknown> });
-      applied.push({ id: item.loadId, patch: item.patch });
+      const patch = { ...item.patch, updatedAt: nextLoadVersion(load.updatedAt) };
+      patches.push({ id: item.loadId, updates: patch });
+      applied.push({ id: item.loadId, patch });
     }
 
     if (patches.length > 0) {
@@ -2030,25 +2198,61 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return { fundedIds: Array.from(new Set(fundedIds)), failed };
   };
 
-  const updateInvoice = (id: string, updates: Partial<Invoice>) => {
-    const invoice = invoices.find(inv => inv.id === id);
-    if (!invoice) return;
+  const updateInvoice = async (id: string, updates: Partial<Invoice>): Promise<boolean> => {
+    guardClosedMonth(monthKeyOf(invoicesRef.current.find(i => i.id === id)?.date));
+    if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
+    const currentInvoice = invoicesRef.current.find(i => i.id === id);
+    if (currentInvoice && !canMutateInvoice(currentInvoice.status)) { alert('Paid invoices cannot be changed.'); return false; }
+    const invoice = invoicesRef.current.find(inv => inv.id === id);
+    if (!invoice) return false;
 
-    const updatedInvoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
+    const becomesPaid = updates.status === 'paid' && invoice.status !== 'paid';
+    // Keep the date the money really came in (factor funding or payment date);
+    // today only when no date was given.
+    const paidAtForLoads = updates.paidAt || updates.factorFundedDate || invoice.paidAt || new Date().toISOString();
+    let updatedInvoice: Invoice = { ...invoice, ...updates, updatedAt: new Date().toISOString() };
 
+    invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
     setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
-    saveInvoice(tenantId || 'default', updatedInvoice).catch(e => console.error('Failed to save invoice:', e));
+    try {
+      // One transaction on the CURRENT saved invoice: an edit never wipes a payment someone
+      // else just recorded, and when the invoice becomes paid its loads are saved paid in the
+      // same step (Codex 08).
+      const result = await commitInvoiceTransaction<Invoice, Load>({
+        tenantId: tenantId || 'default',
+        invoiceId: id,
+        requireLoads: becomesPaid,
+        compute: (fresh, invoiceLoads) => ({
+          invoice: { ...fresh, ...updates, updatedAt: new Date().toISOString() },
+          loadPatches: becomesPaid
+            ? invoiceLoads.map(l => ({
+                id: l.id,
+                patch: { status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidDateOnly(paidAtForLoads) },
+              }))
+            : [],
+        }),
+      });
+      updatedInvoice = result.invoice;
+      invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? updatedInvoice : inv);
+      setInvoices(prev => prev.map(inv => inv.id === id ? updatedInvoice : inv));
+    } catch (e) {
+      invoicesRef.current = invoicesRef.current.map(inv => inv.id === id ? invoice : inv);
+      setInvoices(prev => prev.map(inv => inv.id === id ? invoice : inv));
+      console.error('Failed to save invoice:', e);
+      alert('Failed to save invoice: ' + (e instanceof Error ? e.message : 'Unknown error'));
+      return false;
+    }
 
     // TruckingOffice Step 7: When invoice marked as paid, update Load and PlannedLoad status
     if (updates.status === 'paid' && invoice.status !== 'paid') {
-      const paidAt = new Date().toISOString();
+      const paidAt = paidAtForLoads;
       const invoiceLoadIds = invoice.loadIds || (invoice.loadId ? [invoice.loadId] : []);
 
       // Update Loads to 'paid' status
       if (invoiceLoadIds.length > 0) {
         setLoads(prev => prev.map(load => {
           if (invoiceLoadIds.includes(load.id)) {
-            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidAt };
+            return { ...load, status: LoadStatus.Paid, paymentReceived: true, paymentReceivedDate: paidDateOnly(paidAt) };
           }
           return load;
         }));
@@ -2057,11 +2261,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         invoiceLoadIds.forEach(loadId => {
           const load = loads.find(l => l.id === loadId);
           if (load) {
-            const linkedPlannedLoad = plannedLoads.find(pl =>
-              pl.tripId === load.tripId ||
-              pl.customLoadNumber === load.loadNumber ||
-              pl.systemLoadNumber === load.loadNumber
-            );
+            const linkedPlannedLoad = findPlanForStatus(load, plannedLoads);
             if (linkedPlannedLoad) {
               updatePlannedLoad(linkedPlannedLoad.id, {
                 status: 'paid',
@@ -2072,6 +2272,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         });
       }
     }
+    return true;
   };
 
   /**
@@ -2081,55 +2282,54 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     invoiceId: string,
     payment: Omit<Payment, 'id' | 'invoiceId' | 'createdAt'>
   ): Promise<Invoice> => {
-    const invoice = invoices.find(inv => inv.id === invoiceId);
-    if (!invoice) throw new Error('Invoice not found');
-
-    const { invoice: updated } = addPaymentToInvoice(invoice, payment);
-    const loadIds = Array.from(
-      new Set([
-        ...(invoice.loadId ? [invoice.loadId] : []),
-        ...(invoice.loadIds || []),
-      ])
-    );
-    const allocations = allocatePaymentAcrossLoads(
-      invoice.amount || 0,
-      updated.paidAmount || 0,
-      loadIds.map(loadId => {
-        const load = loads.find(l => l.id === loadId);
-        return { loadId, revenue: load ? getLoadRevenue(load) : 0 };
-      })
-    );
-    const isPaidInFull = updated.status === 'paid';
-    const paidAt = updated.paidAt || payment.date || new Date().toISOString();
-
-    const linkedLoadDocs: Load[] = [];
-    const nextLoads = loads.map(load => {
-      if (!loadIds.includes(load.id)) return load;
-      const alloc = allocations.find(a => a.loadId === load.id);
-      const linked: Load = {
-        ...load,
-        paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
-        paymentReceived: isPaidInFull,
-        paymentReceivedDate: isPaidInFull ? paidAt : load.paymentReceivedDate,
-        status: isPaidInFull ? LoadStatus.Paid : load.status,
-      };
-      linkedLoadDocs.push(linked);
-      return linked;
-    });
-
-    await commitParentWithLinkedLoads({
+    if (!invoicesRef.current.find(inv => inv.id === invoiceId)) throw new Error('Invoice not found');
+    // One transaction on the CURRENT saved invoice and loads: a payment recorded at the same
+    // time by someone else is kept, and invoice and loads are saved together (Codex 08).
+    const result = await commitInvoiceTransaction<Invoice, Load>({
       tenantId: tenantId || 'default',
-      parentCollection: 'invoices',
-      parent: updated as unknown as { id: string } & Record<string, unknown>,
-      linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
+      invoiceId,
+      compute: (invoice, invoiceLoads) => {
+        const { invoice: withPayment } = addPaymentToInvoice(invoice, payment);
+        const updated: Invoice = {
+          ...withPayment,
+          ...(payment.method ? { paymentMethod: payment.method } : {}),
+          ...(payment.reference ? { paymentReference: payment.reference } : {}),
+        };
+        const allocations = allocatePaymentAcrossLoads(
+          invoice.amount || 0,
+          updated.paidAmount || 0,
+          invoiceLoads.map(load => ({ loadId: load.id, revenue: getLoadRevenue(load) }))
+        );
+        const isPaidInFull = updated.status === 'paid';
+        const paidAt = updated.paidAt || payment.date || new Date().toISOString();
+        return {
+          invoice: updated,
+          loadPatches: invoiceLoads.map(load => {
+            const alloc = allocations.find(a => a.loadId === load.id);
+            return {
+              id: load.id,
+              patch: {
+                paymentAmount: alloc?.paymentAmount ?? load.paymentAmount,
+                paymentReceived: isPaidInFull,
+                ...(isPaidInFull ? { paymentReceivedDate: paidAt, status: LoadStatus.Paid } : {}),
+              },
+            };
+          }),
+        };
+      },
     });
-
+    const updated = result.invoice;
+    invoicesRef.current = invoicesRef.current.map(inv => (inv.id === invoiceId ? updated : inv));
     setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? updated : inv)));
-    if (linkedLoadDocs.length > 0) setLoads(nextLoads);
+    const fresh = new Map(result.loads.map(l => [l.id, l]));
+    if (fresh.size > 0) setLoads(prev => prev.map(l => fresh.get(l.id) ? { ...l, ...fresh.get(l.id)! } : l));
     return updated;
   };
 
   const deleteInvoice = (id: string, force: boolean = false) => {
+    if (closedMonthBlocks(monthKeyOf(invoices.find(i => i.id === id)?.date))) return;
+    const targetInvoice = invoices.find(i => i.id === id);
+    if (targetInvoice && !canMutateInvoice(targetInvoice.status)) { alert('Paid invoices cannot be changed.'); return; }
     const invoice = invoices.find(inv => inv.id === id);
     if (!invoice) return;
 
@@ -2217,24 +2417,37 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   const addSettlement = async (
     input: Omit<Settlement, 'id'>,
-    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher' }
+    options?: { linkLoadIds?: string[]; linkAs?: 'driver' | 'dispatcher'; recoveredExpenseIds?: string[] }
   ): Promise<string> => {
-    const settlementId = generateShortId();
-    const settlementNumber =
+    guardClosedMonth(settlementMonthKey(input));
+    const settlementId = generateRecordId();
+    let settlementNumber =
       input.settlementNumber || `ST-${new Date().getFullYear()}-${settlements.length + 1001}`;
+    // Settlement numbers are never reused: a deleted settlement keeps its number,
+    // so a taken generated number (PREFIX-YEAR-N) moves on to the next one.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await claimUniqueKey({
+          tenantId: tenantId || 'default',
+          kind: 'settlementNumber',
+          value: settlementNumber,
+          entityId: settlementId,
+        });
+        break;
+      } catch (err) {
+        const next = nextFreeSettlementNumber(settlementNumber);
+        if (!next || attempt >= 50 || !/already exists/i.test(String((err as Error)?.message))) throw err;
+        settlementNumber = next;
+      }
+    }
+    const payeeEmployee = employees.find(e => e.id === (input.driverId || input.dispatcherId || input.payeeId));
     const newSettlement: Settlement = {
       ...input,
+      userId: input.userId || payeeEmployee?.linkedUserId,
       id: settlementId,
       settlementNumber,
       createdAt: input.createdAt || new Date().toISOString(),
     };
-
-    await claimUniqueKey({
-      tenantId: tenantId || 'default',
-      kind: 'settlementNumber',
-      value: settlementNumber,
-      entityId: settlementId,
-    });
 
     const requestedLinkIds = options?.linkLoadIds || input.loadIds || [];
     const linkAs = options?.linkAs || (input.type === 'dispatcher' ? 'dispatcher' : 'driver');
@@ -2273,7 +2486,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       ),
     };
 
-    const linkedLoadDocs: Load[] = [];
+    const linkedLoadDocs: ReturnType<typeof changedLoadFields>[] = [];
 
     const nextLoads =
       linkLoadIds.length > 0
@@ -2289,19 +2502,28 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                     settlementId,
                     settlementNumber,
                   };
-            const linked = { ...load, ...patch };
-            linkedLoadDocs.push(linked);
+            const linked = { ...load, ...patch, updatedAt: nextLoadVersion(load.updatedAt) };
+            linkedLoadDocs.push(changedLoadFields(load, linked));
             return linked;
           })
         : loads;
 
+    const recoveredIds = options?.recoveredExpenseIds || (settlementToSave.recoveredExpenses || []).map(r => r.expenseId);
+    let newLoadVersions: Record<string, string> = {};
     try {
-      await commitParentWithLinkedLoads({
+      // One transaction: re-reads every load, expense and carried balance and refuses if
+      // another settlement already claimed one (two people clicking Generate at once).
+      newLoadVersions = (await commitSettlementTransaction({
         tenantId: tenantId || 'default',
-        parentCollection: 'settlements',
-        parent: settlementToSave as unknown as { id: string } & Record<string, unknown>,
-        linkedLoads: linkedLoadDocs as unknown as Array<{ id: string } & Record<string, unknown>>,
-      });
+        mode: 'create',
+        settlement: settlementToSave as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+        linkAs,
+        loadIds: linkLoadIds,
+        expenseIds: recoveredIds,
+        carrySourceIds: settlementToSave.carriedFromSettlementIds || [],
+        // Pay was worked out from these loads as this page has them.
+        loadVersions: Object.fromEntries(linkLoadIds.map(id => [id, loads.find(l => l.id === id)?.updatedAt])),
+      })) || {};
     } catch (e) {
       await releaseUniqueKey({
         tenantId: tenantId || 'default',
@@ -2313,23 +2535,92 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
 
     setSettlements(prev => [settlementToSave, ...prev]);
-    if (linkLoadIds.length > 0) setLoads(nextLoads);
+    if (linkLoadIds.length > 0) setLoads(nextLoads.map(l => newLoadVersions[l.id] ? { ...l, updatedAt: newLoadVersions[l.id] } : l));
+    if (recoveredIds.length > 0) {
+      setExpenses(prev => prev.map(exp => recoveredIds.includes(exp.id) ? { ...exp, settlementId: settlementToSave.id } : exp));
+    }
+    void linkedLoadDocs;
     return settlementToSave.id;
   };
 
   const updateSettlement = (id: string, updates: Partial<Settlement>) => {
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
+    if (updates.periodEnd && closedMonthBlocks(settlementMonthKey({ periodEnd: updates.periodEnd }))) return;
     const settlement = settlements.find(s => s.id === id);
+    if (settlement) {
+      try { assertSettlementMutable(settlement.status); } catch (error) {
+        alert('Processed or paid settlements cannot be changed.');
+        return;
+      }
+    }
     const updatedSettlement = settlement ? { ...settlement, ...updates, updatedAt: new Date().toISOString() } : null;
 
     setSettlements(prev => prev.map(s => s.id === id ? updatedSettlement! : s));
     if (updatedSettlement) {
-      saveSettlement(tenantId || 'default', updatedSettlement).catch(e => console.error('Failed to save settlement:', e));
+      saveSettlement(tenantId || 'default', updatedSettlement).catch(e => { console.error('Failed to save settlement:', e); alert('Failed to save settlement: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
-  const deleteSettlement = (id: string, force: boolean = false) => {
+  const markSettlementPaid = (id: string) => {
     const settlement = settlements.find(s => s.id === id);
     if (!settlement) return;
+    if (!canMarkSettlementPaid(settlement.status)) {
+      alert('Only processed settlements can be marked paid.');
+      return;
+    }
+    // Do not replay a stale monetary snapshot when acknowledging payment.
+    const paidAt = new Date().toISOString();
+    const payment = { status: 'paid' as const, paidAt, updatedAt: paidAt };
+    void firestoreUpdateDocument(tenantId || 'default', 'settlements', id, payment)
+      .then(() => setSettlements(prev => prev.map(s => s.id === id ? { ...s, ...payment } : s)))
+      .catch(() => alert('Could not mark this settlement paid. Refresh to check its status.'));
+  };
+
+  const addLoadsToSettlement = async (settlementId: string, newLoadIds: string[]): Promise<void> => {
+    const settlement = settlements.find(s => s.id === settlementId);
+    if (!settlement) throw new Error('Settlement not found.');
+    assertSettlementMutable(settlement.status);
+    const driver = settlement.type === 'driver' ? employees.find(e => e.id === settlement.driverId) as Driver | undefined : undefined;
+    const dispatcher = settlement.type === 'dispatcher' ? employees.find(e => e.id === (settlement.dispatcherId || settlement.payeeId)) : undefined;
+    const plan = buildAddLoadsPlan({
+      settlement, settlements, allLoads: loads, addedLoadIds: newLoadIds,
+      driver, dispatcher: dispatcher as never, expenses,
+    });
+    if (!plan.ok || !plan.updatedSettlement) throw new Error(plan.reason || 'Unable to add loads.');
+    if (plan.confirmation && !window.confirm(plan.confirmation)) {
+      throw Object.assign(new Error('Settlement unchanged.'), { userNotified: true });
+    }
+    const addedLoadIds = (plan.linkFields || []).map(l => l.loadId);
+    const addedExpenseIds = plan.recoveredExpenseIds || [];
+    const before = new Set(settlement.carriedFromSettlementIds || []);
+    const newCarryIds = (plan.updatedSettlement.carriedFromSettlementIds || []).filter(id => !before.has(id));
+    // One transaction: the updated settlement, the new load links and the expenses taken back.
+    const appendedVersions = await commitSettlementTransaction({
+      tenantId: tenantId || 'default',
+      mode: 'append',
+      settlement: plan.updatedSettlement as unknown as { id: string; settlementNumber?: string } & Record<string, unknown>,
+      linkAs: settlement.type === 'dispatcher' ? 'dispatcher' : 'driver',
+      loadIds: addedLoadIds,
+      expenseIds: addedExpenseIds,
+      carrySourceIds: newCarryIds,
+      loadVersions: Object.fromEntries(addedLoadIds.map(id => [id, loads.find(l => l.id === id)?.updatedAt])),
+    });
+    const linkPatch = settlement.type === 'dispatcher'
+      ? { dispatcherSettlementId: settlementId, dispatcherSettlementNumber: settlement.settlementNumber }
+      : { settlementId, settlementNumber: settlement.settlementNumber };
+    setLoads(prev => prev.map(l => addedLoadIds.includes(l.id) ? { ...l, ...linkPatch, updatedAt: appendedVersions?.[l.id] || l.updatedAt } : l));
+    setExpenses(prev => prev.map(exp => addedExpenseIds.includes(exp.id) ? { ...exp, settlementId } : exp));
+    setSettlements(prev => prev.map(s => s.id === settlementId ? plan.updatedSettlement! : s));
+  };
+
+  const deleteSettlement = (id: string, force: boolean = false) => {
+    if (closedMonthBlocks(settlementMonthKey(settlements.find(x => x.id === id) || {}))) return;
+    const settlement = settlements.find(s => s.id === id);
+    if (!settlement) return;
+    try { assertSettlementMutable(settlement.status); } catch (error) {
+      alert('Processed or paid settlements cannot be changed.');
+      return;
+    }
 
     // Check if settlement is linked to loads that are invoiced
     const linkedLoadIds = [
@@ -2366,47 +2657,37 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       fields: Array<'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'>;
     }> = [];
 
-    const nextLoads = loads.map(load => {
-      let next = load;
-      const fields: Array<
-        'settlementId' | 'settlementNumber' | 'dispatcherSettlementId' | 'dispatcherSettlementNumber'
-      > = [];
-
-      if (load.settlementId === id) {
-        next = { ...next, settlementId: undefined, settlementNumber: undefined };
-        fields.push('settlementId', 'settlementNumber');
-      }
-      if (load.dispatcherSettlementId === id) {
-        next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
-        fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
-      }
-      if (fields.length > 0) {
-        loadClears.push({ loadId: load.id, fields });
-      }
-      return next;
-    });
-
-    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears }).catch(e => {
-      console.error('Failed atomic settlement delete; falling back', e);
-      firestoreDeleteSettlement(tid, id).catch(() => {});
-      loadClears.forEach(clear => {
-        clearLoadSettlementLinks(tid, clear.loadId, clear.fields).catch(() => {});
-      });
-    });
-
-    setSettlements(prev => prev.filter(s => s.id !== id));
-    setLoads(nextLoads);
-    if (settlement.settlementNumber) {
-      releaseUniqueKey({
-        tenantId: tid,
-        kind: 'settlementNumber',
-        value: settlement.settlementNumber,
-        entityId: id,
-      }).catch(() => {});
+    for (const load of loads) {
+      const fields: (typeof loadClears)[number]['fields'] = [];
+      if (load.settlementId === id) fields.push('settlementId', 'settlementNumber');
+      if (load.dispatcherSettlementId === id) fields.push('dispatcherSettlementId', 'dispatcherSettlementNumber');
+      if (fields.length) loadClears.push({ loadId: load.id, fields });
     }
+
+    // The rules permit releasing expenses only together with the pending parent.
+    // Never retry a refused batch as separate writes.
+    const expenseIds = recoveredExpenseIds(settlement);
+    // Carried balances this settlement deducted are released in the same save.
+    const carrySourceIds = settlement.carriedFromSettlementIds || [];
+    void deleteSettlementWithUnlink({ tenantId: tid, settlementId: id, loadClears, expenseIds, carrySourceIds }).then(() => {
+      setExpenses(prev => prev.map(exp =>
+        expenseIds.includes(exp.id) && exp.settlementId === id ? { ...exp, settlementId: undefined } : exp
+      ));
+      setSettlements(prev => prev.filter(s => s.id !== id));
+      setLoads(prev => prev.map(load => {
+        let next = load;
+        if (load.settlementId === id) next = { ...next, settlementId: undefined, settlementNumber: undefined };
+        if (load.dispatcherSettlementId === id) next = { ...next, dispatcherSettlementId: undefined, dispatcherSettlementNumber: undefined };
+        return next;
+      }));
+    }).catch(() => alert('Could not remove the pending settlement. Refresh to check its status.'));
+    // The settlement number stays claimed so it is never given to a new settlement.
   };
 
   const addExpense = async (input: NewExpenseInput): Promise<void> => {
+    guardClosedMonth(monthKeyOf(input.date));
+    const amountCheck = validateNonNegative(input.amount, 'Expense amount');
+    if (!amountCheck.ok) throw new Error(amountCheck.error);
     const newExpense: Expense = {
       ...input,
       type: (input.type || 'other') as Expense['type'],
@@ -2414,8 +2695,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       category: input.category || input.type || 'other',
       description: input.description || '',
       amount: Number(input.amount) || 0,
-      date: input.date || new Date().toISOString().slice(0, 10),
-      id: generateShortId(),
+      date: input.date || defaultExpenseDate(),
+      id: generateRecordId(),
       createdAt: new Date().toISOString(),
     };
 
@@ -2426,6 +2707,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       }
     }
 
+    if (newExpense.importKey) {
+      const saved = await importExpenseOnce(tenantId, newExpense);
+      setExpenses(prev => [saved, ...prev.filter(e => e.id !== saved.id)]);
+      return;
+    }
     const previous = expenses;
     setExpenses(prev => [newExpense, ...prev]);
     try {
@@ -2433,6 +2719,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to save expense:', e);
+      alert('Failed to save expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save expense');
     }
   };
@@ -2449,6 +2736,19 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const expense = expenses.find(e => e.id === id);
     if (!expense) {
       throw new Error('Expense not found');
+    }
+    // Generate and append must only claim the expense. A full save would
+    // backfill missing fields or overwrite another user's latest changes.
+    if (updates.settlementId && Object.keys(updates).length === 1) {
+      await firestoreUpdateDocument(tenantId || 'default', 'expenses', id, { settlementId: updates.settlementId });
+      setExpenses(prev => prev.map(e => e.id === id ? { ...e, settlementId: updates.settlementId } : e));
+      return;
+    }
+
+    // Linking to a settlement, notes and receipts stay allowed in a closed month.
+    if (expenseUpdateIsLocked(updates as Record<string, unknown>)) {
+      guardClosedMonth(monthKeyOf(expense.date));
+      if (updates.date) guardClosedMonth(monthKeyOf(updates.date));
     }
 
     const clearFields: Array<'driverId' | 'driverName' | 'truckId' | 'truckNumber'> = [];
@@ -2486,11 +2786,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to save expense:', e);
+      alert('Failed to save expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error ? e : new Error('Failed to save expense');
     }
   };
 
   const deleteExpense = async (id: string) => {
+    guardClosedMonth(monthKeyOf(expenses.find(e => e.id === id)?.date));
     const previous = expenses;
     setExpenses(prev => prev.filter(expense => expense.id !== id));
     try {
@@ -2498,6 +2800,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     } catch (e) {
       setExpenses(previous);
       console.error('Failed to delete expense:', e);
+      alert('Failed to delete expense: ' + (e instanceof Error ? e.message : 'Unknown error'));
       throw e instanceof Error
         ? e
         : new Error('Failed to delete expense. Admin permission may be required.');
@@ -2520,7 +2823,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newCompany: FactoringCompany = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       aliases: aliases.length > 0 ? aliases : undefined,
@@ -2582,7 +2885,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   const addFactoringTransaction = async (
     input: NewFactoringTransactionInput
   ): Promise<string> => {
-    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateShortId();
+    const id = input.invoiceId ? `ftx_${input.invoiceId}` : generateRecordId();
     const tx: FactoringTransaction = {
       ...input,
       id,
@@ -2620,16 +2923,11 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       throw e instanceof Error ? e : new Error('Failed to save factoring transaction');
     }
 
-    // Keep linked invoice funding fields in sync
+    // Keep linked invoice funding fields in sync, but never touch a paid invoice
     if (updated.invoiceId) {
-      updateInvoice(updated.invoiceId, {
-        fundingStatus: updated.fundingStatus,
-        factorFundedDate: updated.fundedDate,
-        factorCustomerPaidDate: updated.customerPaidDate,
-        factorSubmittedDate: updated.submittedDate,
-        factoringFee: updated.feeAmount,
-        netFundedAmount: updated.netFundedAmount,
-      });
+      const invoice = invoicesRef.current.find(i => i.id === updated.invoiceId);
+      const patch = buildInvoiceSyncFromFactoringTx(invoice, updated);
+      if (patch) updateInvoice(updated.invoiceId, patch);
     }
   };
 
@@ -2640,7 +2938,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
   // Auto-generate due monthly insurance expenses (current month only; idempotent across tabs)
   useEffect(() => {
-    if (!tenantId || trucks.length === 0) return;
+    if (!isDataLoaded || !tenantId || trucks.length === 0) return;
 
     const driverList = employees.filter(
       e => e.employeeType === 'driver' || e.employeeType === 'owner_operator'
@@ -2658,7 +2956,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
         const newExpense: Expense = {
           ...exp,
-          id: generateShortId(),
+          id: generateRecordId(),
           createdAt: new Date().toISOString(),
         };
 
@@ -2706,7 +3004,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     return () => {
       cancelled = true;
     };
-  }, [tenantId, trucks, expenses, employees]);
+  }, [isDataLoaded, tenantId, trucks, expenses, employees]);
 
   // Broker functions
   const addBroker = async (input: NewBrokerInput): Promise<void> => {
@@ -2715,7 +3013,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
 
     const newBroker: Broker = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       createdAt: new Date().toISOString(),
@@ -2753,43 +3051,30 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const deleteBroker = (id: string) => {
+  const deleteBroker = async (id: string) => {
     const broker = brokers.find(b => b.id === id);
     if (!broker) return;
-
-    // Check for linked loads
-    const linkedLoads = loads.filter(load => load.brokerId === id);
-
-    if (linkedLoads.length > 0) {
-      const message =
-        `${broker.name} is used in ${linkedLoads.length} load(s).\n\n` +
-        'Deleting will unlink this broker from these loads.\n' +
-        'Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink from loads
-      setLoads(prev => prev.map(load =>
-        load.brokerId === id
-          ? { ...load, brokerId: undefined, brokerName: undefined }
-          : load
-      ));
+    const reason = brokerDeleteBlockReason(broker, loads);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this broker inactive instead?`)) updateBroker(id, { isActive: false });
+      return;
     }
-
-    setBrokers(prev => prev.filter(broker => broker.id !== id));
-    firestoreDeleteBroker(tenantId || 'default', id).catch(e => console.error('Failed to delete broker:', e));
+    if (!window.confirm(`Permanently delete ${broker.name}?`)) return;
+    await deleteThenUpdate(
+      () => firestoreDeleteBroker(tenantId || 'default', id),
+      () => setBrokers(prev => prev.filter(b => b.id !== id)),
+      (e) => alert('Failed to delete broker: ' + (e instanceof Error ? e.message : 'Unknown error'))
+    );
   };
 
-  // Customer functions (unified customer database)
   const addCustomer = (input: NewCustomerInput) => {
+    if (isDuplicateCustomer(input, customers)) { alert(CUSTOMER_DUPLICATE_MESSAGE); return; }
     const searchKey = generateSearchKey(input.name, input.aliases || []);
     const prefixes = generatePrefixes(searchKey);
 
     const newCustomer: CustomerEntity = {
       ...input,
-      id: generateShortId(),
+      id: generateRecordId(),
       searchKey,
       prefixes,
       isActive: input.isActive !== false,
@@ -2797,10 +3082,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       updatedAt: new Date().toISOString(),
     };
     setCustomers(prev => [newCustomer, ...prev]);
-    saveCustomer(tenantId || 'default', newCustomer).catch(e => console.error('Failed to save customer:', e));
+    saveCustomer(tenantId || 'default', newCustomer).catch(e => { console.error('Failed to save customer:', e); alert('Failed to save customer: ' + (e instanceof Error ? e.message : 'Unknown error')); });
   };
 
   const updateCustomer = (id: string, updates: Partial<CustomerEntity>) => {
+    const current = customers.find(c => c.id === id);
+    if (!current) return;
+    try { assertCurrentVersion(current.updatedAt, updates.updatedAt); } catch (error) { alert((error as Error).message); return; }
+    if (isDuplicateCustomer({ ...current, ...updates, id }, customers)) { alert(CUSTOMER_DUPLICATE_MESSAGE); return; }
     let updatedCustomer: CustomerEntity | null = null;
 
     setCustomers(prev => prev.map(customer => {
@@ -2818,35 +3107,21 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }));
 
     if (updatedCustomer) {
-      saveCustomer(tenantId || 'default', updatedCustomer).catch(e => console.error('Failed to update customer:', e));
+      saveCustomer(tenantId || 'default', updatedCustomer).catch(e => { console.error('Failed to update customer:', e); alert('Failed to update customer: ' + (e instanceof Error ? e.message : 'Unknown error')); });
     }
   };
 
   const deleteCustomer = (id: string) => {
     const customer = customers.find(c => c.id === id);
     if (!customer) return;
-
-    // Check for linked loads (if customerId is used)
-    const linkedLoads = loads.filter(load => load.customerId === id);
-
-    if (linkedLoads.length > 0) {
-      const message =
-        `${customer.name} is used in ${linkedLoads.length} load(s).\n\n` +
-        'Deleting will unlink this customer from these loads.\n' +
-        'Continue?';
-
-      if (!window.confirm(message)) {
-        return;
-      }
-
-      // Unlink customer from loads
-      linkedLoads.forEach(load => {
-        updateLoad(load.id, { customerId: undefined });
-      });
+    const reason = customerDeleteBlockReason(customer, loads, invoices);
+    if (reason) {
+      if (window.confirm(`${reason}\n\nMark this customer inactive instead?`)) updateCustomer(id, { isActive: false });
+      return;
     }
-
+    if (!window.confirm(`Permanently delete ${customer.name}?`)) return;
     setCustomers(prev => prev.filter(c => c.id !== id));
-    firestoreDeleteCustomer(tenantId || 'default', id).catch(e => console.error('Failed to delete customer:', e));
+    firestoreDeleteCustomer(tenantId || 'default', id).catch(e => alert('Failed to delete customer: ' + (e instanceof Error ? e.message : 'Unknown error')));
   };
 
   // ============================================================================
@@ -2943,34 +3218,35 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
   };
 
   const addTrip = (input: NewTripInput): string => {
+    const tripMiles = (input as unknown as { totalMiles?: number; miles?: number }).totalMiles ?? (input as unknown as { miles?: number }).miles;
+    if (tripMiles !== undefined) {
+      const milesCheck = validateTripMiles(tripMiles);
+      if (!milesCheck.ok) throw new Error(milesCheck.error);
+    }
     const dateOrderError = assertDeliveryOnOrAfterPickup(input.pickupDate, input.deliveryDate);
     if (dateOrderError) throw new Error(dateOrderError);
+    assertEmptyMoveDate(input.isEmptyMove, input.pickupDate);
 
-    const now = new Date().toISOString();
-    const id = generateShortId();
+    const now = new Date();
+    const id = generateRecordId();
     const tripNumber = input.tripNumber || generateTripNumber();
-
-    // Determine trip status based on dates
-    const today = new Date().toISOString().split('T')[0];
-    let status: TripStatus = 'future';
-    if (input.pickupDate <= today && input.deliveryDate >= today) {
-      status = 'in_progress';
-    } else if (input.deliveryDate < today) {
-      status = 'past';
-    }
-
-    const newTrip: Trip = {
-      ...input,
+    const newTrip: Trip = buildNewTripForSave({
+      trip: input as unknown as { pickupDate: string; deliveryDate: string },
       id,
       tripNumber,
-      status,
-      createdAt: now,
-      updatedAt: now,
+      now,
       createdBy: authUser?.uid || 'system',
-    };
+    }) as unknown as Trip;
 
-    setTrips(prev => [newTrip, ...prev]);
-    saveTrip(tenantId || 'default', newTrip).catch(e => console.error('Failed to save trip:', e));
+    void persistNewTripWithRollback({
+      trip: newTrip,
+      setTrips,
+      save: () => saveTrip(tenantId || 'default', newTrip),
+      onError: (e) => {
+        console.error('Failed to save trip:', e);
+        alert('Failed to save trip: ' + (e instanceof Error ? e.message : 'Unknown error'));
+      },
+    });
 
     logger.info('[TMSContext] Trip created', { id, tripNumber });
     return id;
@@ -3315,7 +3591,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     const originalPlannedSnapshots = loadsToDispatch.map(pl => ({ ...pl }));
     // A unique claim is durable across browser sessions, unlike the in-memory guard.
     // Generate the trip id now so a retry cannot take ownership of a prior dispatch.
-    const dispatchClaimEntityId = existingTripId || generateShortId();
+    const dispatchClaimEntityId = existingTripId || generateRecordId();
     const claimedPlannedDispatches: PlannedLoad[] = [];
     let newTrip: Trip | null = null;
     let createdLoadIds: string[] = [];
@@ -3341,23 +3617,14 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       } else {
         tripId = dispatchClaimEntityId;
         tripNumber = tripData.tripNumber || generateTripNumber();
-        const today = new Date().toISOString().split('T')[0];
-        let status: TripStatus = 'future';
-        if (tripData.pickupDate <= today && tripData.deliveryDate >= today) {
-          status = 'in_progress';
-        } else if (tripData.deliveryDate < today) {
-          status = 'past';
-        }
-        newTrip = {
-          ...tripData,
+        newTrip = buildNewTripForSave({
+          trip: tripData as unknown as { pickupDate: string; deliveryDate: string },
           id: tripId,
           tripNumber,
-          plannedLoadIds,
-          status,
-          createdAt: now,
-          updatedAt: now,
+          now: new Date(now),
           createdBy: authUser?.uid || 'system',
-        };
+          extra: { plannedLoadIds },
+        }) as unknown as typeof newTrip;
       }
 
       const updatedPlannedLoads: PlannedLoad[] = loadsToDispatch.map(pl => {
@@ -3408,7 +3675,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
                     ? 'POD'
                     : 'OTHER';
             return {
-              id: d.id || generateShortId(),
+              id: d.id || generateRecordId(),
               type,
               fileName: d.name || `${type}.pdf`,
               url: d.url,
@@ -3421,7 +3688,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'RATE_CON')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'RATE_CON',
             fileName: 'rate-con.pdf',
             url: plannedLoad.rateConUrl,
@@ -3434,7 +3701,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           && !plannedDocs.some(d => d.type === 'BOL')
         ) {
           plannedDocs.push({
-            id: generateShortId(),
+            id: generateRecordId(),
             type: 'BOL',
             fileName: 'bol.pdf',
             url: plannedLoad.bolUrl,
@@ -3444,7 +3711,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
         }
 
         const draftLoad: Load = {
-          id: generateShortId(),
+          id: generateRecordId(),
           loadNumber: plannedLoad.customLoadNumber || plannedLoad.systemLoadNumber,
           status: LoadStatus.Dispatched,
           customerName: plannedLoad.customer?.name || '',
@@ -3467,13 +3734,13 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           destState: lastDelivery?.consignee?.state || tripData.toState || '',
           pickupDate: firstPickup?.pickupDate || tripData.pickupDate,
           deliveryDate: lastDelivery?.deliveryDate || tripData.deliveryDate,
-          rate: plannedLoad.fees?.primaryFee || 0,
+          rate: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).rate,
           miles: plannedLoad.totalMiles || tripData.totalMiles || 0,
-          ratePerMile: plannedLoad.totalMiles && plannedLoad.fees?.primaryFee
-            ? plannedLoad.fees.primaryFee / plannedLoad.totalMiles
-            : 0,
-          hasFSC: (plannedLoad.fees?.fscAmount || 0) > 0,
-          fscAmount: plannedLoad.fees?.fscAmount || 0,
+          ratePerMile: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).ratePerMile,
+          hasFSC: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).hasFSC,
+          fscAmount: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscAmount,
+          fscType: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscType,
+          fscRate: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).fscRate,
           hasDetention: (plannedLoad.fees?.accessoryFees?.detention || 0) > 0,
           detentionAmount: plannedLoad.fees?.accessoryFees?.detention || 0,
           hasLumper: (plannedLoad.fees?.accessoryFees?.lumper || 0) > 0,
@@ -3483,15 +3750,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
             (plannedLoad.fees?.accessoryFees?.lumper || 0) +
             (plannedLoad.fees?.accessoryFees?.stopOff || 0) +
             (plannedLoad.fees?.accessoryFees?.tarpFee || 0),
-          grandTotal: plannedLoad.totalCharge || (
-            (plannedLoad.fees?.primaryFee || 0) +
-            (plannedLoad.fees?.fscAmount || 0) +
-            (plannedLoad.fees?.accessoryFees?.detention || 0) +
-            (plannedLoad.fees?.accessoryFees?.lumper || 0) +
-            (plannedLoad.fees?.accessoryFees?.stopOff || 0) +
-            (plannedLoad.fees?.accessoryFees?.tarpFee || 0) -
-            (plannedLoad.fees?.invoiceAdvance || 0)
-          ),
+          grandTotal: buildLoadFeesFromPlanned(plannedLoad, plannedLoad.totalMiles || tripData.totalMiles || 0).grandTotal,
           bolNumber: firstPickup?.bolNumber,
           documents: plannedDocs as Load['documents'],
           rateConUrl:
@@ -3503,18 +3762,26 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
           tripId: tripId!,
           tripNumber,
           createdAt: now,
+          updatedAt: now,
           createdBy: authUser?.uid || 'system',
           statusHistory: [{
             status: LoadStatus.Dispatched,
             timestamp: now,
             changedBy: authUser?.displayName || authUser?.email || 'system',
-            changedByRole: 'dispatcher',
+            changedByRole: (authUser?.role === 'admin' || authUser?.role === 'dispatcher' ? authUser.role : 'dispatcher') as 'admin' | 'dispatcher',
             changedByUserId: authUser?.uid,
             note: `Dispatched from Trip ${tripNumber}`,
           }],
           notes: `Created from Planned Load ${plannedLoad.systemLoadNumber}. Trip: ${tripNumber}`,
         };
 
+        // Multi-stop: give every stop's state its share of the miles (IFTA/IRP).
+        const stopStates = [
+          ...(plannedLoad.pickups || []).map(p => p?.shipper?.state || ''),
+          ...(plannedLoad.deliveries || []).map(d => d?.consignee?.state || ''),
+        ];
+        const tripStateMiles = allocateStateMiles({ originState: draftLoad.originState, destState: draftLoad.destState, miles: draftLoad.miles, stopStates });
+        if (tripStateMiles.length > 0) draftLoad.stateMiles = tripStateMiles;
         const withCommission = withDispatcherCommission(draftLoad, dispatcher) as Load;
         // Percentage of company gross already includes detention — do not add it again.
         const payFields = computeStoredDriverPayFields(withCommission, driver as Driver | undefined);
@@ -3744,20 +4011,30 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
     }
   };
 
-  const filteredLoads = useMemo(() => {
-    if (!searchTerm) return loads;
-    const lowerTerm = searchTerm.toLowerCase();
-    return loads.filter(load =>
-      load.customerName.toLowerCase().includes(lowerTerm) ||
-      load.loadNumber.toLowerCase().includes(lowerTerm) ||
-      load.originCity.toLowerCase().includes(lowerTerm) ||
-      load.destCity.toLowerCase().includes(lowerTerm)
+  const invoiceFeesByLoad = useMemo(() => getInvoiceFeeAllocations(loads, invoices, factoringCompanies),
+    [loads, invoices, factoringCompanies]);
+  const filteredLoads = useMemo(() => filterLoadsBySearch(loads, searchTerm), [loads, searchTerm]);
+
+  // Keep reports, exports and write controls unmounted until every required read succeeds.
+  if (readError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div role="alert" className="max-w-md rounded-xl bg-white p-6 text-center shadow">
+          <h2 className="text-lg font-semibold text-slate-900">{readError}</h2>
+          <p className="my-4 text-slate-600">Check your connection and try again. Reports and changes are paused until all data loads.</p>
+          <button type="button" className="rounded-lg bg-slate-800 px-4 py-2 text-white"
+            onClick={() => setReadAttempt(attempt => attempt + 1)}>Retry</button>
+          <button type="button" className="ml-4 text-slate-700 underline" onClick={logout}>Sign Out</button>
+        </div>
+      </div>
     );
-  }, [loads, searchTerm]);
+  }
+  if (!isDataLoaded) return <div role="status" className="p-8 text-center text-slate-600">Loading company data…</div>;
 
   return (
     <TMSContext.Provider value={{
       loads: filteredLoads,
+      invoiceFeesByLoad,
       employees,
       drivers, // Computed: filtered employees
       invoices,
@@ -3776,6 +4053,7 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       kpis,
       addLoad,
       updateLoad,
+      refreshLoad,
       updateLoadStatus,
       deleteLoad,
       addEmployee,
@@ -3797,6 +4075,8 @@ const TMSProviderInner: React.FC<{ children: ReactNode; tenantId: string }> = ({
       deleteInvoice,
       addSettlement,
       updateSettlement,
+      markSettlementPaid,
+      addLoadsToSettlement,
       deleteSettlement,
       addExpense,
       updateExpense,
@@ -3893,13 +4173,15 @@ export const useTMS = () => {
           throw new Error('TMS not ready');
         },
         markLoadsFunded: async () => ({ fundedIds: [], failed: [] }),
-        updateInvoice: () => { },
+        updateInvoice: async () => false,
         deleteInvoice: () => { },
         recordInvoicePayment: async () => {
           throw new Error('TMS not ready');
         },
         addSettlement: async () => '',
         updateSettlement: () => { },
+        markSettlementPaid: () => { },
+        addLoadsToSettlement: async () => { },
         deleteSettlement: () => { },
         addExpense: async () => { },
         updateExpense: async () => { },
@@ -3935,7 +4217,7 @@ export const useTMS = () => {
         deleteTaskById: () => { },
         searchTerm: '',
         setSearchTerm: () => { },
-      } as TMSContextType;
+      } as unknown as TMSContextType;
     }
     throw new Error('useTMS must be used within a TMSProvider');
   }

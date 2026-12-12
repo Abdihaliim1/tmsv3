@@ -360,46 +360,59 @@ export const getAllNotifications = (
 };
 
 /**
- * Simple notification service for user-facing messages
- * Used by errorHandler and other services to display user notifications
- * 
- * TODO: Replace with a proper toast notification library (e.g., react-hot-toast, sonner)
+ * User-facing messages. Each one is sent as a 'tms-notify' window event;
+ * ToastProvider shows it as a toast. If nothing shows it (no provider
+ * mounted), errors fall back to alert() so a failed save is never silent.
  */
+export const NOTIFY_EVENT = 'tms-notify';
+export type NotifyDetail = { type: 'error' | 'warning' | 'info' | 'success'; message: string };
+
+function emitNotification(type: NotifyDetail['type'], message: string): void {
+  if (typeof window === 'undefined') return;
+  const event = new CustomEvent<NotifyDetail>(NOTIFY_EVENT, { detail: { type, message }, cancelable: true });
+  const notShown = window.dispatchEvent(event); // a listener calls preventDefault() when it shows it
+  if (notShown && type === 'error' && typeof window.alert === 'function') window.alert(message);
+}
+
 export const notifications = {
-  /**
-   * Show an error notification
-   */
   error: (message: string) => {
     console.error('[Notification]', message);
-    // TODO: Show toast/alert UI
-    // For now, use browser alert in development
-    if (import.meta.env.DEV) {
-      // In development, log to console
-      // In production, this would show a toast notification
-    }
+    emitNotification('error', message);
   },
-
-  /**
-   * Show a warning notification
-   */
   warning: (message: string) => {
     console.warn('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('warning', message);
   },
-
-  /**
-   * Show an info notification
-   */
   info: (message: string) => {
     console.info('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('info', message);
   },
-
-  /**
-   * Show a success notification
-   */
   success: (message: string) => {
     console.log('[Notification]', message);
-    // TODO: Show toast/alert UI
+    emitNotification('success', message);
   },
 };
+
+/**
+ * For a page's catch block: show one message for a failure. If the error
+ * handler already showed this error (as a toast), show nothing more.
+ */
+export function alertOnce(error: unknown, message: string): void {
+  if (error && typeof error === 'object' && (error as { userNotified?: boolean }).userNotified) return;
+  notifications.error(message);
+}
+
+/**
+ * The text to show when a save fails. A database refusal (permission-denied)
+ * comes back as raw rules text such as "evaluation error at L183"; show a plain
+ * sentence instead. Other errors keep their own message (for example
+ * "This load was changed by someone else").
+ */
+export function saveFailMessage(error: unknown, fallback: string): string {
+  const code = error && typeof error === 'object' ? String((error as { code?: unknown }).code ?? '') : '';
+  const msg = error instanceof Error ? error.message : '';
+  if (/permission-denied|PERMISSION_DENIED/.test(code) || /Missing or insufficient permissions|evaluation error at L\d+/i.test(msg)) {
+    return 'You do not have permission to make this change, or the month is closed. Nothing was saved.';
+  }
+  return msg || fallback;
+}

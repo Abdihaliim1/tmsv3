@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useTenant } from './TenantContext';
 import { CompanyProfile } from '../types';
+import { setCompanyFactoringFeePercent } from '../services/businessLogic';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 // Tenant ID comes from TenantContext
@@ -28,6 +29,8 @@ interface CompanyContextType {
   isLoading: boolean;
   updateCompany: (settings: Partial<CompanySettings>) => void; // Legacy
   updateCompanyProfile: (profile: Partial<CompanyProfile>) => Promise<void>; // New - saves to Firestore
+  /** Show closed months the database has already saved (Close/Reopen month write them themselves). */
+  setClosedMonthsLocal: (closedMonths: CompanyProfile['closedMonths']) => void;
   theme: {
     primary: string;
     accent: string;
@@ -49,6 +52,7 @@ const getDefaultCompanyProfile = (tenantId: string | null): CompanyProfile => {
     accentColor: '#0EA5E9', // Light blue
     invoicePrefix: 'INV',
     settlementPrefix: 'SET',
+    factoringFeePercent: 2.5,
     updatedAt: now,
     createdAt: now,
     isSetupComplete: false,
@@ -86,7 +90,20 @@ const tenantDefaultProfiles: Record<string, Partial<CompanyProfile>> = {
   }
 };
 
-const CompanyContext = createContext<CompanyContextType | undefined>(undefined);
+export const CompanyContext = createContext<CompanyContextType | undefined>(undefined);
+
+export const useOptionalCompany = () => useContext(CompanyContext);
+
+/** A copy without undefined values at any depth (Firestore refuses them). */
+function stripUndefinedDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.filter(v => v !== undefined).map(stripUndefinedDeep);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (v !== undefined) out[k] = stripUndefinedDeep(v);
+    return out;
+  }
+  return value;
+}
 
 export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { activeTenantId } = useTenant();
@@ -112,6 +129,10 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
       document.title = 'TMS Pro';
     }
   }, [companyProfile.primaryColor, companyProfile.accentColor, companyProfile.companyName]);
+
+  useEffect(() => {
+    setCompanyFactoringFeePercent(companyProfile.factoringFeePercent ?? 2.5);
+  }, [companyProfile.factoringFeePercent]);
 
   // Load company profile from Firestore (with localStorage cache)
   useEffect(() => {
@@ -217,7 +238,14 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (tenantId) {
       try {
         const docRef = doc(db, `tenants/${tenantId}/settings/companyProfile`);
-        await setDoc(docRef, updated, { merge: true });
+        // Replace each saved top-level field as a whole. Plain merge deep-merges maps, so a
+        // key removed from a map (a reopened month in closedMonths) would stay in the database.
+        // The database refuses undefined anywhere in the data, so leave such values out.
+        // Only the fields this call changes: a save from a screen that loaded the profile
+        // earlier must not put back older values of other fields (closed months above all).
+        const clean = stripUndefinedDeep(updated) as Record<string, unknown>;
+        const fields = Object.keys(clean).filter(k => k === 'updatedAt' || k in updates);
+        await setDoc(docRef, clean, { mergeFields: fields });
         if (import.meta.env.DEV) {
           console.log('[CompanyContext] Saved to Firestore:', updated.companyName);
         }
@@ -226,6 +254,15 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
         // Data is still in localStorage, so not critical
       }
     }
+  };
+
+  const setClosedMonthsLocal = (closedMonths: CompanyProfile['closedMonths']) => {
+    setCompanyProfile(prev => {
+      const next = { ...prev, closedMonths: closedMonths || {} };
+      const storageKey = tenantId ? `tms_${tenantId}_company_profile` : 'tms_company_profile';
+      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* cache only */ }
+      return next;
+    });
   };
 
   // Legacy updateCompany function (for backward compatibility)
@@ -286,6 +323,7 @@ export const CompanyProvider: React.FC<{ children: ReactNode }> = ({ children })
       isLoading, 
       updateCompany,
       updateCompanyProfile,
+      setClosedMonthsLocal,
       theme,
     }}>
       {children}

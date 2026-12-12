@@ -8,7 +8,10 @@
  * - AR aging calculations
  */
 
-import { Invoice, Payment, InvoiceStatus } from '../types';
+import { tryParseDateOnlyLocal } from '../utils/dateOnly';
+import { Invoice, Payment, InvoiceStatus, Load } from '../types';
+import { isLoadFunded, getLoadFactoredAmount } from './factoringFunding';
+import { allocateLoadAmounts } from './loadAllocation';
 import { generatePaymentId } from '../utils/idGenerator';
 
 /**
@@ -66,38 +69,30 @@ export function allocatePaymentAcrossLoads(
   totalPaid: number,
   loadRevenues: Array<{ loadId: string; revenue: number }>
 ): Array<{ loadId: string; paymentAmount: number }> {
-  const totalRevenue = loadRevenues.reduce((s, l) => s + (l.revenue || 0), 0);
-  if (loadRevenues.length === 0) return [];
-  if (totalRevenue <= 0) {
-    const even = Math.round((totalPaid / loadRevenues.length + Number.EPSILON) * 100) / 100;
-    const parts = loadRevenues.map(l => ({ loadId: l.loadId, paymentAmount: even }));
-    // Fix rounding remainder on last load
-    const sum = parts.reduce((s, p) => s + p.paymentAmount, 0);
-    const diff = Math.round((totalPaid - sum + Number.EPSILON) * 100) / 100;
-    if (parts.length > 0 && diff !== 0) {
-      parts[parts.length - 1].paymentAmount =
-        Math.round((parts[parts.length - 1].paymentAmount + diff + Number.EPSILON) * 100) / 100;
-    }
-    return parts;
-  }
-  const parts = loadRevenues.map(l => ({
-    loadId: l.loadId,
-    paymentAmount: Math.round((totalPaid * ((l.revenue || 0) / totalRevenue) + Number.EPSILON) * 100) / 100,
+  return allocateLoadAmounts(totalPaid, loadRevenues).map(({ loadId, amount }) => ({
+    loadId, paymentAmount: amount,
   }));
-  // Put any 1¢ rounding remainder on the last load so allocations sum to totalPaid
-  const sum = parts.reduce((s, p) => s + p.paymentAmount, 0);
-  const diff = Math.round((totalPaid - sum + Number.EPSILON) * 100) / 100;
-  if (parts.length > 0 && diff !== 0) {
-    parts[parts.length - 1].paymentAmount =
-      Math.round((parts[parts.length - 1].paymentAmount + diff + Number.EPSILON) * 100) / 100;
-  }
-  return parts;
 }
 
 /**
  * Calculate outstanding balance
  */
-export function calculateOutstandingBalance(invoice: Invoice): number {
+export function calculateOutstandingBalance(invoice: Invoice, loads?: Load[]): number {
+  if (invoice.isFactored && invoice.status === 'paid' && (invoice.fundingStatus === 'funded' || invoice.fundingStatus === 'customer_paid')) return 0;
+  // Factored with per-load funding: a funded load is settled at its gross; the
+  // factoring fee is a company cost, not money the customer still owes.
+  if (invoice.isFactored && loads) {
+    const ids = new Set([...(invoice.loadId ? [invoice.loadId] : []), ...(invoice.loadIds || [])]);
+    const siblings = loads.filter(l => ids.has(l.id));
+    if (siblings.length > 0) {
+      const fundedGross = siblings.filter(isLoadFunded).reduce((s, l) => s + getLoadFactoredAmount(l), 0);
+      // Payments recorded on the invoice (for example a customer paying part
+      // before funding) also lower the balance; funding and payments are not added
+      // together, so the net funding recorded as a payment is not counted twice.
+      const settled = Math.max(fundedGross, calculateTotalPaid(invoice));
+      return Math.max(0, Math.round((invoice.amount - settled + Number.EPSILON) * 100) / 100);
+    }
+  }
   const totalPaid = calculateTotalPaid(invoice);
   return Math.max(0, invoice.amount - totalPaid);
 }
@@ -120,7 +115,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
   if (totalPaid > 0) {
     // Check if overdue
     if (invoice.dueDate) {
-      const due = new Date(invoice.dueDate);
+      const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       due.setHours(0, 0, 0, 0);
@@ -133,7 +128,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
 
   // Not paid - check if overdue
   if (invoice.dueDate) {
-    const due = new Date(invoice.dueDate);
+    const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     due.setHours(0, 0, 0, 0);
@@ -221,7 +216,7 @@ export function calculateAging(
   invoice: Invoice,
   asOfDate: Date = new Date()
 ): AgingBucket {
-  const dueDate = invoice.dueDate ? new Date(invoice.dueDate) : null;
+  const dueDate = invoice.dueDate ? tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate) : null;
   if (!dueDate) {
     return { current: 0, days31_60: 0, days61_90: 0, days90Plus: 0, total: 0 };
   }
@@ -277,9 +272,33 @@ export function calculateARAgingSummary(invoices: Invoice[], asOfDate: Date = ne
  */
 export function getDaysOutstanding(invoice: Invoice, asOfDate: Date = new Date()): number {
   if (!invoice.dueDate) return 0;
-  const due = new Date(invoice.dueDate);
+  const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
   const days = Math.floor((asOfDate.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
   return Math.max(0, days);
 }
 
 
+
+export interface ARAgingBuckets {
+  current: number; days1_30: number; days31_60: number; days61_90: number; days90Plus: number; total: number;
+}
+
+/** Local date-only AR buckets: current (not due), 1–30, 31–60, 61–90, over 90. */
+export function calculateARAgingBuckets(invoices: Invoice[], today: Date = new Date(), loads?: Load[]): ARAgingBuckets {
+  const asOf = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const out: ARAgingBuckets = { current: 0, days1_30: 0, days31_60: 0, days61_90: 0, days90Plus: 0, total: 0 };
+  (invoices || []).forEach(invoice => {
+    const outstanding = calculateOutstandingBalance(invoice, loads);
+    if (outstanding <= 0) return;
+    const due = invoice.dueDate ? tryParseDateOnlyLocal(invoice.dueDate) : null;
+    if (!due) { out.current += outstanding; out.total += outstanding; return; }
+    const daysPastDue = Math.floor((asOf.getTime() - new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime()) / 86400000);
+    if (daysPastDue <= 0) out.current += outstanding;
+    else if (daysPastDue <= 30) out.days1_30 += outstanding;
+    else if (daysPastDue <= 60) out.days31_60 += outstanding;
+    else if (daysPastDue <= 90) out.days61_90 += outstanding;
+    else out.days90Plus += outstanding;
+    out.total += outstanding;
+  });
+  return out;
+}

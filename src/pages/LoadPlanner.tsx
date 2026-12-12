@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   ClipboardList, Plus, Search, Edit, Copy, Trash2,
   MapPin, FileText, DollarSign, ChevronRight, X, Check, Paperclip
@@ -7,6 +8,8 @@ import { PlannedLoad, PlannedLoadStatus, NewPlannedLoadInput, FeeType } from '..
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
+import { pastDeliveryDispatchWarning } from '../services/loadSearch';
+import { hasPermission } from '../services/rbac';
 import { uploadEntityDocument } from '../services/documentService';
 
 // Quantity unit type for form
@@ -1029,7 +1032,7 @@ const PlannedLoadForm: React.FC<PlannedLoadFormProps> = ({ load, onSave, onCance
       });
     } catch (err) {
       // Parent keeps the form open and surfaces the error; stay on this form.
-      alert(err instanceof Error ? err.message : 'Failed to save planned load. Please try again.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to save planned load. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -1384,6 +1387,9 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
   const { drivers, trucks, employees, updatePlannedLoad } = useTMS();
   const { activeTenantId } = useTenant();
   const { user } = useAuth();
+  // Same roles as the database rules: admin and dispatcher plan and dispatch; only admin deletes.
+  const canPlan = !!user && hasPermission(user.role as never, 'loads', 'create');
+  const canDeletePlanned = !!user && hasPermission(user.role as never, 'loads', 'delete');
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [selectedTruckId, setSelectedTruckId] = useState('');
@@ -1401,6 +1407,8 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
       alert('Please select a truck');
       return;
     }
+    const pastWarning = pastDeliveryDispatchWarning((load.deliveries || []).map(d => d.deliveryDate));
+    if (pastWarning && !window.confirm(pastWarning)) return;
     onDispatch(selectedDriverId, selectedDispatcherId || undefined, selectedTruckId);
   };
 
@@ -1446,7 +1454,7 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
     } catch (error) {
       console.error('Attach failed:', error);
       const message = error instanceof Error ? error.message : 'Failed to attach document.';
-      alert(
+      alertOnce(error, 
         message.includes('not found')
           ? 'Planned load was not found in Firestore. Save the load first, hard-refresh, then attach Rate Confirmation.'
           : message
@@ -1471,7 +1479,7 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
           <ChevronRight className="rotate-180" size={20} />
           Back to Planned Loads
         </button>
-        <div className="flex flex-wrap gap-2">
+        {canPlan && <div className="flex flex-wrap gap-2">
           <button onClick={onEdit} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             <Edit size={16} />
             Edit Planned Load
@@ -1532,11 +1540,11 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
             <FileText size={16} />
             {attachBusy === 'BOL' ? 'Uploading…' : 'Attach BOL'}
           </button>
-          <button type="button" onClick={onDelete} className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 flex items-center gap-2">
+          {canDeletePlanned && <button type="button" onClick={onDelete} className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 flex items-center gap-2">
             <Trash2 size={16} />
             Delete
-          </button>
-        </div>
+          </button>}
+        </div>}
       </div>
 
       {/* Progress Tracker */}
@@ -1597,7 +1605,8 @@ const ViewPlannedLoad: React.FC<ViewPlannedLoadProps> = ({
               </div>
               <button
                 onClick={handleDispatchClick}
-                disabled={!selectedDriverId || load.status !== 'planned'}
+                disabled={!canPlan || !selectedDriverId || load.status !== 'planned'}
+                title={canPlan ? undefined : 'Only admin and dispatcher dispatch loads'}
                 className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:bg-slate-300 disabled:cursor-not-allowed"
               >
                 {load.status === 'planned' ? 'Dispatch this load to a trip' : `Already ${load.status.replace('_', ' ')}`}
@@ -1726,6 +1735,9 @@ interface LoadPlannerProps {
 }
 
 const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
+  const { user: plannerUser } = useAuth();
+  const canPlanLoads = !!plannerUser && hasPermission(plannerUser.role as never, 'loads', 'create');
+  const canDeletePlannedLoads = !!plannerUser && hasPermission(plannerUser.role as never, 'loads', 'delete');
   // Use TMSContext for data persistence
   const {
     plannedLoads,
@@ -1750,7 +1762,45 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   };
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const plannerFormRef = useRef<HTMLDivElement>(null);
+  const plannerOpenerRef = useRef<HTMLElement | null>(null);
+  const openPlannerView = (mode: ViewMode) => {
+    plannerOpenerRef.current = document.activeElement as HTMLElement | null;
+    setViewMode(mode);
+  };
+  const [plannerDirty, setPlannerDirty] = useState(false);
+  useEffect(() => {
+    if (viewMode === 'list') {
+      const opener = plannerOpenerRef.current;
+      if (opener) {
+        requestAnimationFrame(() => {
+          const fallback = document.querySelector<HTMLElement>('[data-planner-opener="add"]');
+          (fallback || opener).focus();
+        });
+        plannerOpenerRef.current = null;
+      }
+      return;
+    }
+    if (viewMode !== 'add' && viewMode !== 'edit') return;
+    setPlannerDirty(false);
+    const frame = requestAnimationFrame(() => {
+      plannerFormRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode]);
+  const closePlanner = useCallback(() => {
+    if (plannerDirty && !window.confirm('Discard changes?')) return;
+    setPlannerDirty(false);
+    setViewMode('list');
+    setSelectedLoad(null);
+  }, [plannerDirty]);
+  const handlePlannerKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') { event.preventDefault(); closePlanner(); }
+  };
   const [searchTerm, setSearchTerm] = useState('');
+  // Off: only loads waiting to be dispatched (the staging list). On: every planned load.
+  const [showDispatched, setShowDispatched] = useState(false);
+  const dispatchedPlannedCount = useMemo(() => plannedLoads.filter(l => l.status !== 'planned').length, [plannedLoads]);
   const [selectedLoad, setSelectedLoad] = useState<PlannedLoad | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [selectedTruckId, setSelectedTruckId] = useState<string>('');
@@ -1763,7 +1813,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   const filteredLoads = useMemo(() => {
     return plannedLoads.filter(load => {
       // Only show loads in 'planned' status (Step 1 of the workflow)
-      if (load.status !== 'planned') return false;
+      if (!showDispatched && load.status !== 'planned') return false;
 
       // Apply search filter
       const searchLower = searchTerm.toLowerCase();
@@ -1777,7 +1827,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
         load.deliveries[0]?.consignee?.city?.toLowerCase().includes(searchLower)
       );
     });
-  }, [plannedLoads, searchTerm]);
+  }, [plannedLoads, searchTerm, showDispatched]);
 
   const handleSaveLoad = useCallback(async (loadData: Partial<PlannedLoad>) => {
     if (viewMode === 'edit' && selectedLoad) {
@@ -1815,7 +1865,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     try {
       await deletePlannedLoad(id);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete planned load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to delete planned load.');
     }
   }, [deletePlannedLoad]);
 
@@ -1832,7 +1882,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     try {
       await addPlannedLoad(copiedLoadInput);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to copy planned load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to copy planned load.');
     }
   }, [addPlannedLoad]);
 
@@ -1904,7 +1954,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
       alert('Load dispatched to trip successfully!');
     } catch (error) {
       console.error('Error dispatching load:', error);
-      alert(error instanceof Error ? error.message : 'Failed to dispatch load. Please try again.');
+      alertOnce(error, error instanceof Error ? error.message : 'Failed to dispatch load. Please try again.');
     }
   }, [selectedLoad, selectedDriverId, selectedTruckId, selectedTrailerId, selectedDispatcherId, dispatchMiles, drivers, trucks, trailers, employees, dispatchPlannedLoadsToTrip]);
 
@@ -1946,28 +1996,28 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
   // Render based on view mode
   if (viewMode === 'add') {
     return (
-      <div className="space-y-6">
+      <div ref={plannerFormRef} className="space-y-6" onKeyDown={handlePlannerKeyDown} onChange={() => setPlannerDirty(true)}>
         <div className="flex items-center gap-2">
-          <button onClick={() => setViewMode('list')} className="text-slate-600 hover:text-slate-900">
+          <button onClick={closePlanner} aria-label="Back to Load Planner" className="text-slate-600 hover:text-slate-900">
             <ChevronRight className="rotate-180" size={20} />
           </button>
           <h1 className="text-2xl font-bold text-slate-900">Add Planned Load</h1>
         </div>
-        <PlannedLoadForm onSave={handleSaveLoad} onCancel={() => setViewMode('list')} />
+        <PlannedLoadForm onSave={handleSaveLoad} onCancel={closePlanner} />
       </div>
     );
   }
 
   if (viewMode === 'edit' && selectedLoad) {
     return (
-      <div className="space-y-6">
+      <div ref={plannerFormRef} className="space-y-6" onKeyDown={handlePlannerKeyDown} onChange={() => setPlannerDirty(true)}>
         <div className="flex items-center gap-2">
-          <button onClick={() => { setViewMode('list'); setSelectedLoad(null); }} className="text-slate-600 hover:text-slate-900">
+          <button onClick={closePlanner} aria-label="Back to Load Planner" className="text-slate-600 hover:text-slate-900">
             <ChevronRight className="rotate-180" size={20} />
           </button>
           <h1 className="text-2xl font-bold text-slate-900">Editing Planned Load</h1>
         </div>
-        <PlannedLoadForm load={selectedLoad} onSave={handleSaveLoad} onCancel={() => { setViewMode('list'); setSelectedLoad(null); }} />
+        <PlannedLoadForm load={selectedLoad} onSave={handleSaveLoad} onCancel={closePlanner} />
       </div>
     );
   }
@@ -1977,7 +2027,7 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
     return (
       <ViewPlannedLoad
         load={liveLoad}
-        onEdit={() => setViewMode('edit')}
+        onEdit={() => openPlannerView('edit')}
         onBack={() => { setViewMode('list'); setSelectedLoad(null); }}
         onAddTrip={() => navigateToTripsWithLoad([liveLoad.id])}
         onBrokerTrip={() => alert('Broker Trip functionality coming soon')}
@@ -2168,13 +2218,13 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <h1 className="text-3xl font-bold text-slate-900">Load Planner</h1>
           <p className="text-slate-600 mt-1">Plan and manage loads before dispatch</p>
         </div>
-        <button
-          onClick={() => setViewMode('add')}
+        {canPlanLoads && <button
+          data-planner-opener="add" onClick={() => openPlannerView('add')}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
         >
           <Plus size={18} />
           Add Planned Load
-        </button>
+        </button>}
       </div>
 
       {/* Search & Filters */}
@@ -2195,6 +2245,15 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
           <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
             Search
           </button>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={showDispatched}
+              onChange={(e) => setShowDispatched(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300"
+            />
+            Show dispatched ({dispatchedPlannedCount})
+          </label>
         </div>
       </div>
 
@@ -2220,15 +2279,21 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                   <td colSpan={8} className="px-4 py-12 text-center">
                     <div className="flex flex-col items-center">
                       <ClipboardList className="w-12 h-12 text-slate-300 mb-4" />
-                      <p className="text-slate-600 font-medium">No planned loads found</p>
-                      <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>
-                      <button
-                        onClick={() => setViewMode('add')}
+                      <p className="text-slate-600 font-medium">{showDispatched ? 'No planned loads found' : 'No loads waiting to be dispatched'}</p>
+                      {!showDispatched && dispatchedPlannedCount > 0 && (
+                        <p className="text-slate-500 text-sm mt-1">
+                          {dispatchedPlannedCount} planned {dispatchedPlannedCount === 1 ? 'load was' : 'loads were'} already dispatched.{' '}
+                          <button type="button" className="text-blue-600 underline" onClick={() => setShowDispatched(true)}>Show them</button>
+                        </p>
+                      )}
+                      {canPlanLoads && dispatchedPlannedCount === 0 && <p className="text-slate-500 text-sm mt-1">Create your first planned load to get started</p>}
+                      {canPlanLoads && <button
+                        data-planner-opener="add" onClick={() => openPlannerView('add')}
                         className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
                       >
                         <Plus size={18} />
                         Add Planned Load
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -2237,6 +2302,9 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                   <tr key={load.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 text-sm font-medium text-slate-900">
                       {load.customLoadNumber || load.systemLoadNumber}
+                      {load.status !== 'planned' && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 capitalize">{String(load.status).replace('_', ' ')}</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">{load.pickups[0]?.pickupDate || '-'}</td>
                     <td className="px-4 py-3 text-sm text-slate-600">{load.deliveries[0]?.deliveryDate || '-'}</td>
@@ -2256,8 +2324,9 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                         >
                           View
                         </button>
+                        {canPlanLoads && load.status === 'planned' && <>
                         <button
-                          onClick={() => { setSelectedLoad(load); setViewMode('edit'); }}
+                          onClick={() => { setSelectedLoad(load); openPlannerView('edit'); }}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
                         >
                           Edit
@@ -2277,12 +2346,13 @@ const LoadPlanner: React.FC<LoadPlannerProps> = ({ onNavigate }) => {
                         <button className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200">
                           + Broker Trip
                         </button>
-                        <button
+                        </>}
+                        {canDeletePlannedLoads && <button
                           onClick={() => handleDeleteLoad(load.id)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
                         >
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

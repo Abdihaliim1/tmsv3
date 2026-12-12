@@ -34,7 +34,10 @@ const CompactAlertsWidget: React.FC<CompactAlertsWidgetProps> = ({
     const actionable = allAlerts.filter(a => a.severity !== 'info' && !a.acknowledged);
     const sorted = [...actionable].sort((a, b) => {
       const severityOrder: Record<string, number> = { critical: 3, warning: 2, info: 1 };
-      return severityOrder[b.severity] - severityOrder[a.severity];
+      const bySeverity = severityOrder[b.severity] - severityOrder[a.severity];
+      if (bySeverity !== 0) return bySeverity;
+      // A late load on the road comes first among equals: it needs a call today.
+      return (b.type === 'LOAD_LATE' ? 1 : 0) - (a.type === 'LOAD_LATE' ? 1 : 0);
     });
     return sorted.slice(0, 3);
   }, [allAlerts]);
@@ -60,7 +63,7 @@ const CompactAlertsWidget: React.FC<CompactAlertsWidgetProps> = ({
     }
   };
 
-  if (counts.total === 0) {
+  if (counts.actionable === 0) {
     return (
       <div className="bg-white rounded-lg border border-slate-200 p-4">
         <div className="flex items-center justify-between mb-3">
@@ -78,10 +81,10 @@ const CompactAlertsWidget: React.FC<CompactAlertsWidgetProps> = ({
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-slate-700">Alerts</h3>
           <span className="text-xs font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded">
-            {counts.total}
+            {counts.actionable}
           </span>
         </div>
-        {counts.total > topAlerts.length && (
+        {counts.actionable > topAlerts.length && (
           <button
             onClick={() => {
               if (onNavigate) {

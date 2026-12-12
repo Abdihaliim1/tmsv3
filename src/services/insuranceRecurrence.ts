@@ -13,6 +13,8 @@ function ymKey(year: number, monthIndex0: number): string {
 function parseStart(truck: Truck): Date {
   const raw =
     truck.insuranceRecurrenceStart ||
+    truck.leaseStartDate ||
+    truck.loanStartDate ||
     truck.purchaseDate ||
     truck.createdAt ||
     new Date().toISOString();
@@ -45,7 +47,8 @@ export function buildDueInsuranceExpenses(
     if (truck.insuranceRecurrenceActive === false) continue;
     if (truck.status === 'inactive') continue;
 
-    const start = monthStart(parseStart(truck));
+    const firstDate = parseStart(truck);
+    const start = monthStart(firstDate);
     if (start > asOfMonth) continue;
 
     const end = truck.insuranceRecurrenceEnd
@@ -56,45 +59,46 @@ export function buildDueInsuranceExpenses(
 
     if (end && asOfMonth > end) continue;
 
-    if (truck.insuranceNextGenerationDate) {
-      const nextGen = monthStart(new Date(truck.insuranceNextGenerationDate.includes('T')
-          ? truck.insuranceNextGenerationDate
-          : `${truck.insuranceNextGenerationDate}T12:00:00`));
-      if (nextGen > asOfMonth) continue;
-    }
+    for (let n = 0; ; n++) {
+      const cursor = n === 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate())
+        : new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if (cursor > asOfMonth) break;
+      if (end && cursor > end) break;
+      const key = `${truck.id}|insurance|${ymKey(cursor.getFullYear(), cursor.getMonth())}`;
+      const exists = expenses.some(e => e.recurrenceKey === key) ||
+        expenses.some(e =>
+          e.truckId === truck.id &&
+          e.type === 'insurance' &&
+          (e.date || '').startsWith(ymKey(cursor.getFullYear(), cursor.getMonth()))
+        );
 
-    const cursor = asOfMonth;
-    const key = `${truck.id}|insurance|${ymKey(cursor.getFullYear(), cursor.getMonth())}`;
-    const exists = expenses.some(e => e.recurrenceKey === key) ||
-      expenses.some(e =>
-        e.truckId === truck.id &&
-        e.type === 'insurance' &&
-        (e.date || '').startsWith(ymKey(cursor.getFullYear(), cursor.getMonth()))
-      );
+      if (!exists) {
+        const truckNumber = truck.number || truck.truckNumber || 'Unknown';
+        const driverId = truck.assignedDriver || truck.ownerOperatorDriverId || truck.driverId;
+        const driver = driverId ? drivers.find(d => d.id === driverId) : undefined;
+        const monthLabel = cursor.toLocaleString('default', { month: 'long', year: 'numeric' });
+        const dateStr = n === 0
+          ? `${firstDate.getFullYear()}-${String(firstDate.getMonth() + 1).padStart(2, '0')}-${String(firstDate.getDate()).padStart(2, '0')}`
+          : `${ymKey(cursor.getFullYear(), cursor.getMonth())}-01`;
 
-    if (!exists) {
-      const truckNumber = truck.number || truck.truckNumber || 'Unknown';
-      const driverId = truck.assignedDriver || truck.ownerOperatorDriverId || truck.driverId;
-      const driver = driverId ? drivers.find(d => d.id === driverId) : undefined;
-      const monthLabel = cursor.toLocaleString('default', { month: 'long', year: 'numeric' });
-      const dateStr = `${ymKey(cursor.getFullYear(), cursor.getMonth())}-01`;
-
-      created.push({
-        type: 'insurance',
-        category: 'insurance',
-        amount: cost,
-        description: `Monthly Insurance - Truck ${truckNumber} (${monthLabel})`,
-        driverId: driver?.id,
-        driverName: driver ? `${driver.firstName} ${driver.lastName}` : undefined,
-        truckId: truck.id,
-        truckNumber,
-        vendor: 'Insurance Provider',
-        paidBy: 'company',
-        status: 'approved',
-        date: dateStr,
-        isRecurring: true,
-        recurrenceKey: key,
-      });
+        created.push({
+          type: 'insurance',
+          category: 'insurance',
+          amount: cost,
+          description: `Monthly Insurance - Truck ${truckNumber} (${monthLabel})`,
+          driverId: driver?.id,
+          driverName: driver ? `${driver.firstName} ${driver.lastName}` : undefined,
+          truckId: truck.id,
+          truckNumber,
+          vendor: 'Insurance Provider',
+          paidBy: 'company',
+          status: 'approved',
+          date: dateStr,
+          isRecurring: true,
+          recurrenceKey: key,
+        });
+      }
     }
   }
 

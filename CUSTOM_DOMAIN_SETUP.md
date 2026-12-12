@@ -160,8 +160,7 @@ gcloud run domain-mappings list --region europe-west1
    - Data is isolated per tenant
 
 2. **Login:**
-   - Username: `Abdihaliim`
-   - Password: `Abdi1234`
+   - Sign in with your assigned Firebase email and password.
    - After login, you'll see the dashboard
 
 3. **Data Isolation:**
@@ -363,7 +362,7 @@ Once everything is configured:
 
 1. ✅ Visit `https://atsfreight.asal.llc`
 2. ✅ See login page
-3. ✅ Login with: `Abdihaliim` / `Abdi1234`
+3. ✅ Sign in using your individual account.
 4. ✅ Access your TMS dashboard
 5. ✅ Configure company settings
 6. ✅ Start using your TMS!

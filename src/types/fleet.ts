@@ -51,6 +51,8 @@ export interface Truck {
   insuranceRecurrenceEnd?: string;
   insuranceNextGenerationDate?: string;
   monthlyPayment?: number;
+  leaseStartDate?: string;
+  loanStartDate?: string;
   purchasePrice?: number;
   purchaseDate?: string;
   payoffAmount?: number;

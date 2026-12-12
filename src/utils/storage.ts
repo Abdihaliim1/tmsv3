@@ -233,3 +233,23 @@ export function getStorageUsage(): { used: number; available: boolean } {
     return { used: 0, available: false };
   }
 }
+
+
+/** Remove import history and all company profile caches on logout. */
+export function clearCompanyCachesOnLogout(): void {
+  const exact = new Set([
+    'importHistory', 'somtms_activeTenantId', 'somtms_adminMode',
+    'somtms_adminViewingTenant', 'somtms_adminViewingTenantName',
+    'alertLoadIds', 'selectedLoadId', 'loadsDeliveryFilter',
+  ]);
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean) as string[];
+      keys.forEach(key => {
+        if (exact.has(key) || key.startsWith('tms_') || key.startsWith('audit_logs_')) {
+          storage.removeItem(key);
+        }
+      });
+    } catch { /* ignore unavailable storage */ }
+  }
+}

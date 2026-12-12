@@ -1,10 +1,17 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { useFormErrors, FormErrorSummary } from '../components/FormErrors';
+import { alertOnce } from '../services/notifications';
+import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { Plus, Download, Filter, Receipt, Fuel, Wrench, Shield, MapPin, DollarSign, FileText, Bed, MoreHorizontal, Edit, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
+import { privateFilePath, uploadReceipt, viewPrivateFile } from '../services/privateFiles';
 import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
+import { useAuth } from '../context/AuthContext';
+import FuelCardImport from '../components/FuelCardImport';
 import { Expense, Truck } from '../types';
 import { downloadCSV } from '../services/exportService';
+import { rowsToCsv } from '../services/dataSafety';
 import { storage } from '../lib/firebase';
 import {
   formatLocalDate,
@@ -14,7 +21,7 @@ import {
 
 /** Display expense dates as YYYY-MM-DD (never raw ISO timestamps). */
 const formatExpenseDate = (raw?: string | null): string => {
-  if (!raw) return '—';
+  if (!raw) return '-';
   const parsed = tryParseDateOnlyLocal(raw);
   if (parsed) return formatLocalDate(parsed);
   // Fallback: strip time portion if present
@@ -42,9 +49,30 @@ const PAGE_SIZE = 50;
 const Expenses: React.FC = () => {
   const { drivers, trucks, loads, expenses, addExpense, updateExpense, deleteExpense } = useTMS();
   const { activeTenantId } = useTenant();
+  // Same roles as the database rules: admin and accountant edit, approve and delete expenses.
+  const { user: expenseUser } = useAuth();
+  const canManageExpenses = expenseUser?.role === 'admin' || expenseUser?.role === 'accountant';
+  // Same roles as the database rules for creating expenses.
+  const canCreateExpenses = canManageExpenses || expenseUser?.role === 'dispatcher';
+  const [showFuelImport, setShowFuelImport] = useState(false);
+  const setDriverReportStatus = async (id: string, status: 'approved' | 'rejected') => {
+    try {
+      await updateExpense(id, { status } as never);
+    } catch (e) {
+      alertOnce(e, e instanceof Error ? e.message : 'Could not update the fuel report.');
+    }
+  };
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
+  // An upload may finish after the user cancels or starts another draft.
+  const pendingReceipt = React.useRef<symbol | null>(null);
+  const saving = React.useRef(false);
+  useEffect(() => () => { pendingReceipt.current = null; }, []);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const expenseDialogRef = React.useRef<HTMLDivElement>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const { errors: expenseFieldErrors, validate: validateExpenseFields, clear: clearExpenseFieldErrors } = useFormErrors();
+  React.useEffect(() => { if (!isAddModalOpen && !isEditModalOpen) clearExpenseFieldErrors(); }, [isAddModalOpen, isEditModalOpen, clearExpenseFieldErrors]);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('all');
@@ -53,13 +81,6 @@ const Expenses: React.FC = () => {
   const [period, setPeriod] = useState<ExpensePeriod>('current_month');
   const MAX_EXPENSE_AMOUNT = 999_999.99;
   const MAX_DESCRIPTION_LENGTH = 500;
-  const ALLOWED_RECEIPT_TYPES = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'application/pdf',
-  ]);
   const [selectMonth, setSelectMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -176,19 +197,12 @@ const Expenses: React.FC = () => {
   };
 
   const deleteFirebaseReceiptBestEffort = async (receipt?: string) => {
-    if (!receipt?.startsWith('http')) return;
+    // Do not use legacy links as delete instructions. Only handle private
+    // receipt paths belonging to the selected company.
+    if (!receipt?.startsWith('tenants/')) return;
+    const objectPath = privateFilePath(storage, activeTenantId, receipt, 'receipt');
+    if (!objectPath) return;
     try {
-      const url = new URL(receipt);
-      if (
-        !url.hostname.endsWith('firebasestorage.googleapis.com')
-        && !url.hostname.endsWith('firebasestorage.app')
-      ) {
-        return;
-      }
-      // Download URLs encode the object path after /o/
-      const encodedPath = url.pathname.split('/o/')[1];
-      if (!encodedPath) return;
-      const objectPath = decodeURIComponent(encodedPath);
       await deleteObject(ref(storage, objectPath));
     } catch (error) {
       console.warn('Could not delete previous receipt from Firebase Storage:', error);
@@ -202,12 +216,25 @@ const Expenses: React.FC = () => {
       status: 'pending',
       description: '',
       amount: undefined,
+      gallons: undefined,
+      state: '',
       receipt: undefined,
     });
     setSelectedDriverId('');
     setSelectedTruckId('');
     setSelectedLoadId('');
   };
+
+  const cancelDraft = () => {
+    if (saving.current) return;
+    pendingReceipt.current = null;
+    setUploadingReceipt(false);
+    setIsAddModalOpen(false);
+    setIsEditModalOpen(false);
+    setEditingExpenseId(null);
+    resetForm();
+  };
+  useModalKeyboard(isAddModalOpen || isEditModalOpen, cancelDraft, expenseDialogRef);
 
   const periodBounds = useMemo((): { start: Date | null; end: Date | null; label: string } => {
     const now = new Date();
@@ -302,6 +329,8 @@ const Expenses: React.FC = () => {
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+      {canCreateExpenses && showFuelImport && <FuelCardImport onClose={() => setShowFuelImport(false)} />}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -309,6 +338,11 @@ const Expenses: React.FC = () => {
           <p className="text-slate-500 mt-1">Track fuel, maintenance, lumper fees, and all receipts</p>
         </div>
         <div className="flex gap-3">
+          {canCreateExpenses && (
+            <button type="button" onClick={() => setShowFuelImport(true)} className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">
+              Import fuel card
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -317,18 +351,16 @@ const Expenses: React.FC = () => {
                 ...filteredExpenses.map(e => [
                   formatExpenseDate(e.date || e.createdAt),
                   e.type || '',
-                  (e.description || '').replace(/"/g, '""'),
+                  e.description || '',
                   e.driverName || '',
                   e.truckNumber || e.truckId || '',
                   String(e.amount ?? 0),
                   e.status || '',
                   e.vendor || '',
-                  e.receipt || '',
+                  privateFilePath(storage, activeTenantId, e.receipt || '', 'receipt') || '',
                 ]),
               ];
-              const csv = rows
-                .map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-                .join('\n');
+              const csv = rowsToCsv(rows);
               const periodSlug = periodBounds.label.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
               downloadCSV(csv, `expenses-${periodSlug || 'export'}-${getTodayDateString()}.csv`);
             }}
@@ -337,13 +369,13 @@ const Expenses: React.FC = () => {
             <Download size={18} />
             <span>Export CSV</span>
           </button>
-          <button 
+          {canCreateExpenses && <button
             onClick={() => setIsAddModalOpen(true)}
             className="btn-primary px-4 py-2 rounded-lg flex items-center gap-2"
           >
             <Plus size={18} />
             <span>Add Expense</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -497,7 +529,7 @@ const Expenses: React.FC = () => {
                         <span className="block truncate" title={expense.description}>
                           {(expense.description || '').length > 120
                             ? `${expense.description.slice(0, 120)}…`
-                            : (expense.description || '—')}
+                            : (expense.description || '-')}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-600">
@@ -508,38 +540,42 @@ const Expenses: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {getStatusBadge(expense.status)}
+                        {expense.submittedByDriver && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">Driver report</span>
+                        )}
+                        {expense.submittedByDriver && expense.status === 'pending' && canManageExpenses && (
+                          <div className="mt-1 flex gap-1">
+                            <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'approved')} className="px-2 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200">Approve</button>
+                            <button type="button" onClick={() => void setDriverReportStatus(expense.id, 'rejected')} className="px-2 py-0.5 text-xs rounded bg-red-100 text-red-800 hover:bg-red-200">Reject</button>
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {expense.receipt ? (
-                          expense.receipt.startsWith('http') ? (
-                            <a
-                              href={expense.receipt}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:text-blue-700 text-sm font-medium"
-                            >
-                              View Receipt
-                            </a>
-                          ) : (
-                            <span className="text-slate-500 text-sm" title={expense.receipt}>
-                              {expense.receipt}
-                            </span>
-                          )
+                          <button
+                            type="button"
+                            onClick={() => viewPrivateFile(storage, activeTenantId, expense.receipt!, 'receipt')
+                              .catch(error => alertOnce(error, error.message))}
+                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                          >
+                            View Receipt
+                          </button>
                         ) : (
                           <span className="text-slate-400 text-sm">No receipt</span>
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right relative">
-                        <button 
+                        {canManageExpenses && <button
                           onClick={(e) => {
                             e.stopPropagation();
                             setOpenMenuId(openMenuId === expense.id ? null : expense.id);
                           }}
+                          aria-label={`Actions for expense ${expense.description || expense.id}`}
                           className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg relative"
                         >
                           <MoreHorizontal size={18} />
-                        </button>
-                        {openMenuId === expense.id && (
+                        </button>}
+                        {canManageExpenses && openMenuId === expense.id && (
                           <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 z-10">
                             <button
                               onClick={(e) => {
@@ -556,6 +592,8 @@ const Expenses: React.FC = () => {
                                     category: expenseToEdit.category,
                                     vendor: expenseToEdit.vendor,
                                     paidBy: expenseToEdit.paidBy,
+                                    state: expenseToEdit.state,
+                                    gallons: expenseToEdit.gallons,
                                   });
                                   setSelectedDriverId(expenseToEdit.driverId || drivers.find(d => `${d.firstName} ${d.lastName}` === expenseToEdit.driverName)?.id || '');
                                   setSelectedTruckId(expenseToEdit.truckId || expenseToEdit.truckNumber || '');
@@ -584,7 +622,7 @@ const Expenses: React.FC = () => {
                                   await deleteFirebaseReceiptBestEffort(expense.receipt);
                                   setOpenMenuId(null);
                                 } catch (err) {
-                                  alert(
+                                  alertOnce(err, 
                                     err instanceof Error
                                       ? err.message
                                       : 'Failed to delete expense. Admin permission may be required.'
@@ -637,28 +675,25 @@ const Expenses: React.FC = () => {
       </div>
 
       {/* Add/Edit Expense Modal */}
-      {(isAddModalOpen || isEditModalOpen) && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => {
-          setIsAddModalOpen(false);
-          setIsEditModalOpen(false);
-          setEditingExpenseId(null);
-        }}>
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      {(isEditModalOpen ? canManageExpenses : canCreateExpenses && isAddModalOpen) && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={cancelDraft}>
+          <div ref={expenseDialogRef} role="dialog" aria-modal="true" aria-label={isEditModalOpen ? 'Edit Expense' : 'Add New Expense'} className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-xl">
               <h2 className="text-lg font-semibold text-slate-900">{isEditModalOpen ? 'Edit Expense' : 'Add New Expense'}</h2>
               <button 
-                onClick={() => {
-                  setIsAddModalOpen(false);
-                  setIsEditModalOpen(false);
-                  setEditingExpenseId(null);
-                }}
+                onClick={cancelDraft}
+                disabled={savingExpense}
+                aria-label="Close expense dialog"
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={async (e) => {
+            <form noValidate onSubmit={async (e) => {
               e.preventDefault();
+              if (pendingReceipt.current || saving.current) return;
+              // Field errors show in the dialog, not as the browser's pop-up.
+              if (!validateExpenseFields(e.currentTarget)) return;
               const amount = Number(formData.amount);
               if (!Number.isFinite(amount) || amount <= 0) {
                 alert('Expense amount must be greater than zero.');
@@ -667,6 +702,10 @@ const Expenses: React.FC = () => {
               if (amount > MAX_EXPENSE_AMOUNT) {
                 alert(`Expense amount cannot exceed $${MAX_EXPENSE_AMOUNT.toLocaleString()}.`);
                 return;
+              }
+              if (formData.type === 'fuel') {
+                if (!/^[A-Za-z]{2}$/.test(String(formData.state || ''))) { alert('Fuel expenses require a 2-letter state.'); return; }
+                if (!(Number(formData.gallons) > 0)) { alert('Fuel expenses require gallons greater than 0.'); return; }
               }
               const description = String(formData.description || '').trim();
               if (!description) {
@@ -686,6 +725,8 @@ const Expenses: React.FC = () => {
                 category: formData.category || formData.type || 'other',
               };
               const assignment = buildAssignmentFields();
+              saving.current = true;
+              setSavingExpense(true);
               try {
                 if (isEditModalOpen && editingExpenseId) {
                   const previousReceipt = expenses.find(expense => expense.id === editingExpenseId)?.receipt;
@@ -708,16 +749,20 @@ const Expenses: React.FC = () => {
                 }
                 resetForm();
               } catch (err) {
-                alert(err instanceof Error ? err.message : 'Failed to save expense.');
+                alertOnce(err, err instanceof Error ? err.message : 'Failed to save expense.');
+              } finally {
+                saving.current = false;
+                setSavingExpense(false);
               }
             }} className="p-6 space-y-6">
+              <FormErrorSummary errors={expenseFieldErrors} />
               {/* Basic Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-expense-type" className="block text-sm font-medium text-slate-700 mb-2">
                     Expense Type <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <select id="expense-expense-type"
                     required
                     value={formData.type || 'other'}
                     onChange={(e) => {
@@ -737,10 +782,10 @@ const Expenses: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-date" className="block text-sm font-medium text-slate-700 mb-2">
                     Date <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <input id="expense-date"
                     type="date"
                     required
                     value={formData.date}
@@ -752,10 +797,10 @@ const Expenses: React.FC = () => {
 
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-description" className="block text-sm font-medium text-slate-700 mb-2">
                   Description <span className="text-red-500">*</span>
                 </label>
-                <textarea
+                <textarea id="expense-description"
                   required
                   maxLength={MAX_DESCRIPTION_LENGTH}
                   value={formData.description || ''}
@@ -772,10 +817,10 @@ const Expenses: React.FC = () => {
               {/* Driver/Truck/Load Selection */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-driver" className="block text-sm font-medium text-slate-700 mb-2">
                     Driver
                   </label>
-                  <select
+                  <select id="expense-driver"
                     value={selectedDriverId}
                     onChange={(e) => {
                       setSelectedDriverId(e.target.value);
@@ -792,10 +837,10 @@ const Expenses: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-truck-id" className="block text-sm font-medium text-slate-700 mb-2">
                     Truck ID
                   </label>
-                  <input
+                  <input id="expense-truck-id"
                     type="text"
                     value={selectedTruckId}
                     onChange={(e) => setSelectedTruckId(e.target.value)}
@@ -804,10 +849,10 @@ const Expenses: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label htmlFor="expense-linked-load" className="block text-sm font-medium text-slate-700 mb-2">
                     Linked Load
                   </label>
-                  <select
+                  <select id="expense-linked-load"
                     value={selectedLoadId}
                     onChange={(e) => setSelectedLoadId(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -819,7 +864,7 @@ const Expenses: React.FC = () => {
                       .slice(0, 300)
                       .map(load => (
                         <option key={load.id} value={load.id}>
-                          {load.loadNumber} — {load.originCity || '?'}/{load.destCity || '?'}
+                          {load.loadNumber} - {load.originCity || '?'}/{load.destCity || '?'}
                         </option>
                       ))}
                   </select>
@@ -828,10 +873,10 @@ const Expenses: React.FC = () => {
 
               {/* Amount */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-amount" className="block text-sm font-medium text-slate-700 mb-2">
                   Amount ($) <span className="text-red-500">*</span>
                 </label>
-                <input
+                <input id="expense-amount"
                   type="number"
                   required
                   min="0.01"
@@ -855,40 +900,53 @@ const Expenses: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-1">Maximum ${MAX_EXPENSE_AMOUNT.toLocaleString()}</p>
               </div>
 
+              {formData.type === 'fuel' && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="expense-state" className="block text-sm font-medium text-slate-700 mb-2">State <span className="text-red-500">*</span></label>
+                    <input id="expense-state" value={formData.state || ''} maxLength={2} required
+                      onChange={e => setFormData({ ...formData, state: e.target.value.toUpperCase() })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="TX" />
+                  </div>
+                  <div>
+                    <label htmlFor="expense-gallons" className="block text-sm font-medium text-slate-700 mb-2">Gallons <span className="text-red-500">*</span></label>
+                    <input id="expense-gallons" type="number" min="0.01" step="0.001" required value={formData.gallons || ''}
+                      onChange={e => setFormData({ ...formData, gallons: Number(e.target.value) || 0 })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0.000" />
+                  </div>
+                </div>
+              )}
+
               {/* Receipt Upload */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-receipt-optional" className="block text-sm font-medium text-slate-700 mb-2">
                   Receipt (Optional)
                 </label>
-                <input
+                <input id="expense-receipt-optional"
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
-                  disabled={uploadingReceipt}
+                  disabled={uploadingReceipt || savingExpense}
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (!file) return;
-                    const mimeOk = ALLOWED_RECEIPT_TYPES.has(file.type)
-                      || /\.(jpe?g|png|webp|gif|pdf)$/i.test(file.name);
-                    if (!mimeOk || file.type === 'text/plain') {
-                      alert('Only image (JPEG, PNG, WEBP, GIF) or PDF receipts are allowed.');
-                      e.target.value = '';
-                      return;
-                    }
+                    if (!file || saving.current || pendingReceipt.current) return;
+                    const upload = Symbol();
+                    pendingReceipt.current = upload;
                     setUploadingReceipt(true);
                     try {
-                      const tenant = activeTenantId || 'default';
-                      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-                      const path = `tenants/${tenant}/expenses/receipts/${Date.now()}_${safeName}`;
-                      const storageRef = ref(storage, path);
-                      await uploadBytes(storageRef, file, { contentType: file.type || 'application/octet-stream' });
-                      const url = await getDownloadURL(storageRef);
-                      setFormData({ ...formData, receipt: url });
+                      const receipt = await uploadReceipt(storage, activeTenantId, expenseUser?.uid, file);
+                      if (pendingReceipt.current === upload) {
+                        setFormData(current => ({ ...current, receipt }));
+                      }
                     } catch (err) {
+                      if (pendingReceipt.current !== upload) return;
                       console.error('Receipt upload failed:', err);
-                      alert('Receipt upload failed. Please try again with an image or PDF.');
+                      alert('Receipt upload failed. Choose a photo or PDF smaller than 25 MB.');
                       e.target.value = '';
                     } finally {
-                      setUploadingReceipt(false);
+                      if (pendingReceipt.current === upload) {
+                        pendingReceipt.current = null;
+                        setUploadingReceipt(false);
+                      }
                     }
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -896,18 +954,18 @@ const Expenses: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-1">
                   {uploadingReceipt
                     ? 'Uploading receipt…'
-                    : formData.receipt?.startsWith('http')
+                    : formData.receipt
                       ? 'Receipt uploaded to storage'
-                      : 'Images or PDF only — other file types are rejected'}
+                      : 'Images or PDF only - other file types are rejected'}
                 </p>
               </div>
 
               {/* Status */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label htmlFor="expense-status" className="block text-sm font-medium text-slate-700 mb-2">
                   Status
                 </label>
-                <select
+                <select id="expense-status"
                     value={formData.status || 'pending'}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as Expense['status'] })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -922,19 +980,16 @@ const Expenses: React.FC = () => {
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsAddModalOpen(false);
-                    setIsEditModalOpen(false);
-                    setEditingExpenseId(null);
-                    resetForm();
-                  }}
+                  onClick={cancelDraft}
+                  disabled={savingExpense}
                   className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn-primary px-4 py-2 rounded-lg transition-colors"
+                  disabled={uploadingReceipt || savingExpense}
+                  className="btn-primary px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
                 >
                   {isEditModalOpen ? 'Update Expense' : 'Save Expense'}
                 </button>

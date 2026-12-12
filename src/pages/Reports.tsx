@@ -1,20 +1,30 @@
 import React, { useState, useMemo } from 'react';
 import { DollarSign, MapPin, Package, TrendingUp, Download, Printer, ArrowUp, ArrowDown } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
+import { rowsToCsv } from '../services/dataSafety';
 import { LoadStatus } from '../types';
 import { calculateCompanyRevenue } from '../services/utils';
 import {
   calculateDriverPay,
   getLoadMiles,
   getLoadRevenue,
-  isRevenueLoadStatus,
+  getReportingRevenue,
+  getLumperCostForLoad,
+  isFinancialRevenueLoad,
   calculateFactoringAccrual,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
-  isCompanyRecognizedExpense,
+  periodCompanyExpenseRows,
+  calculateTruckPaymentsForPeriod,
+  getLumperAmount,
+  calculatePeriodFinancials,
+  getLoadBusinessDate,
 } from '../services/businessLogic';
+import { buildReportExpenseTotals, finalReportExpenses } from '../services/reportExpenseTotals';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { allocateSettlementToPeriod } from '../services/settlementPeriod';
+import { getOpenCarry } from '../services/settlementCarry';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
@@ -23,7 +33,8 @@ type TabType = 'overview' | 'revenue' | 'expenses' | 'drivers' | 'customers' | '
 type PeriodType = 'current_month' | 'last_month' | 'current_quarter' | 'current_year' | 'all_time' | 'custom_month' | 'custom_range';
 
 const Reports: React.FC = () => {
-  const { loads, drivers, employees, invoices, settlements, expenses, factoringCompanies } = useTMS();
+  const { loads, drivers, employees, invoices, invoiceFeesByLoad, settlements, expenses, factoringCompanies, trucks } = useTMS();
+  const { companyProfile } = useCompany();
   const [currentTab, setCurrentTab] = useState<TabType>('overview');
   const [reportPeriod, setReportPeriod] = useState<PeriodType>('current_month');
   const [customMonth, setCustomMonth] = useState(() => {
@@ -132,8 +143,8 @@ const Reports: React.FC = () => {
     }
   };
 
-  const isInPeriod = (raw: string | undefined, start: Date | null, end: Date): boolean => {
-    const date = tryParseDateOnlyLocal(raw || '');
+  const isInPeriod = (raw: Date | string | null | undefined, start: Date | null, end: Date): boolean => {
+    const date = typeof raw === 'string' ? tryParseDateOnlyLocal(raw) : raw;
     if (!date) return false;
     if (!start) return date <= end;
     return date >= start && date <= end;
@@ -143,10 +154,10 @@ const Reports: React.FC = () => {
   const { start: periodStart, end: periodEnd } = getDateRange(reportPeriod);
   const filteredLoads = useMemo(() => {
     if (!periodStart) {
-      return loads.filter(load => tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '') !== null);
+      return loads.filter(load => getLoadBusinessDate(load) !== null);
     }
     return loads.filter(load =>
-      isInPeriod(load.deliveryDate || load.pickupDate || '', periodStart, periodEnd)
+      isInPeriod(getLoadBusinessDate(load), periodStart, periodEnd)
     );
   }, [loads, periodStart, periodEnd]);
 
@@ -186,14 +197,17 @@ const Reports: React.FC = () => {
 
       // Include settlement if ANY of its loads were delivered in the period
       return settlementLoads.some(load =>
-        isInPeriod(load.deliveryDate || load.pickupDate || '', periodStart, periodEnd)
+        isInPeriod(getLoadBusinessDate(load), periodStart, periodEnd)
       );
     });
   }, [settlements, loads, periodStart, periodEnd]);
 
   const filteredExpenses = useMemo(() => {
     if (!periodStart) {
-      return expenses.filter(expense => tryParseDateOnlyLocal(expense.date || expense.createdAt || '') !== null);
+      return expenses.filter(expense => {
+        const date = tryParseDateOnlyLocal(expense.date || expense.createdAt || '');
+        return !!date && date <= periodEnd;
+      });
     }
     return expenses.filter(expense =>
       isInPeriod(expense.date || expense.createdAt || '', periodStart, periodEnd)
@@ -203,14 +217,14 @@ const Reports: React.FC = () => {
   // Calculate report data
   const reportData = useMemo(() => {
     // Delivered through paid all count as revenue loads
-    const revenueLoads = filteredLoads.filter(l => isRevenueLoadStatus(l.status));
+    const revenueLoads = filteredLoads.filter(l => isFinancialRevenueLoad(l));
 
     // Calculate revenue by driver type
     let companyDriverRevenue = 0;
     let ownerOperatorRevenue = 0;
 
     revenueLoads.forEach(load => {
-      const grossAmount = getLoadRevenue(load);
+      const grossAmount = getReportingRevenue(load);
       if (load.driverId) {
         const driver = drivers.find(d => d.id === load.driverId);
         if (driver) {
@@ -270,14 +284,17 @@ const Reports: React.FC = () => {
     // Calculate real expenses from expense data
     // CRITICAL: Only include expenses that affect company P&L
     // EXCLUDE: O/O pass-through expenses (fuel, insurance, tolls charged to O/O)
-    const companyExpenses = filteredExpenses.filter(exp =>
-      isCompanyRecognizedExpense(exp, drivers)
-    );
+    // Same rows as the P&L (a cost taken back from an owner operator in a later settlement
+    // counts back in that settlement's month).
+    const companyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart || null, periodEnd);
 
-    const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+    const truckPayments = calculateTruckPaymentsForPeriod(trucks || [], periodStart || new Date(0), periodEnd);
+    const reportExpenseTotals = buildReportExpenseTotals({ companyExpenses, truckPayments, revenueLoads, expenses, factoringFees: calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { invoiceFeesByLoad, accrueUnfactored: companyProfile.factorAllLoads !== false }).total });
+    const companyPaidLumper = reportExpenseTotals.lumper;
+    const totalExpenses = reportExpenseTotals.total;
     
     // Comprehensive expense breakdown matching user specification
-    const expenseBreakdown = {
+    const expenseBreakdown: Record<string, number> = {
       // Fuel expenses (company-paid only)
       fuel: companyExpenses.filter(e => e.type === 'fuel' || e.category === 'fuel').reduce((sum, e) => sum + (e.amount || 0), 0),
       
@@ -339,7 +356,8 @@ const Reports: React.FC = () => {
       }).reduce((sum, e) => sum + (e.amount || 0), 0),
       
       // Truck payments (lease/loan payments - would come from trucks data)
-      truckPayments: 0, // TODO: Calculate from trucks data if needed
+      truckPayments,
+      lumper: companyPaidLumper,
       
       // Other expenses (everything else that's company-paid)
       other: companyExpenses.filter(e => {
@@ -377,10 +395,10 @@ const Reports: React.FC = () => {
     const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthlyRevenueMap: Record<string, number> = {};
     revenueLoads.forEach(load => {
-      const date = tryParseDateOnlyLocal(load.deliveryDate || load.pickupDate || '');
+      const date = getLoadBusinessDate(load);
       if (!date) return;
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      monthlyRevenueMap[key] = (monthlyRevenueMap[key] || 0) + getLoadRevenue(load);
+      monthlyRevenueMap[key] = (monthlyRevenueMap[key] || 0) + getReportingRevenue(load);
     });
     const monthlyKeys = Object.keys(monthlyRevenueMap).sort();
     const monthlyRevenue = {
@@ -408,7 +426,7 @@ const Reports: React.FC = () => {
       if (!customerRevenue[customerKey]) {
           customerRevenue[customerKey] = { name: customerName, revenue: 0, loads: 0 };
         }
-      customerRevenue[customerKey].revenue += load.grandTotal || load.rate || 0;
+      customerRevenue[customerKey].revenue += getReportingRevenue(load);
       customerRevenue[customerKey].loads += 1;
     });
 
@@ -421,7 +439,7 @@ const Reports: React.FC = () => {
     const revenueByBroker: Record<string, number> = {};
     revenueLoads.forEach(load => {
       const brokerName = load.brokerName || load.customerName || 'Unknown';
-      revenueByBroker[brokerName] = (revenueByBroker[brokerName] || 0) + (load.grandTotal || load.rate || 0);
+      revenueByBroker[brokerName] = (revenueByBroker[brokerName] || 0) + getReportingRevenue(load);
     });
 
     // Revenue by Lane (Origin-Destination)
@@ -441,6 +459,8 @@ const Reports: React.FC = () => {
       calculatedPay: number;
       settledPay: number;
       unsettledPay: number;
+      loadsSettled: number;
+      carriedOpen: number;
       deductions: number;
       netPay: number;
       driverName: string;
@@ -455,6 +475,8 @@ const Reports: React.FC = () => {
             calculatedPay: 0,
             settledPay: 0,
             unsettledPay: 0,
+            loadsSettled: 0,
+            carriedOpen: 0,
             deductions: 0,
             netPay: 0,
             driverName: load.driverName,
@@ -465,30 +487,34 @@ const Reports: React.FC = () => {
         const settled = !!(load.settlementId);
         driverReports[load.driverId].loadsCompleted += 1;
         driverReports[load.driverId].milesCompleted += getLoadMiles(load);
-        driverReports[load.driverId].revenue += getLoadRevenue(load);
+        driverReports[load.driverId].revenue += getReportingRevenue(load);
         driverReports[load.driverId].calculatedPay += pay;
         if (settled) {
           driverReports[load.driverId].settledPay += pay;
+          driverReports[load.driverId].loadsSettled += 1;
         } else {
           driverReports[load.driverId].unsettledPay += pay;
         }
       }
     });
-    // Overlay settlement net/deductions allocated by load dates in this period
-    // (never repeat full settlement.netPay across months for multi-period settlements)
-    if (periodStart && periodEnd) {
-      filteredSettlements.forEach(settlement => {
-        if (!settlement.driverId || !driverReports[settlement.driverId]) return;
-        const alloc = allocateSettlementToPeriod(settlement, loads, periodStart, periodEnd);
-        if (!alloc.inPeriod) return;
-        driverReports[settlement.driverId].deductions += alloc.deductionsShare;
-        driverReports[settlement.driverId].netPay += alloc.netShare;
-      });
-    }
-    Object.values(driverReports).forEach(report => {
-      if (report.netPay === 0 && report.settledPay > 0) {
-        report.netPay = report.settledPay - report.deductions;
+    // A linked load is settled, but only paid driver settlements represent a payment.
+    filteredSettlements.forEach(settlement => {
+      if (settlement.type !== 'driver' || settlement.status !== 'paid' || !settlement.driverId) return;
+      const report = driverReports[settlement.driverId];
+      if (!report) return;
+      if (!periodStart) {
+        // All Time includes the full recorded amounts, including a $0 payment with carry.
+        report.deductions += Number(settlement.totalDeductions) || 0;
+        report.netPay += Number(settlement.netPay) || 0;
+        return;
       }
+      // Allocate by load date so multi-month payments do not repeat in each month.
+      const alloc = allocateSettlementToPeriod(settlement, loads, periodStart, periodEnd);
+      report.deductions += alloc.deductionsShare;
+      report.netPay += alloc.netShare;
+    });
+    Object.entries(driverReports).forEach(([driverId, report]) => {
+      report.carriedOpen = getOpenCarry(settlements, driverId).amount;
     });
 
     const accruedDispatcher = calculateAccruedDispatcherCommission(
@@ -515,7 +541,7 @@ const Reports: React.FC = () => {
           };
         }
         dispatcherReports[load.dispatcherId].loadsBooked += 1;
-        dispatcherReports[load.dispatcherId].revenueBooked += getLoadRevenue(load);
+        dispatcherReports[load.dispatcherId].revenueBooked += getReportingRevenue(load);
         dispatcherReports[load.dispatcherId].commissionEarned +=
           accruedDispatcher.byLoadId[load.id] || 0;
       }
@@ -525,7 +551,7 @@ const Reports: React.FC = () => {
 
     // Match period revenue loads against ALL invoices so historical factored
     // rates are preserved; accrue default % on revenue still awaiting factoring.
-    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies);
+    const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, { invoiceFeesByLoad, defaultFeePercent: companyProfile.factoringFeePercent, accrueUnfactored: companyProfile.factorAllLoads !== false });
     const factoringExpenses = factoring.total;
 
     // Add Factoring Fees and Dispatch Fees to expense breakdown
@@ -533,14 +559,21 @@ const Reports: React.FC = () => {
     expenseBreakdown.dispatchFees = dispatcherCost;
     
     // Update total expenses to include factoring fees and dispatcher cost
-    const totalExpensesWithFees = totalExpenses + factoringExpenses + dispatcherCost;
+    const totalExpensesWithFees = finalReportExpenses(totalExpenses, factoringExpenses, dispatcherCost);
 
-    // Net profit (Revenue - Total Expenses - Driver Pay)
-    const netProfit = totalRevenue - totalExpensesWithFees - totalDriverPay;
-    const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100) : 0;
+    // Canonical P&L used by Dashboard/ReportsCombined.
+    const canonical = calculatePeriodFinancials({
+      invoiceFeesByLoad,
+      loads, expenses, settlements, invoices, factoringCompanies, drivers, employees,
+      trucks: trucks || [], defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
+      periodStart: periodStart || new Date(0), periodEnd,
+    });
+    const netProfit = canonical.netProfit;
+    const profitMargin = canonical.revenue > 0 ? ((netProfit / canonical.revenue) * 100) : 0;
 
     return {
-      revenue: totalRevenue,
+      revenue: canonical.revenue,
       revenueBreakdown: { companyDriver: companyDriverRevenue, ownerOperator: ownerOperatorRevenue },
       miles: totalMiles,
       loads: loadsCompleted,
@@ -570,14 +603,14 @@ const Reports: React.FC = () => {
       factoringBelowCoverageTarget: factoring.belowCoverageTarget,
       factoringDefaultPercent: factoring.defaultFeePercent,
     };
-  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, factoringCompanies, periodStart, periodEnd]);
+  }, [filteredLoads, filteredSettlements, filteredExpenses, drivers, employees, settlements, loads, invoices, invoiceFeesByLoad, factoringCompanies, trucks, companyProfile.factoringFeePercent, periodStart, periodEnd, companyProfile.factorAllLoads]);
 
   const revenueChangePct = useMemo(() => {
     const prev = getPreviousDateRange(reportPeriod);
     if (!prev) return null;
     const prevRevenue = loads
-      .filter(l => isRevenueLoadStatus(l.status))
-      .filter(l => isInPeriod(l.deliveryDate || l.pickupDate || '', prev.start, prev.end))
+      .filter(l => isFinancialRevenueLoad(l))
+      .filter(l => isInPeriod(getLoadBusinessDate(l), prev.start, prev.end))
       .reduce((sum, l) => sum + getLoadRevenue(l), 0);
     if (prevRevenue <= 0) return null;
     return ((reportData.revenue - prevRevenue) / prevRevenue) * 100;
@@ -596,34 +629,37 @@ const Reports: React.FC = () => {
     const date = new Date().toISOString().split('T')[0];
 
     switch (currentTab) {
-      case 'overview':
+      case 'overview': {
         filename = `overview-report-${date}.csv`;
-        csvContent = 'Metric,Amount\n';
-        csvContent += `Total Revenue,${formatCurrency(data.revenue)}\n`;
-        csvContent += `Total Miles,${data.miles}\n`;
-        csvContent += `Loads Completed,${data.loads}\n`;
-        csvContent += `Total Driver Pay,${formatCurrency(data.driverPay)}\n`;
-        csvContent += `Dispatcher Commission,${formatCurrency(data.dispatcherCost || data.expenseBreakdown?.dispatchFees || 0)}\n`;
-        csvContent += `Factoring Fees (Actual + Accrued),${formatCurrency(data.factoringExpenses || data.expenseBreakdown?.factoringFees || 0)}\n`;
-        csvContent += `Factoring Fees Actual,${formatCurrency(data.factoringActualFees || 0)}\n`;
-        csvContent += `Factoring Fees Accrued,${formatCurrency(data.factoringAccruedFees || 0)}\n`;
-        csvContent += `Factored Revenue,${formatCurrency(data.factoredRevenue || 0)}\n`;
-        csvContent += `Unfactored Revenue,${formatCurrency(data.unfactoredRevenue || 0)}\n`;
-        csvContent += `Factoring Coverage %,${(data.factoringCoveragePercent ?? 0).toFixed(2)}%\n`;
-        csvContent += `Total Expenses,${formatCurrency(data.expenses)}\n`;
-        csvContent += `Net Profit,${formatCurrency(data.netProfit)}\n`;
-        csvContent += `Profit Margin,${data.profitMargin.toFixed(1)}%\n`;
+        csvContent = rowsToCsv([
+          ['Metric', 'Amount'],
+          ['Total Revenue', formatCurrency(data.revenue)],
+          ['Total Miles', data.miles],
+          ['Loads Completed', data.loads],
+          ['Total Driver Pay', formatCurrency(data.driverPay)],
+          ['Dispatcher Commission', formatCurrency(data.dispatcherCost || data.expenseBreakdown?.dispatchFees || 0)],
+          ['Factoring Fees (Actual + Accrued)', formatCurrency(data.factoringExpenses || data.expenseBreakdown?.factoringFees || 0)],
+          ['Factoring Fees Actual', formatCurrency(data.factoringActualFees || 0)],
+          ['Factoring Fees Accrued', formatCurrency(data.factoringAccruedFees || 0)],
+          ['Factored Revenue', formatCurrency(data.factoredRevenue || 0)],
+          ['Unfactored Revenue', formatCurrency(data.unfactoredRevenue || 0)],
+          ['Factoring Coverage %', `${(data.factoringCoveragePercent ?? 0).toFixed(2)}%`],
+          ['Total Expenses', formatCurrency(data.expenses)],
+          ['Net Profit', formatCurrency(data.netProfit)],
+          ['Profit Margin', `${data.profitMargin.toFixed(1)}%`],
+        ]);
         break;
+      }
       case 'revenue':
         filename = `revenue-report-${date}.csv`;
-        csvContent = 'Month,Revenue\n';
-        data.monthlyRevenue.labels.forEach((label, i) => {
-          csvContent += `${label},${formatCurrency(data.monthlyRevenue.values[i])}\n`;
-        });
+        csvContent = rowsToCsv([
+          ['Month', 'Revenue'],
+          ...data.monthlyRevenue.labels.map((label, i) => [label, formatCurrency(data.monthlyRevenue.values[i])]),
+        ]);
         break;
       default:
         filename = `report-${date}.csv`;
-        csvContent = 'No data available\n';
+        csvContent = rowsToCsv([['Message'], ['No data available']]);
     }
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -761,7 +797,7 @@ const Reports: React.FC = () => {
                     {revenueChangePct >= 0 ? '+' : ''}{revenueChangePct.toFixed(1)}%
                   </span>
                 ) : (
-                  <span className="text-slate-400">—</span>
+                  <span className="text-slate-400">-</span>
                 )}
                 <span className="text-slate-500 ml-2">vs previous period</span>
               </div>
@@ -900,6 +936,14 @@ const Reports: React.FC = () => {
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-600">Company Truck Tolls</span>
                   <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.parkingTolls || 0)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-600">Lumper (company and driver paid)</span>
+                  <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.lumper || 0)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-600">Truck payments</span>
+                  <span className="text-red-600 font-medium">{formatCurrency(reportData.expenseBreakdown.truckPayments || 0)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-600">
@@ -1093,9 +1137,9 @@ const Reports: React.FC = () => {
                     const revenue = reportData.monthlyRevenue.values[i];
                     const [y, mo] = key.split('-').map(Number);
                     const monthLoadsList = filteredLoads.filter(l => {
-                      const date = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+                      const date = getLoadBusinessDate(l);
                       if (!date) return false;
-                      return date.getFullYear() === y && date.getMonth() + 1 === mo && isRevenueLoadStatus(l.status);
+                      return date.getFullYear() === y && date.getMonth() + 1 === mo && isFinancialRevenueLoad(l);
                     });
                     const monthLoads = monthLoadsList.length;
                     const monthMiles = monthLoadsList.reduce((sum, l) => sum + getLoadMiles(l), 0);
@@ -1195,26 +1239,23 @@ const Reports: React.FC = () => {
       {currentTab === 'drivers' && (
         <div className="space-y-6">
           <div className="bg-white rounded-lg p-6 border border-slate-200 shadow-sm">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Driver Performance Metrics</h3>
+            <h3 className="text-lg font-semibold text-slate-900 mb-1">Driver Performance Metrics</h3>
+            <p className="text-sm text-slate-500 mb-4">Revenue and driver pay earned per driver, in dollars.</p>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
+                {/* Dollars only, on one scale. Miles and loads are in the table below. */}
                 <BarChart data={Object.values(reportData.driverReports || {}).map((report: any) => ({
                   name: report.driverName,
-                  miles: report.milesCompleted,
-                  revenue: report.revenue,
-                  loads: report.loadsCompleted,
-                  pay: report.calculatedPay,
+                  revenue: Math.round(report.revenue * 100) / 100,
+                  pay: Math.round(report.calculatedPay * 100) / 100,
                 }))}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} tick={{ fill: '#64748b', fontSize: 10 }} />
-                  <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <Tooltip />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`} />
+                  <Tooltip formatter={(v: number) => formatCurrency(v)} />
                   <Legend />
-                  <Bar yAxisId="left" dataKey="miles" fill="#3b82f6" name="Miles" />
-                  <Bar yAxisId="left" dataKey="loads" fill="#f59e0b" name="Loads" />
-                  <Bar yAxisId="right" dataKey="revenue" fill="#10b981" name="Revenue" />
-                  <Bar yAxisId="right" dataKey="pay" fill="#8b5cf6" name="Driver Pay" />
+                  <Bar dataKey="revenue" fill="#10b981" name="Revenue" />
+                  <Bar dataKey="pay" fill="#8b5cf6" name="Driver pay earned" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1223,6 +1264,17 @@ const Reports: React.FC = () => {
           {/* Driver Rankings Table */}
           <div className="bg-white rounded-lg p-6 border border-slate-200 shadow-sm">
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Driver Rankings</h3>
+            {(() => {
+              const rows = Object.values(reportData.driverReports || {}) as any[];
+              const waiting = rows.reduce((s2, r) => s2 + (r.unsettledPay || 0), 0);
+              const waitingLoads = rows.reduce((s2, r) => s2 + (r.loadsCompleted - r.loadsSettled), 0);
+              return waiting > 0.005 ? (
+                <p role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                  {formatCurrency(waiting)} of driver pay ({waitingLoads} loads) has not been put on a settlement yet, so it is not in "Net paid so far".
+                  Use Generate Settlement for each week to pay it.
+                </p>
+              ) : null;
+            })()}
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-slate-50">
@@ -1231,11 +1283,14 @@ const Reports: React.FC = () => {
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Loads</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Miles</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Revenue</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Calc. Pay</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Settled</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Unsettled</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Earned</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Pay % of revenue</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Loads settled</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Settled so far</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Not settled yet</th>
                     <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Deductions</th>
-                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Net Pay</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase">Net paid so far</th>
+                    <th className="px-3 py-3 text-right text-xs font-medium text-slate-500 uppercase" title="Negative balance owed by the driver, taken from the next settlement">Carried to next</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -1246,10 +1301,13 @@ const Reports: React.FC = () => {
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{report.milesCompleted.toLocaleString()}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.revenue)}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.calculatedPay)}</td>
+                        <td className="px-3 py-3 text-sm text-slate-900 text-right">{report.revenue > 0 ? `${((report.calculatedPay / report.revenue) * 100).toFixed(1)}%` : '-'}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.loadsSettled < report.loadsCompleted ? 'text-amber-700 font-medium' : 'text-slate-900'}`}>{report.loadsSettled} of {report.loadsCompleted}</td>
                         <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.settledPay)}</td>
-                        <td className="px-3 py-3 text-sm text-slate-900 text-right">{formatCurrency(report.unsettledPay)}</td>
-                        <td className="px-3 py-3 text-sm text-red-600 text-right">-{formatCurrency(report.deductions)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.unsettledPay > 0.005 ? 'text-amber-700' : 'text-slate-900'}`}>{formatCurrency(report.unsettledPay)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.deductions > 0.005 ? 'text-red-600' : 'text-slate-900'}`}>{report.deductions > 0.005 ? `-${formatCurrency(report.deductions)}` : formatCurrency(0)}</td>
                         <td className="px-3 py-3 text-sm font-semibold text-green-700 text-right">{formatCurrency(report.netPay)}</td>
+                        <td className={`px-3 py-3 text-sm text-right ${report.carriedOpen > 0.005 ? 'text-amber-700 font-medium' : 'text-slate-900'}`}>{report.carriedOpen > 0.005 ? `-${formatCurrency(report.carriedOpen)}` : formatCurrency(0)}</td>
                       </tr>
                   ))}
                 </tbody>

@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../firestoreService', () => ({
+  loadTasksCollection: vi.fn(async () => []),
+  saveTask: vi.fn(async () => undefined),
+  deleteTaskDoc: vi.fn(async () => undefined),
+}));
 import {
   createTaskIfNotExists,
   generateDedupeKey,
@@ -108,6 +113,7 @@ describe('reconcileTasks', () => {
       id: 'L1',
       status: LoadStatus.Invoiced,
       invoiceId: 'INV1',
+      podNumber: 'POD-L1',
     });
 
     const result = reconcileTasks(TENANT, { loads: [load] });

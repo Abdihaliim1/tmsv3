@@ -12,7 +12,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, query, orderBy, doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
-import { isPlatformAdmin, hasPermission } from '../services/rbac';
 import {
   Building2,
   Search,
@@ -65,9 +64,8 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ onNavigate, selectTenant })
   const [isEntering, setIsEntering] = useState(false);
 
   // RBAC Check - Only admins can access this page
-  const isAdmin = isPlatformAdmin(role);
-  const canManageTenants = hasPermission(role, 'admin', 'manage_tenants');
-  const canImpersonate = hasPermission(role, 'admin', 'impersonate');
+  const isAdmin = user?.isPlatformAdmin === true;
+  const canImpersonate = isAdmin;
 
   // Load all tenants from tenantsIndex (only if admin)
   useEffect(() => {

@@ -1,4 +1,5 @@
 
+import { USING_EMULATOR } from './lib/firebase';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -10,6 +11,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './components/Toast';
 import { setupGlobalErrorHandlers } from './services/errorLogger';
 import { canAccessPage } from './services/rbac';
+import { useHistoryNav, historyValue } from './hooks/useHistoryNav';
+import { confirmLeaveUnsaved } from './services/unsavedGuard';
 
 // Lazy load pages for code splitting - reduces initial bundle size
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -52,8 +55,32 @@ setupGlobalErrorHandlers();
 /**
  * Main app content - requires AuthProvider and TenantProvider to be available
  */
+export class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.error('Page error:', error); }
+  render() {
+    if (this.state.failed) return <div className="p-8 text-center text-red-700">This page had an error. Reload the page.</div>;
+    return this.props.children;
+  }
+}
+
 function MainAppContent() {
-  const [currentPage, setCurrentPage] = useState<PageType>('Dashboard');
+  // The page is kept in browser history, so Back and Forward (and a reload) work.
+  const [currentPage, setCurrentPage] = useState<PageType>(() => historyValue('page', 'Dashboard') as PageType);
+  const [navCount, setNavCount] = useState(0);
+  useHistoryNav<string>('page', currentPage, setCurrentPage as (p: string) => void, 'Dashboard', { canLeave: confirmLeaveUnsaved });
+  // Clicking the menu item of the page you are on returns to its start (for
+  // example Reports goes back to the report list); Back still returns here.
+  const navigate = (page: PageType) => {
+    if (!confirmLeaveUnsaved()) return;
+    if (page === currentPage) {
+      window.history.pushState({ page }, '');
+      setNavCount(c => c + 1);
+    } else {
+      setCurrentPage(page);
+    }
+  };
   const { user, logout } = useAuth();
   const { activeTenantId, isLoading: tenantLoading, error: tenantError, isPlatformAdmin, selectTenant } = useTenant();
 
@@ -148,7 +175,7 @@ function MainAppContent() {
   // ========================================
   // RBAC: PAGE ACCESS CHECK
   // ========================================
-  const userRole = user?.role || 'admin';
+  const userRole = user?.role || 'viewer';
   if (!canAccessPage(userRole, currentPage)) {
     return (
       <CompanyProvider>
@@ -160,7 +187,7 @@ function MainAppContent() {
                 onExit={handleExitAdminMode} 
               />
             )}
-            <Layout currentPage={currentPage} onNavigate={setCurrentPage} hasAdminBanner={!!adminModeInfo}>
+            <Layout currentPage={currentPage} onNavigate={navigate as (page: PageType) => void} hasAdminBanner={!!adminModeInfo}>
               <div className="p-8 text-center">
                 <h2 className="text-2xl font-bold text-red-600 mb-4">Access Denied</h2>
                 <p className="text-slate-600">You don't have permission to access this page.</p>
@@ -182,6 +209,10 @@ function MainAppContent() {
   // MAIN APP RENDER
   // ========================================
   const renderPage = () => {
+    const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+    if (limitedRole && ['Reports', 'ReportsCombined', 'Invoices', 'Expenses', 'AccountReceivables'].includes(currentPage)) {
+      return <Dashboard onNavigate={setCurrentPage} />;
+    }
     const pageContent = (() => {
       switch (currentPage) {
         case 'Dashboard': return <Dashboard onNavigate={setCurrentPage} />;
@@ -198,7 +229,7 @@ function MainAppContent() {
         case 'Settings': return <Settings />;
         case 'SelectCompany': return <SelectCompany onNavigate={setCurrentPage} />;
         // New pages for restructured navigation
-        case 'LoadPlanner': return <LoadPlanner onNavigate={setCurrentPage} />;
+        case 'LoadPlanner': return <LoadPlanner onNavigate={(page: string) => navigate(page as PageType)} />;
         case 'Trips': return <Trips />;
         case 'Invoices': return <Invoices />;
         case 'ReportsCombined': return <ReportsCombined />;
@@ -207,7 +238,7 @@ function MainAppContent() {
       }
     })();
 
-    return <Suspense fallback={<PageLoader />}>{pageContent}</Suspense>;
+    return <Suspense fallback={<PageLoader />}><PageErrorBoundary key={`${currentPage}:${navCount}`}>{pageContent}</PageErrorBoundary></Suspense>;
   };
 
   return (
@@ -221,7 +252,7 @@ function MainAppContent() {
               onExit={handleExitAdminMode} 
             />
           )}
-          <Layout currentPage={currentPage} onNavigate={setCurrentPage} hasAdminBanner={!!adminModeInfo}>
+          <Layout currentPage={currentPage} onNavigate={navigate as (page: PageType) => void} hasAdminBanner={!!adminModeInfo}>
             {renderPage()}
           </Layout>
         </ErrorBoundary>
@@ -234,7 +265,7 @@ function MainAppContent() {
  * Auth-gated content - shows login if not authenticated
  */
 function AuthGatedContent() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   // Show loading while checking auth
   if (authLoading) {
@@ -259,7 +290,7 @@ function AuthGatedContent() {
 
   // User is authenticated - show main app with tenant context
   return (
-    <TenantProvider>
+    <TenantProvider key={user?.uid}>
       <MainAppContent />
     </TenantProvider>
   );
@@ -270,11 +301,14 @@ function AuthGatedContent() {
  */
 function App() {
   return (
-    <ToastProvider>
+    <>
+      {USING_EMULATOR && <div className="test-mode-banner fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white text-center text-sm font-bold py-1">TEST MODE - Firebase Emulators</div>}
+      <ToastProvider>
       <AuthProvider>
         <AuthGatedContent />
       </AuthProvider>
-    </ToastProvider>
+      </ToastProvider>
+    </>
   );
 }
 

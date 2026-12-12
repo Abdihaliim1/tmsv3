@@ -1,12 +1,22 @@
+import { effectiveTripStatus, tripStatusLabel, tripDriverPay, tripTypeLabel } from '../services/tripStatus';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { alertOnce } from '../services/notifications';
 import {
   Route, Plus, Calendar, MapPin, Truck, Clock, DollarSign, Search,
   ChevronLeft, ChevronRight, Eye, Edit, Trash2, List, LayoutGrid,
-  Info, Users, Box, Check, X, FileText
+  Info, Users, Box, Check, X, FileText, ClipboardList
 } from 'lucide-react';
 import { Trip, TripStatus, TripType, NewTripInput } from '../types/plannedLoad';
 import { useTMS } from '../context/TMSContext';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
+import { getLoadRevenue, isFinancialRevenueLoad } from '../services/businessLogic';
+import { tripRevenueForLoads } from '../services/tripRevenue';
+import { pastDeliveryDispatchWarning } from '../services/loadSearch';
+import { calculateLoadProfit } from '../services/loadProfit';
+import { useCompany } from '../context/CompanyContext';
 import { TruckStatus, TruckOwnership, TrailerStatus, TrailerType } from '../types';
+import { getActiveEmptyMoveOptions } from '../services/emptyMoveOptions';
 
 // ============================================================================
 // Create Driver Modal Component
@@ -53,7 +63,7 @@ const CreateDriverModal: React.FC<CreateDriverModalProps> = ({ isOpen, onClose, 
       email: formData.email,
       licenseNumber: formData.licenseNumber,
       licenseState: formData.licenseState,
-      licenseExpiration: formData.licenseExpiration,
+      licenseExpiry: formData.licenseExpiration,
       address: formData.address,
       city: formData.city,
       state: formData.state,
@@ -674,11 +684,14 @@ interface ViewTripModalProps {
   isOpen: boolean;
   onClose: () => void;
   trip: Trip | null;
-  onEdit: () => void;
+  onEdit?: () => void;
 }
 
 const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, onEdit }) => {
-  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip } = useTMS();
+  const { plannedLoads, loads, drivers, trucks, trailers, dispatchPlannedLoadsToTrip, invoices, invoiceFeesByLoad, factoringCompanies, expenses } = useTMS();
+  const { companyProfile: tripCompany } = useCompany();
+  const { user: tripViewer } = useAuth();
+  const showTripProfit = tripViewer?.role !== 'driver' && tripViewer?.role !== 'viewer';
   const [isDispatching, setIsDispatching] = React.useState(false);
 
   if (!isOpen || !trip) return null;
@@ -693,10 +706,33 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
 
   // Get associated loads (from Loads page) - linked by tripId
   const associatedLoads = loads.filter(l => l.tripId === trip.id);
+  const tripRevenue = tripRevenueForLoads(trip, associatedLoads);
+  // Same profit math as the Loads list Profit column (commission, factoring, lumper, fuel estimate).
+  const tripMoney = (() => {
+    const estimateFactoringPercent = tripCompany?.factorAllLoads !== false ? (tripCompany?.factoringFeePercent || 2.5) : 0;
+    const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
+    const sum = { commission: 0, factoring: 0, fuel: 0, lumper: 0, profit: 0, hasFuel: false };
+    for (const l of associatedLoads) {
+      if (String(l.status) === 'cancelled') continue;
+      const p = calculateLoadProfit(l, { driver: drivers.find(d => d.id === l.driverId), invoices, invoiceFeesByLoad, factoringCompanies, fuelExpenses, estimateFactoringPercent });
+      sum.commission += p.dispatcherCommission; sum.factoring += p.factoringFee; sum.lumper += p.lumperCost;
+      if (p.fuelEstimate != null) { sum.fuel += p.fuelEstimate; sum.hasFuel = true; }
+      sum.profit += p.profit;
+    }
+    const r = (n: number) => Math.round(n * 100) / 100;
+    return { commission: r(sum.commission), factoring: r(sum.factoring), fuel: r(sum.fuel), lumper: r(sum.lumper), profit: r(sum.profit), hasFuel: sum.hasFuel, estimated: estimateFactoringPercent > 0 };
+  })();
+  const fmtMoney = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const shownStatus = effectiveTripStatus(trip, associatedLoads);
+  // Owner rule: revenue is earned at delivery. Until every load is delivered the
+  // amount is only booked, and the profit is what it will be once delivered.
+  const allEarned = associatedLoads.length > 0 && associatedLoads.every(l => isFinancialRevenueLoad(l) || String(l.status) === 'cancelled');
 
   // Handle dispatching planned loads to create Load entries linked to THIS trip
   const handleDispatchPlannedLoads = async () => {
     if (undispatchedPlannedLoads.length === 0 || isDispatching) return;
+    const pastWarning = pastDeliveryDispatchWarning(undispatchedPlannedLoads.flatMap(pl => (pl.deliveries || []).map(d => d.deliveryDate)));
+    if (pastWarning && !window.confirm(pastWarning)) return;
 
     setIsDispatching(true);
     try {
@@ -726,7 +762,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
       alert(`Successfully dispatched ${undispatchedPlannedLoads.length} load(s) to the Loads board!`);
     } catch (error: any) {
       console.error('Error dispatching planned loads:', error);
-      alert(error?.message || 'Failed to dispatch loads. Please try again.');
+      alertOnce(error, error?.message || 'Failed to dispatch loads. Please try again.');
     } finally {
       setIsDispatching(false);
     }
@@ -745,6 +781,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
       in_progress: 'bg-green-100 text-green-700',
       completed: 'bg-green-100 text-green-700',
       cancelled: 'bg-red-100 text-red-700',
+      late: 'bg-red-100 text-red-700',
     };
     return styles[status] || 'bg-slate-100 text-slate-700';
   };
@@ -757,11 +794,11 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
           <div>
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-semibold text-slate-900">Trip #{trip.tripNumber}</h2>
-              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(trip.status)}`}>
-                {trip.status.replace('_', ' ')}
+              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusBadge(shownStatus)}`}>
+                {tripStatusLabel(shownStatus)}
               </span>
-              <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                {trip.type}
+              <span title={trip.type === 'company' ? 'Hauled by our driver: a company truck, or an owner operator on their own truck' : 'Given to another carrier'} className={`px-2 py-1 text-xs font-medium rounded-full ${trip.type === 'company' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
+                {tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
@@ -829,17 +866,43 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
               </h3>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Revenue:</span>
-                  <span className="font-medium text-green-600">${(trip.revenue ?? 0).toLocaleString()}</span>
+                  <span className="text-slate-600" title={allEarned ? undefined : 'Not earned until delivered'}>{allEarned ? 'Revenue:' : 'Booked revenue:'}</span>
+                  <span className="font-medium text-green-600">${tripRevenue.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Driver Pay:</span>
-                  <span className="font-medium">${(trip.driverPay || 0).toLocaleString()}</span>
+                  <span className="font-medium">${tripDriverPay(trip, associatedLoads, drivers).toLocaleString()}</span>
                 </div>
+                {showTripProfit && associatedLoads.length > 0 && (<>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Dispatcher Commission:</span>
+                    <span className="font-medium">{fmtMoney(tripMoney.commission)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Factoring{tripMoney.estimated ? ' (est.)' : ''}:</span>
+                    <span className="font-medium">{fmtMoney(tripMoney.factoring)}</span>
+                  </div>
+                  {tripMoney.lumper > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Lumper:</span>
+                      <span className="font-medium">{fmtMoney(tripMoney.lumper)}</span>
+                    </div>
+                  )}
+                  {tripMoney.hasFuel && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Fuel (est.):</span>
+                      <span className="font-medium">{fmtMoney(tripMoney.fuel)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-slate-200 pt-2">
+                    <span className="text-slate-700 font-semibold">{allEarned ? 'Profit:' : 'Expected profit:'}</span>
+                    <span className={`font-semibold ${tripMoney.profit < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmtMoney(tripMoney.profit)}</span>
+                  </div>
+                </>)}
                 <div className="flex justify-between">
                   <span className="text-slate-600">Rate/Mile:</span>
                   <span className="font-medium">
-                    ${trip.totalMiles > 0 ? (trip.revenue / trip.totalMiles).toFixed(2) : '0.00'}
+                    ${trip.totalMiles > 0 ? (tripRevenue / trip.totalMiles).toFixed(2) : '0.00'}
                   </span>
                 </div>
               </div>
@@ -1065,6 +1128,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
           >
             Close
           </button>
+          {onEdit && (
           <button
             onClick={() => {
               onClose();
@@ -1075,6 +1139,7 @@ const ViewTripModal: React.FC<ViewTripModalProps> = ({ isOpen, onClose, trip, on
             <Edit size={16} />
             Edit Trip
           </button>
+          )}
         </div>
       </div>
     </div>
@@ -1266,7 +1331,7 @@ const EditTripModal: React.FC<EditTripModalProps> = ({ isOpen, onClose, trip, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Driver</option>
-                  {drivers.map((driver) => (
+                  {drivers.filter(d => d.status !== 'inactive').map((driver) => (
                     <option key={driver.id} value={driver.id}>
                       {driver.firstName} {driver.lastName}
                     </option>
@@ -1296,7 +1361,7 @@ const EditTripModal: React.FC<EditTripModalProps> = ({ isOpen, onClose, trip, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Truck</option>
-                  {trucks.map((truck) => (
+                  {trucks.filter(t => t.status !== 'inactive').map((truck) => (
                     <option key={truck.id} value={truck.id}>
                       {truck.truckNumber} - {truck.make} {truck.model}
                     </option>
@@ -1627,6 +1692,9 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
         : undefined,
     };
 
+    const pastWarning = pastDeliveryDispatchWarning(selectedLoads.flatMap(l => (l.deliveries || []).map(d => d.deliveryDate)).concat([tripData.deliveryDate]));
+    if (pastWarning && !window.confirm(pastWarning)) return;
+
     setIsSaving(true);
     try {
       await dispatchPlannedLoadsToTrip(selectedLoadIds, tripData);
@@ -1635,7 +1703,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
       console.error('Error creating trip:', error);
       const message = error instanceof Error ? error.message : 'Failed to create trip. Please try again.';
       setFormError(message);
-      alert(message);
+      alertOnce(error, message);
     } finally {
       setIsSaving(false);
     }
@@ -1689,7 +1757,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
               className="w-full max-w-md px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Driver</option>
-              {drivers.map((driver) => (
+              {drivers.filter(d => d.status !== 'inactive').map((driver) => (
                 <option key={driver.id} value={driver.id}>
                   {driver.firstName} {driver.lastName}
                 </option>
@@ -1798,7 +1866,7 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
               className="w-full max-w-md px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Truck</option>
-              {trucks.map((truck) => (
+              {trucks.filter(t => t.status !== 'inactive').map((truck) => (
                 <option key={truck.id} value={truck.id}>
                   {truck.truckNumber} - {truck.make} {truck.model}
                 </option>
@@ -2020,11 +2088,13 @@ const AddTripForm: React.FC<AddTripFormProps> = ({ onCancel, preSelectedLoadIds 
 
 const Trips: React.FC = () => {
   const {
-    trips, addTrip, deleteTrip, updateTrip, loads, dispatchPlannedLoadsToTrip,
+    trips, addTrip, deleteTrip, updateTrip, loads, dispatchPlannedLoadsToTrip, drivers, trucks,
     pendingDispatchLoadIds, clearPendingDispatchLoadIds
   } = useTMS();
 
   const [showAddTrip, setShowAddTrip] = useState(false);
+  const [showEmptyMove, setShowEmptyMove] = useState(false);
+  const [emptyMove, setEmptyMove] = useState({ driverId:'', truckId:'', fromCity:'', fromState:'', toCity:'', toState:'', date:'', miles:'', notes:'' });
   const [showAddBrokerTrip, setShowAddBrokerTrip] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'future' | 'today' | 'past' | 'in_progress' | 'completed' | 'cancelled'>('all');
@@ -2053,17 +2123,31 @@ const Trips: React.FC = () => {
     status: 'today',
   });
 
+  // A trip's status follows its loads (completed only when every load is delivered).
+  const tripsView = useMemo(
+    () => trips.map(t => {
+      const tripLoads = loads.filter(l => l.tripId === t.id);
+      return {
+        ...t,
+        status: effectiveTripStatus(t, tripLoads),
+        // Same revenue as the trip detail: the linked loads' totals (rate + FSC + accessorials).
+        revenue: tripLoads.length > 0 ? tripRevenueForLoads(t, tripLoads) : (t.revenue || 0),
+      };
+    }),
+    [trips, loads]
+  );
+
   // Filter trips — map legacy schedule buckets onto operational statuses
   const filteredTrips = useMemo(() => {
     const matchesBucket = (status: string, filter: typeof statusFilter) => {
       if (filter === 'all') return true;
       if (filter === status) return true;
-      if (filter === 'today') return status === 'today' || status === 'in_progress';
+      if (filter === 'today') return status === 'today' || status === 'in_progress' || status === 'late';
       if (filter === 'past') return status === 'past' || status === 'completed' || status === 'cancelled';
       if (filter === 'future') return status === 'future';
       return false;
     };
-    return trips.filter((trip) => {
+    return tripsView.filter((trip) => {
       if (!matchesBucket(trip.status, statusFilter)) return false;
       if (searchTerm) {
         const searchLower = searchTerm.toLowerCase();
@@ -2077,7 +2161,7 @@ const Trips: React.FC = () => {
       }
       return true;
     });
-  }, [trips, statusFilter, searchTerm]);
+  }, [tripsView, statusFilter, searchTerm]);
 
   // Pagination
   const totalPages = Math.ceil(filteredTrips.length / itemsPerPage);
@@ -2090,11 +2174,11 @@ const Trips: React.FC = () => {
   const stats = useMemo(() => {
     return {
       total: trips.length,
-      inProgress: trips.filter((t) => t.status === 'today' || t.status === 'in_progress').length,
+      inProgress: tripsView.filter((t) => t.status === 'today' || t.status === 'in_progress' || t.status === 'late').length,
       totalMiles: trips.reduce((sum, t) => sum + t.totalMiles, 0),
-      revenue: trips.reduce((sum, t) => sum + t.revenue, 0),
+      revenue: tripsView.reduce((sum, t) => sum + (t.revenue || 0), 0),
     };
-  }, [trips]);
+  }, [trips, tripsView]);
 
   const getStatusBadge = (status: TripStatus) => {
     const styles: Record<TripStatus, string> = {
@@ -2104,6 +2188,7 @@ const Trips: React.FC = () => {
       in_progress: 'bg-green-100 text-green-700',
       completed: 'bg-green-100 text-green-700',
       cancelled: 'bg-red-100 text-red-700',
+      late: 'bg-red-100 text-red-700',
     };
     return styles[status] || 'bg-slate-100 text-slate-700';
   };
@@ -2114,9 +2199,15 @@ const Trips: React.FC = () => {
       : 'bg-purple-100 text-purple-700';
   };
 
+  // Same roles as the database rules: admin/dispatcher add and edit, admin deletes.
+  const { user: authUser } = useAuth();
+  const canEditTrips = !!authUser && hasPermission(authUser.role as never, 'loads', 'create');
+  const canDeleteTrips = !!authUser && hasPermission(authUser.role as never, 'loads', 'delete');
+
   const handleDeleteTrip = useCallback((id: string) => {
     if (confirm('Are you sure you want to delete this trip?')) {
-      deleteTrip(id);
+      // deleteTrip shows its own message on failure; do not leave the error unhandled.
+      Promise.resolve(deleteTrip(id)).catch(() => {});
     }
   }, [deleteTrip]);
 
@@ -2193,6 +2284,7 @@ const Trips: React.FC = () => {
             {viewMode === 'list' ? <LayoutGrid size={18} /> : <List size={18} />}
             {viewMode === 'list' ? 'Detailed List' : 'Simple List'}
           </button>
+          {canEditTrips && (<>
           <button
             onClick={() => setShowAddTrip(true)}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
@@ -2207,9 +2299,10 @@ const Trips: React.FC = () => {
             <Plus size={18} />
             Add Broker Trip
           </button>
-          <button className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
+          <button onClick={() => setShowEmptyMove(true)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             Add Empty Move
           </button>
+          </>)}
           <button className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-2">
             <MapPin size={18} />
             Driver Locations
@@ -2239,7 +2332,7 @@ const Trips: React.FC = () => {
         />
         <StatsCard
           icon={<DollarSign className="w-5 h-5 text-purple-600" />}
-          label="Revenue"
+          label="Booked revenue"
           value={`$${stats.revenue.toLocaleString()}`}
           iconBg="bg-purple-100"
         />
@@ -2345,6 +2438,49 @@ const Trips: React.FC = () => {
         </div>
       )}
 
+      {showEmptyMove && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4">
+            <h2 className="text-xl font-bold">Add Empty Move</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <select className="border rounded p-2" value={emptyMove.driverId} onChange={e=>setEmptyMove({...emptyMove,driverId:e.target.value})}>
+                <option value="">Driver</option>
+                {getActiveEmptyMoveOptions(trucks, drivers).drivers.map(d=><option key={d.id} value={d.id}>{d.firstName} {d.lastName}</option>)}
+              </select>
+              <select className="border rounded p-2" value={emptyMove.truckId} onChange={e=>setEmptyMove({...emptyMove,truckId:e.target.value})}>
+                <option value="">Truck</option>
+                {getActiveEmptyMoveOptions(trucks, drivers).trucks.map(t=><option key={t.id} value={t.id}>{t.number || t.truckNumber || t.id}</option>)}
+              </select>
+              <input className="border rounded p-2" placeholder="From city" value={emptyMove.fromCity} onChange={e=>setEmptyMove({...emptyMove,fromCity:e.target.value})}/>
+              <input className="border rounded p-2" placeholder="From state" value={emptyMove.fromState} onChange={e=>setEmptyMove({...emptyMove,fromState:e.target.value.toUpperCase()})}/>
+              <input className="border rounded p-2" placeholder="To city" value={emptyMove.toCity} onChange={e=>setEmptyMove({...emptyMove,toCity:e.target.value})}/>
+              <input className="border rounded p-2" placeholder="To state" value={emptyMove.toState} onChange={e=>setEmptyMove({...emptyMove,toState:e.target.value.toUpperCase()})}/>
+              <input type="date" className="border rounded p-2" value={emptyMove.date} onChange={e=>setEmptyMove({...emptyMove,date:e.target.value})}/>
+              <input type="number" className="border rounded p-2" placeholder="Miles" value={emptyMove.miles} onChange={e=>setEmptyMove({...emptyMove,miles:e.target.value})}/>
+              <input className="border rounded p-2 col-span-2" placeholder="Notes" value={emptyMove.notes} onChange={e=>setEmptyMove({...emptyMove,notes:e.target.value})}/>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button className="px-4 py-2 border rounded" onClick={()=>setShowEmptyMove(false)}>Cancel</button>
+              <button className="px-4 py-2 bg-blue-600 text-white rounded" onClick={()=>{
+                if (!emptyMove.date) { alert('Date is required.'); return; }
+                const miles=Number(emptyMove.miles);
+                if (!Number.isFinite(miles) || miles <= 0) { alert('Miles must be greater than 0.'); return; }
+                // State miles (IRP/IFTA) need both states; without them the miles would drop out.
+                if (!/^[A-Z]{2}$/.test(emptyMove.fromState.trim()) || !/^[A-Z]{2}$/.test(emptyMove.toState.trim())) { alert('From state and To state are required (2-letter codes) so the miles count in IRP and IFTA.'); return; }
+                const driver=drivers.find(d=>d.id===emptyMove.driverId); const truck=trucks.find(t=>t.id===emptyMove.truckId);
+                addTrip({ type:'company', driverId:emptyMove.driverId||undefined, driverName:driver?`${driver.firstName} ${driver.lastName}`:undefined,
+                  truckId:emptyMove.truckId||undefined, truckNumber:truck?.number||truck?.truckNumber,
+                  plannedLoadIds:[], loads:[], pickupDate:emptyMove.date, deliveryDate:emptyMove.date,
+                  fromCity:emptyMove.fromCity, fromState:emptyMove.fromState, toCity:emptyMove.toCity, toState:emptyMove.toState,
+                  status:'future', totalMiles:miles, revenue:0, driverPay:0, isEmptyMove:true, notes:emptyMove.notes,
+                } as never);
+                setShowEmptyMove(false); setEmptyMove({ driverId:'',truckId:'',fromCity:'',fromState:'',toCity:'',toState:'',date:'',miles:'',notes:'' });
+              }}>Save Empty Move</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Trips List / Empty State */}
       {filteredTrips.length === 0 ? (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-12">
@@ -2386,7 +2522,24 @@ const Trips: React.FC = () => {
         </div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="sm:hidden divide-y divide-slate-200">
+            {paginatedTrips.map(trip => (
+              <div key={trip.id} className="p-4 space-y-2" data-testid="trip-card">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-blue-600">{trip.tripNumber}</span>
+                  <span className="px-2 py-1 text-xs rounded-full bg-slate-100 capitalize">{trip.isEmptyMove ? 'Empty' : tripStatusLabel(trip.status)}</span>
+                </div>
+                <p className="text-sm text-slate-600">{trip.fromCity}, {trip.fromState} → {trip.toCity}, {trip.toState}</p>
+                <p className="text-xs text-slate-500">{trip.pickupDate || '-'} → {trip.deliveryDate || '-'}</p>
+                <p className="text-sm text-slate-600">{trip.driverName || 'Unassigned'} · {trip.truckNumber || '-'}</p>
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">${(trip.revenue || 0).toLocaleString()}</span>
+                  <button onClick={() => handleViewTrip(trip)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
@@ -2407,9 +2560,9 @@ const Trips: React.FC = () => {
                   <tr key={trip.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getTypeBadge(trip.type)}`}
+                        className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${trip.isEmptyMove ? 'bg-amber-100 text-amber-700' : getTypeBadge(trip.type)}`}
                       >
-                        {trip.type}
+                        {trip.isEmptyMove ? 'Empty' : tripTypeLabel(trip.type, drivers.find(d => d.id === trip.driverId)?.type)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -2417,7 +2570,7 @@ const Trips: React.FC = () => {
                       <span
                         className={`px-2 py-0.5 text-xs font-medium rounded-full capitalize ${getStatusBadge(trip.status)}`}
                       >
-                        {trip.status.replace('_', ' ')}
+                        {tripStatusLabel(trip.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -2453,6 +2606,7 @@ const Trips: React.FC = () => {
                           <Eye size={12} />
                           View
                         </button>
+                        {canEditTrips && (
                         <button
                           onClick={() => handleEditTrip(trip)}
                           className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 flex items-center gap-1"
@@ -2460,6 +2614,8 @@ const Trips: React.FC = () => {
                           <Edit size={12} />
                           Edit
                         </button>
+                        )}
+                        {canDeleteTrips && (
                         <button
                           onClick={() => handleDeleteTrip(trip.id)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 flex items-center gap-1"
@@ -2467,6 +2623,7 @@ const Trips: React.FC = () => {
                           <Trash2 size={12} />
                           Delete
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2641,12 +2798,12 @@ const Trips: React.FC = () => {
         isOpen={viewingTrip !== null}
         onClose={() => setViewingTrip(null)}
         trip={viewingTrip}
-        onEdit={() => {
+        onEdit={canEditTrips ? () => {
           if (viewingTrip) {
             setEditingTrip(viewingTrip);
             setViewingTrip(null);
           }
-        }}
+        } : undefined}
       />
 
       {/* Edit Trip Modal */}

@@ -9,6 +9,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { NOTIFY_EVENT, NotifyDetail } from '../services/notifications';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -149,6 +150,19 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => [...prev, { ...toast, id, duration }]);
     return id;
   }, []);
+
+  // Show service messages (errorHandler, failed saves) as toasts.
+  useEffect(() => {
+    const onNotify = (e: Event) => {
+      const detail = (e as CustomEvent<NotifyDetail>).detail;
+      if (!detail?.message) return;
+      e.preventDefault();
+      const title = detail.type === 'error' ? 'Error' : detail.type === 'warning' ? 'Warning' : detail.type === 'success' ? 'Done' : 'Info';
+      addToast({ type: detail.type, title, message: detail.message });
+    };
+    window.addEventListener(NOTIFY_EVENT, onNotify);
+    return () => window.removeEventListener(NOTIFY_EVENT, onNotify);
+  }, [addToast]);
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));

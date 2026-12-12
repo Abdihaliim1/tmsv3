@@ -25,13 +25,19 @@ import CompactAlertsWidget from '../components/CompactAlertsWidget';
 import CompactTasksWidget from '../components/CompactTasksWidget';
 import { LoadStatus } from '../types';
 import { useTMS } from '../context/TMSContext';
+import { useCompany } from '../context/CompanyContext';
+import { useAuth } from '../context/AuthContext';
+import BestWorstCard from '../components/BestWorstCard';
+import DriverFuelReport from '../components/DriverFuelReport';
 import {
   calculatePeriodFinancials,
   getLoadRevenue,
+  getReportingRevenue,
   getMonthDateRange,
-  isRevenueLoadStatus,
+  isFinancialRevenueLoad,
   getLoadBusinessDate,
 } from '../services/businessLogic';
+import { dashboardRateValue } from '../services/dashboardRate';
 
 import { PageType } from '../App';
 
@@ -39,8 +45,21 @@ interface DashboardProps {
   onNavigate?: (page: PageType) => void;
 }
 
+/** Load statuses behind each Dashboard status line (used to open a filtered Loads list). */
+const STATUS_GROUPS: Record<string, string[]> = {
+  'Available': ['available'],
+  'Dispatched': ['dispatched'],
+  'In Transit': ['in_transit'],
+  'Delivered': ['delivered', 'delivered_with_bol'],
+  'Invoiced / Paid / Completed': ['invoiced', 'paid', 'completed'],
+  'Cancelled': ['cancelled'],
+};
+
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
-  const { loads, kpis, addLoad, drivers, employees, invoices, settlements, expenses, factoringCompanies, tasks } = useTMS();
+  const { loads, kpis, addLoad, drivers, employees, invoices, invoiceFeesByLoad, settlements, expenses, factoringCompanies, trucks, tasks } = useTMS();
+  const { companyProfile } = useCompany();
+  const { user } = useAuth();
+  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Revenue trends (last 6 months) — booked grand total, same formula as Analytics/P&L
@@ -54,13 +73,13 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       const { start: monthStart, end: monthEnd } = getMonthDateRange(date);
 
       const monthLoads = loads.filter(load => {
-        if (!isRevenueLoadStatus(load.status)) return false;
+        if (!isFinancialRevenueLoad(load)) return false;
         const loadDate = getLoadBusinessDate(load);
         if (!loadDate) return false;
         return loadDate >= monthStart && loadDate <= monthEnd;
       });
 
-      const monthRevenue = monthLoads.reduce((sum, load) => sum + getLoadRevenue(load), 0);
+      const monthRevenue = monthLoads.reduce((sum, load) => sum + getReportingRevenue(load), 0);
 
       data.push({
         name: months[date.getMonth()],
@@ -78,7 +97,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       'Dispatched': 0,
       'In Transit': 0,
       'Delivered': 0,
-      'Completed': 0,
+      'Invoiced / Paid / Completed': 0,
       'Cancelled': 0
     };
 
@@ -88,7 +107,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       else if (status === LoadStatus.Dispatched) statusCounts['Dispatched']++;
       else if (status === LoadStatus.InTransit) statusCounts['In Transit']++;
       else if (status === LoadStatus.Delivered || status === LoadStatus.DeliveredWithBOL) statusCounts['Delivered']++;
-      else if (status === LoadStatus.Completed || status === LoadStatus.Invoiced || status === LoadStatus.Paid) statusCounts['Completed']++;
+      else if (status === LoadStatus.Completed || status === LoadStatus.Invoiced || status === LoadStatus.Paid) statusCounts['Invoiced / Paid / Completed']++;
       else if (status === LoadStatus.Cancelled) statusCounts['Cancelled']++;
     });
 
@@ -115,6 +134,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const periodFinancials = useMemo(() => {
     const { start, end } = getMonthDateRange();
     return calculatePeriodFinancials({
+      invoiceFeesByLoad,
       loads,
       expenses,
       settlements,
@@ -124,8 +144,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       employees,
       periodStart: start,
       periodEnd: end,
+      trucks,
+      defaultFactoringFeePercent: companyProfile.factoringFeePercent,
+      accrueUnfactoredFactoring: companyProfile.factorAllLoads !== false,
     });
-  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices]);
+  }, [loads, drivers, employees, settlements, expenses, factoringCompanies, invoices, invoiceFeesByLoad, trucks, companyProfile.factoringFeePercent, companyProfile.factorAllLoads]);
 
   return (
     <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">
@@ -161,7 +184,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </div>
 
       {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      {!limitedRole && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatsCard 
           label="Revenue (This Month)" 
           value={`$${periodFinancials.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} 
@@ -190,9 +213,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           trend={periodFinancials.profitMargin}
           color="orange"
         />
-      </div>
+      </div>}
 
-      {periodFinancials.factoringBelowCoverageTarget && (
+      {!limitedRole && periodFinancials.factoringBelowCoverageTarget && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-semibold">Factoring coverage below 100%</p>
           <p className="mt-1">
@@ -210,7 +233,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       {/* Row 2: Trends (PRIMARY CONTENT) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Revenue Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+        {!limitedRole && <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-lg font-bold text-slate-900">Revenue Trends</h2>
@@ -247,7 +270,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </div>}
 
         {/* Load Status Chart */}
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -294,17 +317,28 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           </div>
           <div className="mt-6 space-y-3">
             {loadStatusData.map((item, index) => (
-              <div key={index} className="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                key={index}
+                title={`Open the ${item.name} loads`}
+                onClick={() => {
+                  sessionStorage.setItem('loadsStatusFilter', JSON.stringify({ label: item.name, statuses: STATUS_GROUPS[item.name] || [] }));
+                  onNavigate?.('Loads' as PageType);
+                }}
+                className="w-full flex items-center justify-between text-sm rounded px-1 -mx-1 hover:bg-slate-50"
+              >
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
                   <span className="text-slate-600">{item.name}</span>
                 </div>
                 <span className="font-semibold text-slate-900">{item.value}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
       </div>
+
+      {user?.role === 'driver' && <DriverFuelReport />}
 
       {/* Row 3: Alerts + Tasks (SMALL, CONTROLLED) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -331,6 +365,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         />
       </div>
 
+      {/* Best and worst lanes, brokers and drivers by profit per mile */}
+      {!limitedRole && <BestWorstCard estimateFactoringPercent={companyProfile.factorAllLoads !== false ? (companyProfile.factoringFeePercent || 2.5) : 0} />}
+
       {/* Row 4: Recent Loads Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-200 flex items-center justify-between">
@@ -355,13 +392,13 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                 <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Route</th>
                 <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
                  <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Driver</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Rate</th>
+                {!limitedRole && <th className="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Rate</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loads.length === 0 ? (
                  <tr>
-                   <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                   <td colSpan={limitedRole ? 5 : 6} className="px-6 py-8 text-center text-slate-500">
                      No loads found. Create a new load to get started.
                    </td>
                  </tr>
@@ -399,9 +436,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
                       {load.driverName || <span className="text-slate-400 italic">Unassigned</span>}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-slate-900">
-                      ${getLoadRevenue(load).toLocaleString()}
-                    </td>
+                    {!limitedRole && (
+                      <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-slate-900">
+                        {dashboardRateValue(user?.role, load)}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

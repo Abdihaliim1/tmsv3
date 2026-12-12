@@ -1,6 +1,9 @@
 import { jsPDF } from 'jspdf';
+import { getLoadRevenue, isTonuLoad } from './businessLogic';
+import { getInvoiceStatusDisplay } from './invoiceStatusDisplay';
 import { Invoice, Load, CompanyProfile, FactoringCompany } from '../types';
 import { formatDateOnly } from '../utils/dateOnly';
+import { calculateOutstandingBalance } from './paymentService';
 import { drawPdfLogo, loadLogoForPdf } from '../utils/pdfLogo';
 
 /** =========================
@@ -103,6 +106,9 @@ export async function generateInvoicePDF(
   factoringCompany?: FactoringCompany
 ): Promise<void> {
   const doc = new jsPDF('p', 'mm', 'letter');
+  // What the customer still owes: invoice amount less payments (and factor funding).
+  const balanceDue = calculateOutstandingBalance(invoice, loads);
+  const receivedSoFar = Math.round((Number(invoice.amount || 0) - balanceDue + Number.EPSILON) * 100) / 100;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
@@ -215,9 +221,10 @@ export async function generateInvoicePDF(
     draft: COLORS.gray,
   };
   const statusColor = statusColors[invoice.status] || COLORS.gray;
-  const statusText = invoice.paperworkHold
-    ? 'PAPERWORK HOLD'
-    : String(invoice.status || 'pending').toUpperCase();
+  const statusDisplay = getInvoiceStatusDisplay(invoice);
+  const statusText = statusDisplay.paperworkHold
+    ? `${statusDisplay.statusLabel} / PAPERWORK HOLD`
+    : statusDisplay.statusLabel;
   const statusWidth = Math.min(doc.getTextWidth(statusText) + 6, 45);
 
   doc.setFillColor(...(invoice.paperworkHold ? [234, 88, 12] as [number, number, number] : statusColor));
@@ -332,7 +339,7 @@ export async function generateInvoicePDF(
   doc.text(formatDate(invoice.dueDate), col2X + 70, y2 + 12, { align: 'right' });
   doc.setFontSize(11);
   doc.setTextColor(...primary);
-  doc.text(formatCurrency(invoice.amount), col2X + 70, y2 + 19, { align: 'right' });
+  doc.text(formatCurrency(balanceDue), col2X + 70, y2 + 19, { align: 'right' });
 
   y = Math.max(fromEndY, y2 + 30) + 10;
 
@@ -423,10 +430,10 @@ export async function generateInvoicePDF(
         ensureSpace(rowMinH + 10);
       }
       // After page break from ensureSpace inside drawRow, if we're right after continue header, add table header
-      const brokerLoadNum = load.brokerReference || load.poNumber || load.loadNumber || 'N/A';
+      const brokerLoadNum = (isTonuLoad(load) ? 'TONU ' : '') + (load.brokerReference || load.poNumber || load.loadNumber || 'N/A');
       const origin = `${load.originCity || ''}, ${load.originState || ''}`.replace(/^,\s*|,\s*$/g, '').trim() || 'N/A';
       const dest = `${load.destCity || ''}, ${load.destState || ''}`.replace(/^,\s*|,\s*$/g, '').trim() || 'N/A';
-      const loadAmount = load.grandTotal || load.rate || 0;
+      const loadAmount = getLoadRevenue(load);
 
       // If ensureSpace will page-break mid-row, drawTableHeader on new page
       const probeLines = doc.splitTextToSize(brokerLoadNum, colWidths[0] - 4) as string[];
@@ -473,11 +480,15 @@ export async function generateInvoicePDF(
   doc.text(formatCurrency(totalAmount || invoice.amount), pageWidth - margin, y, { align: 'right' });
   y += 6;
 
-  if (invoice.factoringFee && invoice.factoringFee > 0) {
+  // The factoring fee is the company's private cost with its factor. It is not
+  // printed on the customer's invoice: the customer owes the full amount.
+
+  if (receivedSoFar > 0) {
     doc.setTextColor(...COLORS.gray);
-    doc.text('Factoring Fee:', totalsX, y);
-    doc.setTextColor(220, 38, 38);
-    doc.text(`-${formatCurrency(invoice.factoringFee)}`, pageWidth - margin, y, { align: 'right' });
+    doc.setFont(FONT, 'normal');
+    doc.text('Payments Received:', totalsX, y);
+    doc.setTextColor(22, 163, 74);
+    doc.text(`-${formatCurrency(receivedSoFar)}`, pageWidth - margin, y, { align: 'right' });
     y += 6;
   }
 
@@ -486,8 +497,8 @@ export async function generateInvoicePDF(
   doc.setTextColor(...COLORS.white);
   doc.setFont(FONT, 'bold');
   doc.setFontSize(11);
-  doc.text('TOTAL DUE:', totalsX, y + 5);
-  doc.text(formatCurrency(invoice.amount), pageWidth - margin, y + 5, { align: 'right' });
+  doc.text(receivedSoFar > 0 ? 'BALANCE DUE:' : 'TOTAL DUE:', totalsX, y + 5);
+  doc.text(formatCurrency(balanceDue), pageWidth - margin, y + 5, { align: 'right' });
   y += 16;
 
   if (invoice.paperworkHold) {
@@ -497,7 +508,7 @@ export async function generateInvoicePDF(
     doc.setTextColor(154, 52, 18);
     doc.setFont(FONT, 'bold');
     doc.setFontSize(8);
-    doc.text('PAPERWORK HOLD — POD/BOL documents were missing at invoice creation.', margin + 3, y + 6.5);
+    doc.text('PAPERWORK HOLD: POD/BOL documents were missing at invoice creation.', margin + 3, y + 6.5);
     y += 14;
   }
 
@@ -634,8 +645,8 @@ async function generateInvoicePDFToDoc(
         doc.addPage();
         y = margin;
       }
-      const brokerLoadNum = load.brokerReference || load.poNumber || load.loadNumber || 'N/A';
-      const line = `${brokerLoadNum}: ${load.originCity}, ${load.originState} → ${load.destCity}, ${load.destState} - ${formatCurrency(load.grandTotal || load.rate || 0)}`;
+      const brokerLoadNum = (isTonuLoad(load) ? 'TONU ' : '') + (load.brokerReference || load.poNumber || load.loadNumber || 'N/A');
+      const line = `${brokerLoadNum}: ${load.originCity}, ${load.originState} → ${load.destCity}, ${load.destState} - ${formatCurrency(getLoadRevenue(load))}`;
       const wrapped = doc.splitTextToSize(line, pageWidth - margin * 2) as string[];
       wrapped.forEach((w: string) => {
         doc.text(w, margin, y);

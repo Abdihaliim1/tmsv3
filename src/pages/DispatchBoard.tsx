@@ -8,7 +8,9 @@
  * - Missing documents alerts
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import { formatLocalDate } from '../utils/dateOnly';
+import { createDispatchBoardInvoice } from '../services/dispatchInvoice';
+import React, { useState, useMemo } from 'react';
 import {
   Plus,
   Upload,
@@ -28,7 +30,10 @@ import { useTMS } from '../context/TMSContext';
 import { useTenant } from '../context/TenantContext';
 import { useToast } from '../components/Toast';
 import { Load, LoadStatus, DocumentType } from '../types';
-import { getMissingDocuments } from '../services/documentService';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../services/rbac';
+import { getLoadRevenue, isTonuLoad } from '../services/businessLogic';
+import { getMissingDocuments, isInvoiceableStatus } from '../services/documentService';
 import { TmsDocument } from '../types';
 import { generateUniqueInvoiceNumber } from '../services/invoiceService';
 import { formatDateOnly } from '../utils/dateOnly';
@@ -41,7 +46,9 @@ interface LoadCardProps {
   alreadyInvoiced: boolean;
   onEdit: (load: Load) => void;
   onStatusChange: (loadId: string, newStatus: LoadStatus) => void;
-  onUploadPOD: (loadId: string) => void;
+  canDispatch: boolean;
+  canBill: boolean;
+  onUpload: (loadId: string, type: DocumentType) => void;
   onCreateInvoice: (loadId: string) => void;
   onAssignDriver: (loadId: string) => void;
 }
@@ -51,13 +58,18 @@ const LoadCard: React.FC<LoadCardProps> = ({
   alreadyInvoiced,
   onEdit,
   onStatusChange,
-  onUploadPOD,
+  canDispatch,
+  canBill,
+  onUpload,
   onCreateInvoice,
   onAssignDriver,
 }) => {
   const [showChecklist, setShowChecklist] = useState(false);
   
-  const missingDocs = getMissingDocuments('load', load.documents || []);
+  const showMoney = canDispatch || canBill;
+  const tonu = isTonuLoad(load);
+  const missingDocs = getMissingDocuments('load', load.documents || [])
+    .filter(type => !tonu || (type !== 'BOL' && type !== 'POD'));
   const hasMissingDocs = missingDocs.length > 0;
   
   // Lifecycle checklist items
@@ -71,7 +83,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
     {
       id: 'dispatched',
       label: 'Dispatched',
-      completed: [LoadStatus.Dispatched, LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Completed].includes(load.status),
+      completed: [LoadStatus.TONU, LoadStatus.Dispatched, LoadStatus.InTransit, LoadStatus.Delivered, LoadStatus.Completed].includes(load.status),
       required: true,
     },
     {
@@ -108,9 +120,9 @@ const LoadCard: React.FC<LoadCardProps> = ({
       id: 'invoiced',
       label: 'Invoiced',
       completed: alreadyInvoiced || (!!load.invoiceId && load.invoiceId !== 'pending'),
-      required: load.status === LoadStatus.Delivered || load.status === LoadStatus.Completed,
+      required: isInvoiceableStatus(load.status),
     },
-  ];
+  ].filter(item => !tonu || !['bol', 'pod', 'in_transit', 'delivered'].includes(item.id));
 
   const completedCount = checklistItems.filter(item => item.completed).length;
   const requiredCount = checklistItems.filter(item => item.required).length;
@@ -133,12 +145,13 @@ const LoadCard: React.FC<LoadCardProps> = ({
             {load.brokerName || 'No Broker'}
           </div>
         </div>
-        <button
+        {canDispatch && <button
+          aria-label={`Edit load ${load.loadNumber}`}
           onClick={() => onEdit(load)}
           className="p-1 text-slate-400 hover:text-slate-600"
         >
           <MoreVertical className="w-4 h-4" />
-        </button>
+        </button>}
       </div>
 
       {/* Route */}
@@ -154,20 +167,20 @@ const LoadCard: React.FC<LoadCardProps> = ({
         <div className="flex items-center gap-2">
           <User className="w-4 h-4 text-slate-400" />
           <span className="text-slate-700">
-            {load.driverName || (
+            {load.driverName || (canDispatch ? (
               <button
                 onClick={() => onAssignDriver(load.id)}
                 className="text-blue-600 hover:text-blue-700 underline"
               >
                 Assign Driver
               </button>
-            )}
+            ) : 'Unassigned')}
           </span>
         </div>
         <div className="flex items-center gap-2 pl-6 text-xs text-slate-500">
           {load.dispatcherName ? (
             <span>Dispatcher: {load.dispatcherName}</span>
-          ) : (
+          ) : canDispatch && (
             <button
               onClick={() => onAssignDriver(load.id)}
               className="text-blue-600 hover:text-blue-700 underline"
@@ -180,13 +193,13 @@ const LoadCard: React.FC<LoadCardProps> = ({
 
       {/* Financial Info */}
       <div className="grid grid-cols-2 gap-2 mb-3 text-sm">
-        <div className="flex items-center gap-1">
+        {showMoney && <div className="flex items-center gap-1">
           <DollarSign className="w-4 h-4 text-slate-400" />
-          <span className="text-slate-700">${load.rate?.toLocaleString() || 0}</span>
-        </div>
+          <span className="text-slate-700">${(tonu ? getLoadRevenue(load) : load.rate)?.toLocaleString() || 0}</span>
+        </div>}
         <div className="flex items-center gap-1">
           <Truck className="w-4 h-4 text-slate-400" />
-          <span className="text-slate-700">{load.miles || 0} mi</span>
+          <span className="text-slate-700">{tonu ? 0 : load.miles || 0} mi</span>
         </div>
       </div>
 
@@ -194,7 +207,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
       <div className="flex items-center gap-2 mb-3 text-xs text-slate-500">
         <Calendar className="w-3 h-3" />
         <span>Pickup: {load.pickupDate ? formatDateOnly(load.pickupDate) : 'N/A'}</span>
-        {load.deliveryDate && (
+        {!tonu && load.deliveryDate && (
           <>
             <span>•</span>
             <span>Delivery: {formatDateOnly(load.deliveryDate)}</span>
@@ -241,7 +254,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
       )}
 
       {/* Missing Documents Alert with Quick Upload */}
-      {hasMissingDocs && (
+      {canDispatch && hasMissingDocs && (
         <div className="mb-3 p-2 bg-amber-50 border border-amber-200 rounded text-xs">
           <div className="font-medium text-amber-800 mb-2">Missing Documents:</div>
           <div className="space-y-1">
@@ -249,13 +262,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
               <div key={docType} className="flex items-center justify-between">
                 <span className="text-amber-700">{docType.replace('_', ' ')}</span>
                 <button
-                  onClick={() => {
-                    // Trigger document upload modal for this doc type
-                    const event = new CustomEvent('upload-document', {
-                      detail: { loadId: load.id, documentType: docType }
-                    });
-                    window.dispatchEvent(event);
-                  }}
+                  onClick={() => onUpload(load.id, docType)}
                   className="text-amber-800 hover:text-amber-900 font-medium underline text-xs"
                 >
                   Upload
@@ -268,7 +275,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
 
       {/* Quick Actions */}
       <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
-        {!load.driverId && (
+        {canDispatch && !load.driverId && (
           <button
             onClick={() => onAssignDriver(load.id)}
             className="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded hover:bg-blue-100 flex items-center gap-1"
@@ -277,7 +284,7 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Assign
           </button>
         )}
-        {load.status !== LoadStatus.Delivered && load.status !== LoadStatus.Completed && (
+        {canDispatch && !isInvoiceableStatus(load.status) && (
           <button
             onClick={() => {
               const nextStatus = load.status === LoadStatus.Available 
@@ -293,51 +300,37 @@ const LoadCard: React.FC<LoadCardProps> = ({
             Update Status
           </button>
         )}
-        {!load.documents?.some(d => d.type === 'POD') && (
+        {canDispatch && !tonu && !load.documents?.some(d => d.type === 'POD') && (
           <button
-            onClick={() => {
-              const event = new CustomEvent('upload-document', {
-                detail: { loadId: load.id, documentType: 'POD' }
-              });
-              window.dispatchEvent(event);
-              onUploadPOD(load.id);
-            }}
+            onClick={() => onUpload(load.id, 'POD')}
             className="px-2 py-1 text-xs bg-purple-50 text-purple-700 rounded hover:bg-purple-100 flex items-center gap-1"
           >
             <Upload className="w-3 h-3" />
             Upload POD
           </button>
         )}
-        {!load.documents?.some(d => d.type === 'BOL') && (
+        {canDispatch && !tonu && !load.documents?.some(d => d.type === 'BOL') && (
           <button
-            onClick={() => {
-              const event = new CustomEvent('upload-document', {
-                detail: { loadId: load.id, documentType: 'BOL' }
-              });
-              window.dispatchEvent(event);
-            }}
+            onClick={() => onUpload(load.id, 'BOL')}
             className="px-2 py-1 text-xs bg-orange-50 text-orange-700 rounded hover:bg-orange-100 flex items-center gap-1"
           >
             <Upload className="w-3 h-3" />
             Upload BOL
           </button>
         )}
-        {!load.documents?.some(d => d.type === 'RATE_CON') && (
+        {canDispatch && !load.documents?.some(d => d.type === 'RATE_CON') && (
           <button
-            onClick={() => {
-              const event = new CustomEvent('upload-document', {
-                detail: { loadId: load.id, documentType: 'RATE_CON' }
-              });
-              window.dispatchEvent(event);
-            }}
+            onClick={() => onUpload(load.id, 'RATE_CON')}
             className="px-2 py-1 text-xs bg-teal-50 text-teal-700 rounded hover:bg-teal-100 flex items-center gap-1"
           >
             <Upload className="w-3 h-3" />
             Upload Rate Con
           </button>
         )}
-        {!alreadyInvoiced &&
-          (load.status === LoadStatus.Delivered || load.status === LoadStatus.Completed) && (
+        {showMoney && tonu && !(Number(load.tonuFee) > 0) && (
+          <span className="text-xs text-amber-800">TONU fee missing. Billing the stored rate.</span>
+        )}
+        {!alreadyInvoiced && isInvoiceableStatus(load.status) && canBill && (
           <button
             onClick={() => onCreateInvoice(load.id)}
             className="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100 flex items-center gap-1"
@@ -352,8 +345,11 @@ const LoadCard: React.FC<LoadCardProps> = ({
 };
 
 const DispatchBoard: React.FC = () => {
-  const { loads, invoices, updateLoad, addLoad, addInvoice } = useTMS();
+  const { loads, invoices, updateLoad, refreshLoad, addLoad, addInvoice } = useTMS();
   const { activeTenantId } = useTenant();
+  const { user } = useAuth();
+  const canDispatch = !!user && hasPermission(user.role, 'loads', 'update');
+  const canBill = !!user && hasPermission(user.role, 'invoices', 'create');
   const toast = useToast();
 
   const isLoadAlreadyInvoiced = (load: Load) =>
@@ -368,20 +364,6 @@ const DispatchBoard: React.FC = () => {
   const [docUploadType, setDocUploadType] = useState<DocumentType>('POD');
   const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
   const [driverAssignLoad, setDriverAssignLoad] = useState<Load | null>(null);
-
-  // Listen for document upload events from LoadCard
-  useEffect(() => {
-    const handleUploadEvent = (event: CustomEvent<{ loadId: string; documentType: DocumentType }>) => {
-      setDocUploadLoadId(event.detail.loadId);
-      setDocUploadType(event.detail.documentType);
-      setIsDocUploadModalOpen(true);
-    };
-
-    window.addEventListener('upload-document', handleUploadEvent as EventListener);
-    return () => {
-      window.removeEventListener('upload-document', handleUploadEvent as EventListener);
-    };
-  }, []);
 
   // Get load for document upload
   const docUploadLoad = useMemo(() => {
@@ -398,6 +380,10 @@ const DispatchBoard: React.FC = () => {
       [LoadStatus.Completed]: [],
       [LoadStatus.Cancelled]: [],
       [LoadStatus.TONU]: [],
+      // Billing statuses have no board column; listed so every status has a group.
+      [LoadStatus.DeliveredWithBOL]: [],
+      [LoadStatus.Invoiced]: [],
+      [LoadStatus.Paid]: [],
     };
 
     loads.forEach(load => {
@@ -415,53 +401,39 @@ const DispatchBoard: React.FC = () => {
     { status: LoadStatus.InTransit, label: 'In Transit', color: 'bg-yellow-100' },
     { status: LoadStatus.Delivered, label: 'Delivered', color: 'bg-green-100' },
     { status: LoadStatus.Completed, label: 'Completed', color: 'bg-purple-100' },
+    { status: LoadStatus.TONU, label: 'TONU', color: 'bg-amber-100' },
   ];
 
   const handleStatusChange = async (loadId: string, newStatus: LoadStatus) => {
     try {
-      await updateLoad(loadId, { status: newStatus });
+      const load = loads.find(item => item.id === loadId);
+      if (!load) throw new Error('Load not found.');
+      await updateLoad(loadId, { status: newStatus, updatedAt: load.updatedAt });
       toast.success('Status Updated', `Load status changed to ${newStatus}`);
     } catch (error: any) {
-      toast.error('Update Failed', error.message || 'Cannot update load status.');
+      if (!error.userNotified) toast.error('Update Failed', error.message || 'Cannot update load status.');
       console.error('Load status update error:', error);
     }
   };
 
-  const handleUploadPOD = (loadId: string) => {
+  const handleUpload = (loadId: string, type: DocumentType) => {
     setDocUploadLoadId(loadId);
-    setDocUploadType('POD');
+    setDocUploadType(type);
     setIsDocUploadModalOpen(true);
   };
 
   const handleCreateInvoice = async (loadId: string) => {
     const load = loads.find(l => l.id === loadId);
-    if (!load) {
-      toast.error('Error', 'Load not found');
-      return;
-    }
-
-    if (isLoadAlreadyInvoiced(load)) {
-      toast.warning('Already Invoiced', 'This load already has an invoice');
-      return;
-    }
-
+    if (!load) { toast.error('Error', 'Load not found'); return; }
+    if (isLoadAlreadyInvoiced(load)) { toast.warning('Already Invoiced', 'This load already has an invoice'); return; }
     try {
-      // Generate invoice number
-      const invoiceNumber = await generateUniqueInvoiceNumber(activeTenantId || 'default');
-
-      // Create invoice - TMSContext automatically links the invoice to the load
-      addInvoice({
-        invoiceNumber,
-        loadIds: [loadId],
-        customerId: load.brokerId || '',
-        customerName: load.brokerName || load.customerName || 'Unknown',
-        amount: load.grandTotal || load.rate || 0,
-        status: 'pending',
-        date: new Date().toISOString().split('T')[0],
-        dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days
+      const result = await createDispatchBoardInvoice({
+        load,
+        generateInvoiceNumber: () => generateUniqueInvoiceNumber(activeTenantId || 'default', invoices),
+        addInvoice: (invoice) => addInvoice(invoice),
       });
-
-      toast.success('Invoice Created', `Invoice ${invoiceNumber} created successfully`);
+      if (!result.created) { toast.warning('Invoice Not Created', result.message); return; }
+      toast.success('Invoice Created', result.message);
     } catch (error: any) {
       toast.error('Invoice Failed', error.message || 'Failed to create invoice');
       console.error('Create invoice error:', error);
@@ -477,22 +449,14 @@ const DispatchBoard: React.FC = () => {
   };
 
   const handleDocumentUploadComplete = async (document: TmsDocument) => {
-    if (docUploadLoadId) {
-      const load = loads.find(l => l.id === docUploadLoadId);
-      const patch: Partial<typeof loads[number]> = {
-        documents: [...(load?.documents || []), document],
-      };
-      if (document.type === 'RATE_CON') {
-        patch.rateConUrl = document.url;
-        patch.rateConfirmationUrl = document.url;
-      }
-      try {
-        await updateLoad(docUploadLoadId, patch, 'Document uploaded');
-      } catch (err) {
-        console.error('Failed to sync uploaded document onto load:', err);
-      }
+    // The upload already appended the document and advanced the version on the server.
+    try {
+      if (!docUploadLoadId || !refreshLoad) throw new Error('Load unavailable');
+      await refreshLoad(docUploadLoadId);
+      toast.success('Document Uploaded', `${document.type.replace('_', ' ')} uploaded successfully`);
+    } catch {
+      toast.warning('Document Uploaded', 'Reload to see the document before editing this load.');
     }
-    toast.success('Document Uploaded', `${document.type.replace('_', ' ')} uploaded successfully`);
     setIsDocUploadModalOpen(false);
     setDocUploadLoadId(null);
   };
@@ -509,7 +473,7 @@ const DispatchBoard: React.FC = () => {
           <h1 className="text-2xl font-bold text-slate-900">Dispatch Board</h1>
           <p className="text-slate-500 mt-1">Manage loads across their lifecycle</p>
         </div>
-        <button
+        {canDispatch && <button
           onClick={() => {
             setEditingLoad(null);
             setIsModalOpen(true);
@@ -518,7 +482,7 @@ const DispatchBoard: React.FC = () => {
         >
           <Plus className="w-5 h-5" />
           New Load
-        </button>
+        </button>}
       </div>
 
       {/* Board */}
@@ -550,7 +514,9 @@ const DispatchBoard: React.FC = () => {
                     setIsModalOpen(true);
                   }}
                   onStatusChange={handleStatusChange}
-                  onUploadPOD={handleUploadPOD}
+                  canDispatch={canDispatch}
+                  canBill={canBill}
+                  onUpload={handleUpload}
                   onCreateInvoice={handleCreateInvoice}
                   onAssignDriver={handleAssignDriver}
                 />
@@ -566,7 +532,7 @@ const DispatchBoard: React.FC = () => {
       </div>
 
       {/* Add/Edit Load Modal */}
-      {isModalOpen && (
+      {canDispatch && isModalOpen && (
         <AddLoadModal
           isOpen={isModalOpen}
           onClose={() => {
@@ -580,13 +546,13 @@ const DispatchBoard: React.FC = () => {
               const cleanLoadData = { ...loadData };
               delete (cleanLoadData as { adjustmentReason?: string }).adjustmentReason;
               try {
-                await updateLoad(editingLoad.id, cleanLoadData, adjustmentReason);
+                await updateLoad(editingLoad.id, { ...cleanLoadData, updatedAt: editingLoad.updatedAt }, adjustmentReason);
                 toast.success('Load Updated', 'Load details saved successfully');
                 setIsModalOpen(false);
                 setEditingLoad(null);
               } catch (error: unknown) {
                 const message = error instanceof Error ? error.message : 'Failed to update load.';
-                toast.error('Update Failed', message);
+                if (!(error as { userNotified?: boolean })?.userNotified) toast.error('Update Failed', message);
                 throw error; // keep AddLoadModal open
               }
               return;
@@ -606,7 +572,7 @@ const DispatchBoard: React.FC = () => {
       )}
 
       {/* Document Upload Modal */}
-      {isDocUploadModalOpen && docUploadLoad && (
+      {canDispatch && isDocUploadModalOpen && docUploadLoad && (
         <DocumentUploadModal
           isOpen={isDocUploadModalOpen}
           onClose={() => {
@@ -622,7 +588,7 @@ const DispatchBoard: React.FC = () => {
       )}
 
       {/* Driver Assignment Modal */}
-      {isDriverModalOpen && driverAssignLoad && (
+      {canDispatch && isDriverModalOpen && driverAssignLoad && (
         <DriverAssignmentModal
           isOpen={isDriverModalOpen}
           onClose={() => {

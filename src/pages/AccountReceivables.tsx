@@ -1,15 +1,21 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRememberedState } from '../hooks/useRememberedState';
+import { alertOnce } from '../services/notifications';
 import { 
   FileText, DollarSign, Clock, AlertTriangle, Download, CheckCircle, Trash2, 
   MoreHorizontal, X, Plus, Edit, Search
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useCompany } from '../context/CompanyContext';
-import { Invoice, InvoiceStatus, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
+import { Invoice, FactoringCompany, NewFactoringCompanyInput, Load } from '../types';
+import { getInvoiceStatusDisplay, invoiceMatchesStatusFilter, isPartlyPaid } from '../services/invoiceStatusDisplay';
+import { effectiveInvoiceStatus } from '../services/invoiceListStats';
 import { FactoringCompanyAutocomplete } from '../components/FactoringCompanyAutocomplete';
-import { validatePayment, calculateOutstandingBalance } from '../services/paymentService';
+import { validatePayment, calculateOutstandingBalance, calculateARAgingBuckets } from '../services/paymentService';
+import { parseLocalOrDateTime, formatLocalDate, tryParseDateOnlyLocal } from '../utils/dateOnly';
+import { isInvoiceOverdueByDate, isPaidInMonth } from '../services/arDates';
 import {
-  buildMarkLoadFundedPatch,
+  buildMarkLoadFundedPatch, askFundingDate,
   deriveInvoiceFundingFromLoads,
   getLoadAllocatedFee,
   getLoadExpectedNet,
@@ -20,7 +26,11 @@ import {
   summarizeFactoredLoads,
 } from '../services/factoringFunding';
 import { generateInvoicePDF } from '../services/invoicePDF';
+import { rowsToCsv, canShowInvoiceDelete } from '../services/dataSafety';
+import { useAuth } from '../context/AuthContext';
+import { isPaidByFactor } from '../services/factoringFundingFlow';
 import { useDebounce } from '../utils/debounce';
+import { resolveDefaultFactoringPercent } from '../services/businessLogic';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
@@ -29,18 +39,19 @@ type TabType = 'invoices' | 'factored' | 'companies';
 
 const AccountReceivables: React.FC = () => {
   const { 
-    invoices, loads, factoringCompanies, updateInvoice, deleteInvoice, 
+    invoices, loads, invoiceFeesByLoad, factoringCompanies, updateInvoice, deleteInvoice,
     addFactoringCompany, updateFactoringCompany, deleteFactoringCompany, updateLoad, updateInvoice: updateInvoiceFunc,
     recordInvoicePayment,
   } = useTMS();
   
   // Get company profile for PDF generation
   const { companyProfile } = useCompany();
+  const { user: authUser } = useAuth();
   
   const [activeTab, setActiveTab] = useState<TabType>('invoices');
   
   // Invoice tab state
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useRememberedState<string>('ar.status', '');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [currentPage, setCurrentPage] = useState(1);
@@ -85,14 +96,12 @@ const AccountReceivables: React.FC = () => {
     today.setHours(0, 0, 0, 0);
 
     invoices.forEach(invoice => {
-      if (invoice.status === 'paid' || invoice.status === 'overdue' || !invoice.dueDate) {
+      // A part-paid invoice keeps its Partial status; the list still shows it as overdue.
+      if (invoice.status === 'paid' || invoice.status === 'overdue' || !invoice.dueDate || isPartlyPaid(invoice)) {
         return;
       }
 
-      const dueDate = new Date(invoice.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
-
-      if (dueDate < today) {
+      if (isInvoiceOverdueByDate(invoice.dueDate, today)) {
         updateInvoice(invoice.id, { status: 'overdue' });
       }
     });
@@ -104,7 +113,7 @@ const AccountReceivables: React.FC = () => {
   
   const filteredInvoices = useMemo(() => {
     return invoices.filter(invoice => {
-      const matchesStatus = !statusFilter || invoice.status === statusFilter;
+      const matchesStatus = invoiceMatchesStatusFilter(invoice, statusFilter);
       const brokerName = invoice.brokerName || invoice.customerName || '';
       const matchesSearch = !debouncedSearchTerm ||
         invoice.invoiceNumber.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
@@ -112,6 +121,27 @@ const AccountReceivables: React.FC = () => {
       return matchesStatus && matchesSearch;
     });
   }, [invoices, statusFilter, debouncedSearchTerm]);
+
+  // Export the invoices currently listed (filters applied) with their balances.
+  const handleExportInvoices = () => {
+    const rows: Array<Array<string | number>> = [
+      ['Invoice #', 'Customer', 'Invoice Date', 'Due Date', 'Status', 'Factored', 'Amount', 'Paid', 'Balance'],
+      ...filteredInvoices.map(inv => {
+        const balance = calculateOutstandingBalance(inv, loads);
+        return [
+          inv.invoiceNumber || '', inv.brokerName || inv.customerName || '', inv.date || '', inv.dueDate || '',
+          inv.status || '', inv.isFactored ? 'Yes' : 'No',
+          Number(inv.amount) || 0, Math.round(((Number(inv.amount) || 0) - balance) * 100) / 100, balance,
+        ];
+      }),
+    ];
+    const url = URL.createObjectURL(new Blob([rowsToCsv(rows)], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ar-invoices-${formatLocalDate(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const invoiceStats = useMemo(() => {
     const total = invoices.length;
@@ -122,8 +152,7 @@ const AccountReceivables: React.FC = () => {
     const paidThisMonth = invoices
       .filter(inv => {
         if (inv.status !== 'paid' || !inv.paidAt) return false;
-        const paidDate = new Date(inv.paidAt);
-        return paidDate.getMonth() === currentMonth && paidDate.getFullYear() === currentYear;
+        return isPaidInMonth(inv.paidAt, currentMonth, currentYear);
       })
       .reduce((sum, inv) => sum + (inv.paidAmount || inv.amount || 0), 0);
     
@@ -143,26 +172,29 @@ const AccountReceivables: React.FC = () => {
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const parsed = parseLocalOrDateTime(date);
+    return parsed ? parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-';
   };
 
-  const getStatusBadge = (status: InvoiceStatus) => {
-    const styles = {
+  const getStatusBadge = (invoice: Invoice) => {
+    const status = effectiveInvoiceStatus(invoice) as string;
+    const styles: Record<string, string> = {
       paid: 'bg-green-100 text-green-800 border-green-200',
       pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      partial: 'bg-blue-100 text-blue-800 border-blue-200',
       overdue: 'bg-red-100 text-red-800 border-red-200',
       factored: 'bg-blue-100 text-blue-800 border-blue-200',
       draft: 'bg-slate-100 text-slate-800 border-slate-200',
     };
     return (
       <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${styles[status] || styles.pending}`}>
-        {status.toUpperCase()}
+        {getInvoiceStatusDisplay(invoice).statusLabel}
       </span>
     );
   };
 
   const handleMarkAsPaid = async (invoice: Invoice) => {
-    const outstanding = calculateOutstandingBalance(invoice);
+    const outstanding = calculateOutstandingBalance(invoice, loads);
     const paidAmountRaw = prompt(
       `Enter payment amount (outstanding $${outstanding.toFixed(2)}):`,
       outstanding.toFixed(2)
@@ -180,7 +212,7 @@ const AccountReceivables: React.FC = () => {
     if (!paymentMethod) return;
 
     const paymentReference = prompt('Payment reference (optional):', '');
-    const paidAt = new Date().toISOString().split('T')[0];
+    const paidAt = formatLocalDate(new Date());
 
     try {
       await recordInvoicePayment(invoice.id, {
@@ -190,21 +222,20 @@ const AccountReceivables: React.FC = () => {
         reference: paymentReference || undefined,
       });
 
-      if (paymentMethod || paymentReference) {
-        updateInvoice(invoice.id, {
-          paymentMethod,
-          paymentReference: paymentReference || undefined,
-        });
-      }
+      // Method and reference are saved with the payment itself.
     } catch (error: any) {
-      alert(error?.message || 'Failed to record payment');
+      alertOnce(error, error?.message || 'Failed to record payment');
     }
   };
 
   // Handle print/download invoice PDF
   const handlePrintInvoice = async (invoice: Invoice) => {
     try {
-      await generateInvoicePDF(invoice, loads, companyProfile);
+      // Same remit-to as the Invoices page: a factored invoice is paid to the factor.
+      const factoringCompany = invoice.isFactored && invoice.factoringCompanyId
+        ? factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)
+        : undefined;
+      await generateInvoicePDF(invoice, loads, companyProfile, factoringCompany);
       setOpenMenuId(null);
     } catch (error) {
       console.error('Error generating invoice PDF:', error);
@@ -233,8 +264,8 @@ const AccountReceivables: React.FC = () => {
     }
 
     return factoredLoads.sort((a, b) => {
-      const dateA = new Date(a.load.factoredDate || a.load.deliveryDate || '').getTime();
-      const dateB = new Date(b.load.factoredDate || b.load.deliveryDate || '').getTime();
+      const dateA = (parseLocalOrDateTime(a.load.factoredDate || a.load.deliveryDate || '')?.getTime() || 0);
+      const dateB = (parseLocalOrDateTime(b.load.factoredDate || b.load.deliveryDate || '')?.getTime() || 0);
       return dateB - dateA;
     });
   }, [loads, invoices, factoringCompanies, selectedCompanyId]);
@@ -256,7 +287,8 @@ const AccountReceivables: React.FC = () => {
         load: item.load,
         invoice: item.invoice,
         feePercent: item.factoringCompany?.feePercentage,
-      }))
+      })),
+      invoiceFeesByLoad
     );
     return {
       totalFactored: summary.totalLoads,
@@ -267,7 +299,7 @@ const AccountReceivables: React.FC = () => {
       totalNetReceived: summary.expectedNet,
       actualNetReceived: summary.actualNetReceived,
     };
-  }, [factoredData]);
+  }, [factoredData, invoiceFeesByLoad]);
 
   // Chart data for factored loads
   const donutChartData = useMemo(() => {
@@ -292,7 +324,8 @@ const AccountReceivables: React.FC = () => {
       const factoredDate = item.load.factoredDate || item.load.deliveryDate;
       if (!factoredDate) return;
       
-      const date = new Date(factoredDate);
+      const date = tryParseDateOnlyLocal(factoredDate);
+      if (!date) return;
       const monthKey = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
       
       if (months[monthKey]) {
@@ -300,7 +333,8 @@ const AccountReceivables: React.FC = () => {
         months[monthKey].fees += getLoadAllocatedFee(
           item.load,
           item.invoice,
-          item.factoringCompany?.feePercentage
+          item.factoringCompany?.feePercentage,
+          invoiceFeesByLoad
         );
       }
     });
@@ -310,16 +344,20 @@ const AccountReceivables: React.FC = () => {
       factored: data.factored,
       fees: data.fees
     }));
-  }, [factoredData]);
+  }, [factoredData, invoiceFeesByLoad]);
 
   const handleMarkLoadFunded = async (loadId: string) => {
     const item = factoredData.find(d => d.load.id === loadId);
     if (!item) return;
+    const fundedDate = askFundingDate();
+    if (!fundedDate) return;
     const patch = buildMarkLoadFundedPatch(
       item.load,
       item.invoice,
       item.factoringCompany?.feePercentage,
-      `Factored-${item.load.loadNumber}`
+      `Factored-${item.load.loadNumber}`,
+      fundedDate,
+      invoiceFeesByLoad
     );
     await updateLoad(loadId, patch);
     if (item.invoice) {
@@ -408,7 +446,7 @@ const AccountReceivables: React.FC = () => {
       setEditingCompany(null);
       setSelectedCompanyName('');
     } catch (error: any) {
-      alert(error?.message || 'Failed to save factoring company');
+      alertOnce(error, error?.message || 'Failed to save factoring company');
     }
   };
 
@@ -423,12 +461,10 @@ const AccountReceivables: React.FC = () => {
 
   const getCompanyStats = (companyId: string) => {
     const companyLoads = factoredData.filter(item => item.load.factoringCompanyId === companyId);
-    const totalFactored = companyLoads.reduce((sum, item) => sum + (item.load.grandTotal || item.load.rate || 0), 0);
-    const totalFees = companyLoads.reduce((sum, item) => {
-      const amount = item.load.grandTotal || item.load.rate || 0;
-      const fee = item.load.factoringFee || (amount * ((item.load.factoringFeePercent || 2.5) / 100));
-      return sum + fee;
-    }, 0);
+    const { totalFactoredAmount: totalFactored, expectedFees: totalFees } = summarizeFactoredLoads(
+      companyLoads.map(item => ({ ...item, feePercent: item.factoringCompany?.feePercentage })),
+      invoiceFeesByLoad
+    );
     const activeLoads = companyLoads.filter(item => item.invoice?.status !== 'paid').length;
     
     return { totalFactored, totalFees, activeLoads, totalLoads: companyLoads.length };
@@ -457,6 +493,20 @@ const AccountReceivables: React.FC = () => {
           )}
         </div>
       </div>
+
+      {(() => {
+        const aging = calculateARAgingBuckets(invoices, new Date(), loads);
+        return (
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+            {[['Current', aging.current], ['1 to 30', aging.days1_30], ['31 to 60', aging.days31_60], ['61 to 90', aging.days61_90], ['Over 90', aging.days90Plus]].map(([label, value]) => (
+              <div key={String(label)} className="bg-white border rounded-lg p-3">
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="text-lg font-semibold text-slate-900">${Number(value).toFixed(2)}</p>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Tabs */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
@@ -583,7 +633,7 @@ const AccountReceivables: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-end">
-                  <button className="w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-2">
+                  <button type="button" onClick={handleExportInvoices} className="w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-2">
                     <Download size={18} />
                     Export
                   </button>
@@ -623,11 +673,11 @@ const AccountReceivables: React.FC = () => {
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{invoice.brokerName || invoice.customerName}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{formatDate(invoice.date)}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice.dueDate ? formatDate(invoice.dueDate) : '—'}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice.dueDate ? formatDate(invoice.dueDate) : '-'}</td>
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="text-sm font-medium text-slate-900">{formatCurrency(invoice.amount)}</div>
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(invoice.status)}</td>
+                              <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(invoice)}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium relative menu-container">
                                 <button
                                   onClick={() => setOpenMenuId(openMenuId === invoice.id ? null : invoice.id)}
@@ -657,6 +707,7 @@ const AccountReceivables: React.FC = () => {
                                         <Download size={16} />
                                         Download PDF
                                       </button>
+                                      {canShowInvoiceDelete(authUser?.role, invoice, isPaidByFactor(invoice, loads)) && (
                                       <button
                                         onClick={() => {
                                           if (window.confirm('Are you sure you want to delete this invoice?')) {
@@ -669,6 +720,7 @@ const AccountReceivables: React.FC = () => {
                                         <Trash2 size={16} />
                                         Delete
                                       </button>
+                                      )}
                                     </div>
                                   </div>
                                 )}
@@ -891,8 +943,8 @@ const AccountReceivables: React.FC = () => {
                         const company = item.factoringCompany;
                         const factoredAmount = getLoadFactoredAmount(load);
                         const feeRate = getLoadFeePercent(load, invoice, company?.feePercentage);
-                        const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage);
-                        const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage);
+                        const fee = getLoadAllocatedFee(load, invoice, company?.feePercentage, invoiceFeesByLoad);
+                        const expectedNet = getLoadExpectedNet(load, invoice, company?.feePercentage, invoiceFeesByLoad);
                         const funded = isLoadFunded(load);
                         const status = getLoadFactoringStatus(load);
                         
@@ -907,9 +959,9 @@ const AccountReceivables: React.FC = () => {
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{load.brokerName || load.customerName}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{company?.name || 'N/A'}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice?.invoiceNumber || '—'}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{invoice?.invoiceNumber || '-'}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
-                                {load.factoredDate ? formatDate(load.factoredDate) : '—'}
+                                {load.factoredDate ? formatDate(load.factoredDate) : '-'}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900">{formatCurrency(factoredAmount)}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
@@ -982,7 +1034,7 @@ const AccountReceivables: React.FC = () => {
                         <div className="flex justify-between items-start mb-4">
                           <div>
                             <h3 className="text-lg font-semibold text-slate-900">{company.name}</h3>
-                            <p className="text-sm text-slate-500">Fee: {company.feePercentage || 2.5}%</p>
+                            <p className="text-sm text-slate-500">Fee: {company.feePercentage || resolveDefaultFactoringPercent()}%</p>
                           </div>
                           <div className="flex gap-2">
                             <button
@@ -1065,7 +1117,7 @@ const AccountReceivables: React.FC = () => {
               const formData = new FormData(e.currentTarget);
               const companyData: NewFactoringCompanyInput = {
                 name: selectedCompanyName || (formData.get('name') as string) || editingCompany?.name || '',
-                feePercentage: parseFloat(formData.get('feePercentage') as string) || 2.5,
+                feePercentage: parseFloat(formData.get('feePercentage') as string) || resolveDefaultFactoringPercent(),
                 contactName: formData.get('contactName') as string || undefined,
                 phone: formData.get('phone') as string || undefined,
                 email: formData.get('email') as string || undefined,
@@ -1104,7 +1156,7 @@ const AccountReceivables: React.FC = () => {
                       name="feePercentage"
                       required
                       step="0.1"
-                      defaultValue={editingCompany?.feePercentage || 2.5}
+                      defaultValue={editingCompany?.feePercentage || resolveDefaultFactoringPercent()}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                     />
                     <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-500">%</span>

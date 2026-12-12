@@ -49,7 +49,7 @@ If login works after removing restrictions:
 
 ### Check 1: Verify API Key in .env
 Make sure the API key in your `.env` file matches exactly:
-- Current key: `AIzaSyA9zsiv0-Gxdon_-51H0q2Ct4TBE8L5YJc`
+- Current key: `your_firebase_web_api_key`
 - Check Firebase Console → Project Settings → Your apps → Web
 - Compare the `apiKey` value
 

@@ -4,7 +4,8 @@
  */
 
 import type { Load, Settlement } from '../types';
-import { formatLocalDate, parseDateOnlyLocal } from '../utils/dateOnly';
+import { isTonuLoad } from './businessLogic';
+import { formatLocalDate, parseDateOnlyLocal, tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 export type SettlementPeriodBounds = {
   start: string; // YYYY-MM-DD
@@ -25,14 +26,15 @@ export type PeriodAllocation = {
 
 const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export function getLoadSettlementDate(load: {
-  deliveryDate?: string;
-  pickupDate?: string;
-}): Date | null {
-  const raw = load.deliveryDate || load.pickupDate || '';
-  if (!raw) return null;
-  const d = parseDateOnlyLocal(String(raw).split('T')[0]);
-  return Number.isNaN(d.getTime()) ? null : d;
+/** A TONU never delivered. Omit its planned delivery from new snapshots. */
+export function settlementDates(load: Partial<Load>) {
+  if (isTonuLoad(load) && load.pickupDate) return { pickupDate: load.pickupDate };
+  return { pickupDate: load.pickupDate, deliveryDate: load.deliveryDate };
+}
+
+export function getLoadSettlementDate(load: Partial<Load>): Date | null {
+  const { deliveryDate, pickupDate } = settlementDates(load);
+  return tryParseDateOnlyLocal(deliveryDate || pickupDate);
 }
 
 function formatDateRange(start: Date, end: Date): string {

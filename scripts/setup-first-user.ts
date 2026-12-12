@@ -1,93 +1,57 @@
 /**
- * Setup Script: Create First Tenant and User Membership
- * 
- * Run this script to create:
- * 1. A default tenant
- * 2. A membership for the current user
- * 
- * Usage:
- *   npx ts-node scripts/setup-first-user.ts <user-email>
+ * Rehearse trusted account provisioning with demo data only.
+ * See setup-first-user-manual.md. Never accepts a password or a project override.
  */
+import admin from 'firebase-admin';
 
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc } from 'firebase/firestore';
+const roles = ['admin', 'accountant', 'dispatcher', 'driver', 'viewer'];
+const validId = (value?: string) => !!value && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
-// Firebase config - update with your actual config
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: 'somtms-fec81',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID,
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-
-async function setupFirstUser(email: string, password: string, tenantName: string = 'Default Company') {
+async function provision() {
+  if (process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:9099' ||
+      process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8085') {
+    throw new Error('The local Auth and Firestore emulators are required.');
+  }
+  const [uid, email, company, role, employeeId] = process.argv.slice(2);
+  if (!validId(uid) || !email || !validId(company) || !roles.includes(role) ||
+      (employeeId !== undefined && !validId(employeeId))) {
+    throw new Error('Expected UID, verified email, company ID, role and optional employee ID.');
+  }
+  const app = admin.initializeApp({ projectId: 'demo-tms-test' });
   try {
-    console.log('🔐 Signing in...');
-    const userCredential = await signInWithEmailAndPassword(auth, email, password);
-    const user = userCredential.user;
-    console.log(`✅ Signed in as: ${user.email} (UID: ${user.uid})`);
-
-    // Create tenant
-    const tenantId = 'default'; // or generate a unique ID
-    console.log(`\n📦 Creating tenant: ${tenantName}...`);
-    
-    await setDoc(doc(db, `tenants/${tenantId}`), {
-      id: tenantId,
-      name: tenantName,
-      status: 'active',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    console.log(`✅ Tenant created: ${tenantId}`);
-
-    // Create user membership
-    console.log(`\n👤 Creating user membership...`);
-    await setDoc(doc(db, `users/${user.uid}/memberships/${tenantId}`), {
-      tenantId,
-      tenantName,
-      role: 'admin',
-      active: true,
-      joinedAt: new Date().toISOString(),
-    });
-    console.log(`✅ Membership created for ${user.email}`);
-
-    console.log(`\n🎉 Setup complete!`);
-    console.log(`\nYou can now login at: https://app.somtms.com`);
-    console.log(`Email: ${email}`);
-    console.log(`Tenant: ${tenantName}`);
-    console.log(`Role: admin`);
-
-  } catch (error: any) {
-    console.error('❌ Error:', error.message);
-    if (error.code === 'auth/user-not-found') {
-      console.error('\n💡 User does not exist. Please create the user first in Firebase Console → Authentication');
-    } else if (error.code === 'auth/wrong-password') {
-      console.error('\n💡 Wrong password. Please check your password.');
-    } else if (error.code === 'permission-denied') {
-      console.error('\n💡 Permission denied. Make sure Firestore security rules allow writes.');
+    const user = await app.auth().getUser(uid);
+    if (user.disabled || !user.emailVerified || user.email?.toLowerCase() !== email.toLowerCase()) {
+      throw new Error('Verify the active Auth account UID and email before provisioning.');
     }
-    process.exit(1);
+    const db = app.firestore();
+    const companyRef = db.doc(`tenants/${company}`);
+    const membership = db.doc(`users/${uid}/memberships/${company}`);
+    const employee = employeeId ? companyRef.collection('employees').doc(employeeId) : null;
+    await db.runTransaction(async tx => {
+      const tenant = await tx.get(companyRef);
+      if (!tenant.exists || tenant.get('status') !== 'active') throw new Error('An active company is required.');
+      const old = await tx.get(membership);
+      if (employee) {
+        const row = await tx.get(employee);
+        if (!row.exists || (row.get('linkedUserId') && row.get('linkedUserId') !== uid)) {
+          throw new Error('Choose an existing employee without another login.');
+        }
+        tx.update(employee, { linkedUserId: uid });
+      }
+      const now = new Date().toISOString();
+      tx.set(membership, {
+        tenantId: company, tenantName: tenant.get('name') || company,
+        role, active: true, joinedAt: old.get('joinedAt') || now, updatedAt: now,
+      }, { merge: true });
+      tx.set(companyRef.collection('members').doc(uid), { email: email.toLowerCase() });
+    });
+    console.log('Demo account provisioned. Sign in again and check Company access.');
+  } finally {
+    await app.delete();
   }
 }
 
-// Get command line arguments
-const email = process.argv[2];
-const password = process.argv[3];
-const tenantName = process.argv[4] || 'Default Company';
-
-if (!email || !password) {
-  console.error('Usage: npx ts-node scripts/setup-first-user.ts <email> <password> [tenant-name]');
-  console.error('Example: npx ts-node scripts/setup-first-user.ts user@example.com password123 "My Company"');
-  process.exit(1);
-}
-
-setupFirstUser(email, password, tenantName);
-
-
+provision().catch(error => {
+  console.error(error instanceof Error ? error.message : 'Account provisioning failed.');
+  process.exitCode = 1;
+});

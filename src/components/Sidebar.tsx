@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard,
   Receipt,
-  FileText,
+  FileText, DollarSign,
   BarChart3,
   Settings,
   LogOut,
@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageType } from '../App';
+import { canSeeInvoicesNav } from '../services/rbac';
 import { useCompany } from '../context/CompanyContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -33,7 +34,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onClose,
 }) => {
   const { theme } = useCompany();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
   // Streamlined menu structure with Dispatch Board included
@@ -44,14 +45,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     { icon: Package, label: 'Loads' },
     { icon: KanbanSquare, label: 'DispatchBoard', displayLabel: 'Dispatch Board' },
     { icon: FileText, label: 'Invoices' },
+    { icon: DollarSign, label: 'AccountReceivables', displayLabel: 'Account Receivables' },
     { icon: Receipt, label: 'Expenses' },
     { icon: BarChart3, label: 'ReportsCombined', displayLabel: 'Reports' },
     { icon: Settings, label: 'SettingsMore', displayLabel: 'Settings & More' },
   ];
 
+  const limitedRole = !canSeeInvoicesNav(user?.role);
+  const visibleMenuItems = limitedRole
+    ? menuItems.filter(item => !['ReportsCombined', 'Invoices', 'AccountReceivables', 'Expenses'].includes(item.label))
+    : menuItems;
+
   return (
     <div
-      className={`fixed left-0 top-0 h-dvh max-h-dvh bg-slate-900 text-white transition-all duration-300 z-40 flex flex-col overscroll-contain safe-area-top ${
+      className={`app-sidebar fixed left-0 top-0 h-dvh max-h-dvh bg-slate-900 text-white transition-all duration-300 z-40 flex flex-col overscroll-contain safe-area-top ${
         isMobile
           ? `${isOpen ? 'w-[min(18rem,85vw)] translate-x-0' : '-translate-x-full w-[min(18rem,85vw)]'} lg:translate-x-0`
           : isOpen
@@ -92,7 +99,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-4" style={{ WebkitOverflowScrolling: 'touch' }}>
         <ul className="space-y-1 px-3">
-          {menuItems.map((item, index) => {
+          {visibleMenuItems.map((item, index) => {
             const isActive = currentPage === item.label;
             const displayName = item.displayLabel || item.label;
 

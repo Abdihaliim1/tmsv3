@@ -191,9 +191,9 @@ describe('calculatePeriodFinancials includes dispatcher commission', () => {
     expect(result.dispatcherCost).toBe(643.5);
     expect(result.dispatcherCostEstimated).toBe(true);
     expect(result.factoringFees).toBe(536.25);
-    // driver 35% of 21450 = 7507.5
-    expect(result.driverPay).toBe(7507.5);
+    // driver 35% of linehaul 19500 = 6825 (new percentage-pay basis)
+    expect(result.driverPay).toBe(6825);
     expect(result.operatingExpenses).toBe(1975);
-    expect(result.netProfit).toBe(10787.75);
+    expect(result.netProfit).toBe(11470.25);
   });
 });

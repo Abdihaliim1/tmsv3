@@ -6,6 +6,7 @@
  */
 
 import { Load, Invoice, InvoiceStatus, Payment, Broker, FactoringCompany } from '../types';
+import { invoiceBusinessDates, tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { generateInvoiceNumber, generateInvoiceId, generatePaymentId } from '../utils/idGenerator';
 
 // ============================================================================
@@ -188,10 +189,10 @@ export function calculateInvoice(input: InvoiceInput): InvoiceCalculation {
     const feePercent = input.factoringFeePercent ||
       input.factoringCompany?.feePercentage ||
       0;
-    factoringFee = grandTotal * (feePercent / 100);
+    factoringFee = Math.round((grandTotal * (feePercent / 100) + Number.EPSILON) * 100) / 100;
   }
 
-  const netAmount = grandTotal - factoringFee;
+  const netAmount = Math.round((grandTotal - factoringFee + Number.EPSILON) * 100) / 100;
 
   return {
     lineItems,
@@ -213,14 +214,9 @@ export function createInvoice(
   options?: { invoiceNumber?: string; status?: InvoiceStatus }
 ): Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> {
   const invoiceNumber = options?.invoiceNumber || generateInvoiceNumber();
-  const today = new Date().toISOString().split('T')[0];
-
-  // Calculate due date (default: Net 30)
-  const dueDate = input.dueDate || (() => {
-    const due = new Date();
-    due.setDate(due.getDate() + 30);
-    return due.toISOString().split('T')[0];
-  })();
+  const dates = invoiceBusinessDates();
+  const today = dates.date;
+  const dueDate = input.dueDate || dates.dueDate;
 
   return {
     invoiceNumber,
@@ -332,7 +328,7 @@ export function calculateInvoiceStatus(invoice: Invoice): InvoiceStatus {
 function isOverdue(invoice: Invoice): boolean {
   if (!invoice.dueDate) return false;
 
-  const due = new Date(invoice.dueDate);
+  const due = tryParseDateOnlyLocal(invoice.dueDate) || new Date(invoice.dueDate);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   due.setHours(0, 0, 0, 0);

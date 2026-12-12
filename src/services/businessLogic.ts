@@ -13,6 +13,7 @@
 import { Load, Driver, Settlement, Invoice, Expense, LoadStatus, PaymentType, Employee } from '../types';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 import { calculateCompanyRevenue } from './utils';
+import { allocateInvoiceFee, InvoiceFeesByLoad } from './loadAllocation';
 
 function coerceMoney(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? ''));
@@ -21,6 +22,16 @@ function coerceMoney(raw: unknown): number {
 
 function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+export function getLumperAmount(load: Partial<Load>): number {
+  return roundMoney(coerceMoney(load.lumperFee ?? load.lumperAmount));
+}
+
+/** Percentage driver pay base: linehaul, plus FSC only when the driver FSC box is checked. */
+export function getDriverPercentageBaseAmount(load: Partial<Load>, driver?: Driver): number {
+  const fsc = driver && !driver.payment?.fuelSurcharge ? 0 : getLoadFsc(load);
+  return roundMoney(coerceMoney(load.rate) + fsc);
 }
 
 export type DispatcherCommissionType = 'percentage' | 'flat_fee' | 'per_mile';
@@ -68,7 +79,8 @@ export function getDispatcherCommissionBaseAmount(
   if (base === 'linehaul') {
     return { base, amount: roundMoney(coerceMoney(load.rate)) };
   }
-  return { base, amount: getLoadRevenue(load) };
+  // Detention and layover go 100% to the driver and lumper is pass-through: none earn the dispatcher commission.
+  return { base, amount: roundMoney(getLoadRevenue(load) - getLumperAmount(load) - coerceMoney(load.detentionAmount) - coerceMoney(load.layoverAmount)) };
 }
 
 /**
@@ -81,6 +93,11 @@ export function resolveDispatcherCommission(
   dispatcher?: Employee | null,
   options?: { ignoreStored?: boolean }
 ): { type?: DispatcherCommissionType; rate: number; amount: number; formula: string; base?: CommissionBase } {
+  if (isTonuLoad(load)) {
+    const type = load.dispatcherCommissionType || dispatcher?.dispatcherCommissionType || dispatcher?.defaultCommissionType;
+    const rate = load.dispatcherCommissionRate || dispatcher?.dispatcherCommissionRate || dispatcher?.defaultCommissionRate || 0;
+    return { type, rate, amount: 0, formula: 'No dispatcher pay on TONU' };
+  }
   if (
     !options?.ignoreStored &&
     load.dispatcherCommissionAmount !== undefined &&
@@ -167,6 +184,7 @@ export function withDispatcherCommission(
 }
 
 /** Statuses that count as completed revenue loads in reports. */
+// Owner rule: revenue counts from Delivered, not while the load is in transit.
 export const REVENUE_LOAD_STATUSES: LoadStatus[] = [
   LoadStatus.Delivered,
   LoadStatus.DeliveredWithBOL,
@@ -175,12 +193,31 @@ export const REVENUE_LOAD_STATUSES: LoadStatus[] = [
   LoadStatus.Completed,
 ];
 
+/**
+ * Loads whose miles count (IRP state miles, unit miles, MPG): the revenue
+ * statuses plus In transit, which files by pickup date (owner rule).
+ */
+export const MILES_LOAD_STATUSES: LoadStatus[] = [...REVENUE_LOAD_STATUSES, LoadStatus.InTransit];
+export function isMilesLoadStatus(status?: string): boolean {
+  return !!status && MILES_LOAD_STATUSES.includes(status as LoadStatus);
+}
+
 export function isRevenueLoadStatus(status?: string): boolean {
   return !!status && REVENUE_LOAD_STATUSES.includes(status as LoadStatus);
 }
 
+/**
+ * Loads that count in P&L money: revenue statuses plus TONU (billed to the
+ * customer; the driver's share follows the driver's TONU setting). Not used
+ * for miles: a TONU truck did not run the load.
+ */
+export function isFinancialRevenueLoad(load: Partial<Load>): boolean {
+  return isRevenueLoadStatus(load.status) || load.status === LoadStatus.TONU;
+}
+
 /** Coerce load miles (handles string/number and common aliases). */
 export function getLoadMiles(load: Partial<Load> & { totalMiles?: number; distance?: number }): number {
+  if (isTonuLoad(load)) return 0;
   const raw = load.miles ?? load.totalMiles ?? load.distance ?? 0;
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw));
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -197,13 +234,58 @@ export function getLoadAccessorials(load: Partial<Load>): number {
   );
 }
 
+/** Revenue used by report breakdowns; broker-paid lumper is not billed. */
+export function roundFactoringFee(amount: number, percent: number): number {
+  return roundMoney(amount * (percent / 100));
+}
+
+/** Company lumper cost, once per load even when an expense row exists. */
+/** Lumper cost the company bears for one load: not broker-paid, and not already an expense row. */
+export function getLumperCostForLoad(load: Load, expenses: Expense[]): number {
+  if ((load.lumperPaidBy || 'company') === 'broker') return 0;
+  const hasExpense = (expenses || []).some(exp => {
+    if (String(exp.loadId || '') !== String(load.id)) return false;
+    // Only an expense the P&L actually counts replaces the load's lumper charge: not
+    // pending (not approved yet), rejected, deleted or void, and a positive amount.
+    if (['pending', 'rejected', 'deleted', 'void'].includes(String(exp.status || ''))) return false;
+    if (coerceMoney(exp.amount) <= 0) return false;
+    if ((exp.paidBy || 'company') !== 'company') return false;
+    return `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper');
+  });
+  return hasExpense ? 0 : getLumperAmount(load);
+}
+
+export function getCompanyPaidLumperCost(loads: Load[], expenses: Expense[]): number {
+  return roundMoney((loads || []).reduce((sum, load) => {
+    if ((load.lumperPaidBy || 'company') !== 'company') return sum;
+    const hasExpense = (expenses || []).some(exp => String(exp.loadId || '') === String(load.id) &&
+      `${exp.type || ''} ${exp.category || ''}`.toLowerCase().includes('lumper'));
+    return sum + (hasExpense ? 0 : getLumperAmount(load));
+  }, 0));
+}
+
+export function getReportingRevenue(load: Partial<Load>): number {
+  return roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
+}
+
 export function getLoadFsc(load: Partial<Load> & { fuelSurcharge?: number }): number {
   return coerceMoney(load.fscAmount ?? load.fuelSurcharge);
 }
 
 /** Booked grand total rebuilt from parts (P&L formula). */
 export function calculateLoadGrandTotal(load: Partial<Load>): number {
+  if (isTonuLoad(load)) return calculateTonuBillTotal(load);
   return roundMoney(coerceMoney(load.rate) + getLoadFsc(load) + getLoadAccessorials(load));
+}
+
+/**
+ * Owner rule: a TONU load bills only the TONU fee plus detention and layover,
+ * not linehaul or FSC. With no TONU fee entered, the rate is the TONU charge.
+ */
+export function calculateTonuBillTotal(load: Partial<Load>): number {
+  const fee = coerceMoney(load.tonuFee);
+  const base = fee > 0 ? fee : coerceMoney(load.rate);
+  return roundMoney(base + coerceMoney(load.detentionAmount) + coerceMoney(load.layoverAmount));
 }
 
 /**
@@ -211,6 +293,7 @@ export function calculateLoadGrandTotal(load: Partial<Load>): number {
  * Prefers stored grandTotal when present; otherwise rate + FSC + accessorials.
  */
 export function getLoadRevenue(load: Partial<Load>): number {
+  if (isTonuLoad(load)) return calculateTonuBillTotal(load);
   const stored = coerceMoney(load.grandTotal);
   if (stored > 0) return roundMoney(stored);
   const computed = calculateLoadGrandTotal(load);
@@ -218,11 +301,25 @@ export function getLoadRevenue(load: Partial<Load>): number {
   return roundMoney(coerceMoney(load.rate));
 }
 
-/** Local business date for a load (delivery, else pickup). */
+/** TONU earned at pickup stays there through billing. Other delivered loads use delivery. */
 export function getLoadBusinessDate(load: Partial<Load>): Date | null {
-  const raw = load.deliveryDate || load.pickupDate;
+  const status = String(load.status || '').toLowerCase();
+  const delivered = !isTonuLoad(load) && ['delivered', 'delivered_with_bol', 'invoiced', 'paid', 'completed'].includes(status);
+  const raw = delivered ? (load.deliveryDate || load.pickupDate) : (load.pickupDate || load.deliveryDate);
   if (!raw) return null;
   return tryParseDateOnlyLocal(String(raw));
+}
+
+/**
+ * Date that files a load's miles in IRP / state-mile reports (owner rule):
+ * an In Transit load has not delivered yet, so it files by pickup date;
+ * other loads file by delivery date, else pickup.
+ */
+export function getLoadMilesDate(load: Partial<Load>): Date | null {
+  if (isTonuLoad(load)) return null;
+  const inTransit = String(load.status || '').toLowerCase() === 'in_transit';
+  const raw = inTransit ? (load.pickupDate || load.deliveryDate) : (load.deliveryDate || load.pickupDate);
+  return raw ? tryParseDateOnlyLocal(String(raw)) : null;
 }
 
 /** Inclusive local calendar-month bounds. */
@@ -242,7 +339,7 @@ export function filterRevenueLoadsInPeriod(
   periodEnd: Date
 ): Load[] {
   return loads.filter(load => {
-    if (!isRevenueLoadStatus(load.status)) return false;
+    if (!isFinancialRevenueLoad(load)) return false;
     const businessDate = getLoadBusinessDate(load);
     if (!businessDate) return false;
     return businessDate >= periodStart && businessDate <= periodEnd;
@@ -274,28 +371,75 @@ export function isCompanyRecognizedExpense(
       driver?.employeeType === 'owner_operator' ||
       String(driver?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
     if (isOwnerOperator) {
-      const expenseType = (exp.type || '').toLowerCase();
-      const category = (exp.category || '').toLowerCase();
-      const description = (exp.description || '').toLowerCase();
-      const isPassThrough =
-        expenseType === 'fuel' ||
-        expenseType === 'insurance' ||
-        expenseType === 'toll' ||
-        expenseType === 'maintenance' ||
-        expenseType === 'repair' ||
-        category === 'repair' ||
-        category === 'maintenance' ||
-        description.includes('eld') ||
-        description.includes('repair');
-      if (isPassThrough) return false;
+      // Recovered from the driver's settlement: company has been made whole.
+      if (exp.settlementId) return false;
+      // Otherwise company-paid O/O costs remain company costs.
+      return true;
     }
   }
 
   return true;
 }
 
+/**
+ * Owner rule (month close): a cost the company paid for an owner operator and later took back
+ * in a settlement counts as a cost in its own month, and the take-back counts in the month of
+ * that settlement (its period end). A closed month never changes because of a later recovery.
+ * In the same month the two cancel out, exactly as before.
+ */
+function isRecoveredOwnerOperatorCost(exp: Expense, drivers: Driver[]): boolean {
+  if (!exp.settlementId || !exp.driverId) return false;
+  if (exp.status === 'pending' || exp.status === 'rejected') return false;
+  if (coerceMoney(exp.amount) <= 0) return false;
+  if (exp.paidBy !== 'company' && exp.paidBy !== 'tracked_only' && exp.paidBy) return false;
+  const driver = drivers.find(d => d.id === exp.driverId);
+  return driver?.employeeType === 'owner_operator' ||
+    String(driver?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+}
+
+/**
+ * The company expense rows of a period, for the P&L and every report: recognized expenses
+ * dated in the period, recovered owner operator costs dated in the period, and a negative
+ * "taken back" row for each recovery whose settlement ends in the period.
+ * A recovery whose settlement is not in `settlements` keeps the old treatment (left out).
+ */
+export function periodCompanyExpenseRows(
+  expenses: Expense[], drivers: Driver[], settlements: Settlement[], periodStart: Date | null, periodEnd: Date,
+): Expense[] {
+  const inPeriod = (value: unknown) => {
+    const d = tryParseDateOnlyLocal(String(value || ''));
+    return !!d && (!periodStart || d >= periodStart) && d <= periodEnd;
+  };
+  const byId = new Map((settlements || []).map(st => [st.id, st]));
+  const rows: Expense[] = [];
+  for (const exp of expenses || []) {
+    const settlement = isRecoveredOwnerOperatorCost(exp, drivers) ? byId.get(String(exp.settlementId)) : undefined;
+    if (settlement) {
+      if (inPeriod(exp.date || exp.createdAt)) rows.push(exp);
+      if (inPeriod(settlement.periodEnd)) {
+        const taken = (settlement.recoveredExpenses || []).find(r => r.expenseId === exp.id);
+        rows.push({
+          ...exp,
+          id: `${exp.id}#taken-back`,
+          amount: -roundMoney(coerceMoney(taken?.amount ?? exp.amount)),
+          date: String(settlement.periodEnd).slice(0, 10),
+          description: `Taken back in ${settlement.settlementNumber || 'settlement'}: ${exp.description || exp.type || ''}`.trim(),
+        });
+      }
+      continue;
+    }
+    if (isCompanyRecognizedExpense(exp, drivers) && inPeriod(exp.date || exp.createdAt)) rows.push(exp);
+  }
+  return rows;
+}
+
 /** Default factoring fee when no company / invoice historical rate is available. */
 export const DEFAULT_FACTORING_FEE_PERCENT = 2.5;
+let companyFactoringFeePercent = DEFAULT_FACTORING_FEE_PERCENT;
+export function setCompanyFactoringFeePercent(value: number): void {
+  const n = Number(value);
+  companyFactoringFeePercent = Number.isFinite(n) && n > 0 ? Math.min(100, n) : DEFAULT_FACTORING_FEE_PERCENT;
+}
 /** Business model assumes 100% of revenue is factored. */
 export const DEFAULT_FACTORING_COVERAGE_TARGET_PERCENT = 100;
 
@@ -313,6 +457,8 @@ export type FactoringAccrualResult = {
   coverageTargetPercent: number;
   belowCoverageTarget: boolean;
   defaultFeePercent: number;
+  /** Fee allocated to each load, rounded to the cent. */
+  byLoadId: Record<string, number>;
 };
 
 export type PeriodFinancials = {
@@ -332,8 +478,46 @@ export type PeriodFinancials = {
   dispatcherCostEstimated: boolean;
   netProfit: number;
   profitMargin: number;
+  truckPayments: number;
+  lumperCost: number;
+  /** Weekly O/O insurance taken back in settlements; lowers company insurance cost. */
+  ooInsuranceRecovered: number;
   revenueLoads: Load[];
 };
+
+/**
+ * O/O weekly insurance deducted in driver settlements dated in the period
+ * (the flat amount, not insurance expenses already linked to the settlement,
+ * which leave the P&L on their own). Capped at the company insurance cost in
+ * the period so insurance never goes below $0.
+ */
+export function calculateOOInsuranceRecovered(
+  settlements: Settlement[],
+  drivers: Driver[],
+  expenses: Expense[],
+  periodStart: Date,
+  periodEnd: Date,
+  companyInsuranceCost: number
+): number {
+  const isOO = (id?: string) => {
+    const d = drivers.find(x => x.id === id);
+    return d?.employeeType === 'owner_operator' || String(d?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+  };
+  const byId = new Map(expenses.map(e => [e.id, e]));
+  let total = 0;
+  for (const s of settlements) {
+    if (s.type !== 'driver' || s.status === 'void' || !isOO(s.driverId)) continue;
+    const d = tryParseDateOnlyLocal(String(s.periodEnd || s.periodStart || '').slice(0, 10));
+    if (!d || d < periodStart || d > periodEnd) continue;
+    const linked = (s.recoveredExpenses || []).reduce((sum, r) => {
+      const src = byId.get(r.expenseId);
+      const type = String(src?.type || src?.category || '').toLowerCase();
+      return type.includes('insurance') ? sum + (Number(r.amount) || 0) : sum;
+    }, 0);
+    total += Math.max(0, (Number(s.deductions?.insurance) || 0) - linked);
+  }
+  return roundMoney(Math.min(total, Math.max(0, companyInsuranceCost)));
+}
 
 /**
  * Shared period P&L used by Dashboard / Analytics / Company Overview.
@@ -350,6 +534,12 @@ export function calculatePeriodFinancials(input: {
   employees?: Employee[];
   periodStart: Date;
   periodEnd: Date;
+  trucks?: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>;
+  invoiceFeesByLoad?: InvoiceFeesByLoad;
+  defaultFactoringFeePercent?: number;
+  /** Company setting: estimate the factoring fee on loads not factored yet (default true). */
+  accrueUnfactoredFactoring?: boolean;
+  today?: Date;
 }): PeriodFinancials {
   const {
     loads,
@@ -361,24 +551,33 @@ export function calculatePeriodFinancials(input: {
     employees = drivers as unknown as Employee[],
     periodStart,
     periodEnd,
+    trucks = [],
+    defaultFactoringFeePercent,
+    today = new Date(),
   } = input;
 
   const revenueLoads = filterRevenueLoadsInPeriod(loads, periodStart, periodEnd);
-  const revenue = sumBookedRevenue(revenueLoads);
+  const brokerLumper = roundMoney(revenueLoads.reduce((sum, load) =>
+    (load.lumperPaidBy === 'broker' ? sum + getLumperAmount(load) : sum), 0));
+  const revenue = roundMoney(sumBookedRevenue(revenueLoads) - brokerLumper);
   const driverPay = calculateAccruedDriverPay(revenueLoads, settlements, drivers).total;
 
+  const periodCompanyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
+  const insuranceCost = periodCompanyExpenses
+    .filter(exp => String(exp.type || exp.category || '').toLowerCase().includes('insurance'))
+    .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0);
+  const ooInsuranceRecovered = calculateOOInsuranceRecovered(settlements, drivers, expenses, periodStart, periodEnd, insuranceCost);
   const operatingExpenses = roundMoney(
-    expenses
-      .filter(exp => {
-        if (!isCompanyRecognizedExpense(exp, drivers)) return false;
-        const expDate = tryParseDateOnlyLocal(String(exp.date || exp.createdAt || ''));
-        if (!expDate) return false;
-        return expDate >= periodStart && expDate <= periodEnd;
-      })
-      .reduce((sum, exp) => sum + coerceMoney(exp.amount), 0)
+    periodCompanyExpenses.reduce((sum, exp) => sum + coerceMoney(exp.amount), 0) - ooInsuranceRecovered
   );
 
-  const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies);
+  const lumperCost = roundMoney(revenueLoads.reduce((sum, load) => sum + getLumperCostForLoad(load, expenses), 0));
+  const truckPayments = calculateTruckPaymentsForPeriod(trucks, periodStart, periodEnd, today);
+  const factoring = calculateFactoringAccrual(revenueLoads, invoices, factoringCompanies, {
+    invoiceFeesByLoad: input.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies),
+    defaultFeePercent: defaultFactoringFeePercent,
+    accrueUnfactored: input.accrueUnfactoredFactoring,
+  });
   const accruedDispatcher = calculateAccruedDispatcherCommission(
     revenueLoads,
     settlements,
@@ -386,15 +585,16 @@ export function calculatePeriodFinancials(input: {
   );
   const dispatcherCost = accruedDispatcher.total;
 
+  const totalOperatingExpenses = roundMoney(operatingExpenses + lumperCost + truckPayments);
   const netProfit = roundMoney(
-    revenue - operatingExpenses - factoring.total - dispatcherCost - driverPay
+    revenue - totalOperatingExpenses - factoring.total - dispatcherCost - driverPay
   );
   const profitMargin = revenue > 0 ? roundMoney((netProfit / revenue) * 100) : 0;
 
   return {
     revenue,
     driverPay,
-    operatingExpenses,
+    operatingExpenses: totalOperatingExpenses,
     factoringFees: factoring.total,
     factoringActualFees: factoring.actualFees,
     factoringAccruedFees: factoring.accruedFees,
@@ -408,6 +608,9 @@ export function calculatePeriodFinancials(input: {
     dispatcherCostEstimated: accruedDispatcher.isEstimated,
     netProfit,
     profitMargin,
+    truckPayments,
+    lumperCost,
+    ooInsuranceRecovered,
     revenueLoads,
   };
 }
@@ -445,6 +648,9 @@ export function resolveLoadFactoringFee(
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
 
+  if (invoice?.isFactored && invoiceLoadIds(invoice).includes(load.id)) {
+    return allocateInvoiceFee(invoice, [{ loadId: load.id, revenue }], pct)[0].amount;
+  }
   // Always compute from amount × %. Never trust stored fees — corrupt data often
   // stamps the full invoice fee onto every load (e.g. $3,217.50 × 60).
   const computed = roundMoney(revenue * (pct / 100));
@@ -459,7 +665,7 @@ export function resolveDefaultFactoringPercent(
 ): number {
   const withFee = factoringCompanies.find(fc => Number(fc.feePercentage) > 0);
   let pct = Number(withFee?.feePercentage);
-  if (!Number.isFinite(pct) || pct <= 0) pct = DEFAULT_FACTORING_FEE_PERCENT;
+  if (!Number.isFinite(pct) || pct <= 0) pct = companyFactoringFeePercent;
   if (pct > 100) pct = 100;
   return pct;
 }
@@ -475,68 +681,36 @@ function buildFactoredInvoiceByLoadId(invoices: Invoice[]): Map<string, Invoice>
   return invoiceByLoadId;
 }
 
-/**
- * Actual factoring fees for loads that already have a factoring record.
- * Preserves each invoice's historical fee / rate. Does not accrue estimates.
- *
- * When multiple period loads share one invoice, allocate that invoice's fee
- * by revenue share so cents stay consistent with the invoice total.
- * Does NOT inject orphan invoice fees when the period has no matching loads.
- */
+/** Compute once, before search, month, company and truck filters are applied. */
+export function getInvoiceFeeAllocations(
+  loads: Load[],
+  invoices: Invoice[],
+  factoringCompanies: Array<{ id: string; feePercentage?: number }> = []
+): InvoiceFeesByLoad {
+  const fees = new Map<string, number>();
+  const byId = new Map(loads.map(l => [l.id, l]));
+  for (const invoice of invoices) {
+    if (!invoice.isFactored) continue;
+    const siblings = invoiceLoadIds(invoice).map(id => byId.get(id)).filter((l): l is Load => !!l);
+    if (!siblings.length) continue;
+    const company = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId);
+    const pct = invoice.factoringFeePercent || company?.feePercentage || siblings[0].factoringFeePercent
+      || resolveDefaultFactoringPercent(factoringCompanies);
+    const linked = siblings.map(l => ({ loadId: l.id, revenue: getLoadRevenue(l) }));
+    for (const { loadId, amount } of allocateInvoiceFee(invoice, linked, pct)) {
+      if (!fees.has(loadId)) fees.set(loadId, amount);
+    }
+  }
+  return fees;
+}
+
+/** Actual fees exclude unfactored loads and orphan invoices. */
 export function calculateActualFactoringFees(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = []
 ): number {
-  const invoiceByLoadId = buildFactoredInvoiceByLoadId(invoices);
-
-  const byInvoice = new Map<string, { invoice: Invoice; loads: Load[] }>();
-  const orphanLoads: Load[] = [];
-
-  loads.forEach(load => {
-    const invoice = invoiceByLoadId.get(load.id);
-    const isFactored = !!(load.isFactored || invoice?.isFactored);
-    if (!isFactored) return;
-    if (invoice) {
-      const key = invoice.id;
-      const bucket = byInvoice.get(key) || { invoice, loads: [] };
-      bucket.loads.push(load);
-      byInvoice.set(key, bucket);
-    } else {
-      orphanLoads.push(load);
-    }
-  });
-
-  let total = 0;
-
-  byInvoice.forEach(({ invoice, loads: invLoads }) => {
-    const invoiceRevenue = Number(invoice.amount) || invLoads.reduce((s, l) => s + getLoadRevenue(l), 0);
-    // Prefer stored invoice fee (historical). Fall back to invoice historical %.
-    let invoiceFee = Number(invoice.factoringFee) || 0;
-    if (invoiceFee <= 0) {
-      let pct = invoice.factoringFeePercent || 0;
-      if ((!pct || pct <= 0) && invoice.factoringCompanyId) {
-        pct = factoringCompanies.find(fc => fc.id === invoice.factoringCompanyId)?.feePercentage || 0;
-      }
-      if (!pct || pct <= 0) pct = resolveDefaultFactoringPercent(factoringCompanies);
-      invoiceFee = invoiceRevenue * (pct / 100);
-    }
-
-    const periodRevenue = invLoads.reduce((s, l) => s + getLoadRevenue(l), 0);
-    if (invoiceRevenue > 0 && periodRevenue > 0) {
-      total += invoiceFee * (periodRevenue / invoiceRevenue);
-    } else {
-      invLoads.forEach(l => {
-        total += resolveLoadFactoringFee(l, invoice, factoringCompanies);
-      });
-    }
-  });
-
-  orphanLoads.forEach(load => {
-    total += resolveLoadFactoringFee(load, null, factoringCompanies);
-  });
-
-  return roundMoney(total);
+  return calculateFactoringAccrual(loads, invoices, factoringCompanies, { accrueUnfactored: false }).actualFees;
 }
 
 /**
@@ -550,7 +724,7 @@ export function calculateFactoringAccrual(
   loads: Load[],
   invoices: Invoice[],
   factoringCompanies: Array<{ id: string; feePercentage?: number }> = [],
-  opts?: { coverageTargetPercent?: number; defaultFeePercent?: number }
+  opts?: { invoiceFeesByLoad?: InvoiceFeesByLoad; coverageTargetPercent?: number; defaultFeePercent?: number; accrueUnfactored?: boolean }
 ): FactoringAccrualResult {
   const defaultFeePercent =
     opts?.defaultFeePercent ?? resolveDefaultFactoringPercent(factoringCompanies);
@@ -570,11 +744,31 @@ export function calculateFactoringAccrual(
     }
   });
 
-  const actualFees = calculateActualFactoringFees(factoredLoads, invoices, factoringCompanies);
-  const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads));
-  const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads));
+  const brokerLumper = (items: Load[]) => roundMoney(items.reduce((sum, load) =>
+    (load.lumperPaidBy === 'broker' ? sum + getLumperAmount(load) : sum), 0));
+  const factoredRevenue = roundMoney(sumBookedRevenue(factoredLoads) - brokerLumper(factoredLoads));
+  const unfactoredRevenue = roundMoney(sumBookedRevenue(unfactoredLoads) - brokerLumper(unfactoredLoads));
   const totalRevenue = roundMoney(factoredRevenue + unfactoredRevenue);
-  const accruedFees = roundMoney(unfactoredRevenue * (defaultFeePercent / 100));
+  const allocations = opts?.invoiceFeesByLoad ?? getInvoiceFeeAllocations(loads, invoices, factoringCompanies);
+  const byLoadId: Record<string, number> = {};
+  let actualCents = 0;
+  for (const load of factoredLoads) {
+    const fee = allocations.get(load.id) ?? resolveLoadFactoringFee(load, invoiceByLoadId.get(load.id), factoringCompanies);
+    const cents = Math.round(fee * 100);
+    byLoadId[load.id] = cents / 100;
+    actualCents += cents;
+  }
+  const actualFees = actualCents / 100;
+  let accruedFees = 0;
+  // Company setting "factor every load" (default on): loads not factored yet carry the
+  // default fee as an estimate. Off: a load not factored costs no factoring fee.
+  const accrueUnfactored = opts?.accrueUnfactored !== false;
+  unfactoredLoads.forEach(load => {
+    const revenue = roundMoney(getLoadRevenue(load) - (load.lumperPaidBy === 'broker' ? getLumperAmount(load) : 0));
+    const fee = accrueUnfactored ? roundMoney(revenue * (defaultFeePercent / 100)) : 0;
+    byLoadId[load.id] = fee;
+    accruedFees = roundMoney(accruedFees + fee);
+  });
   const total = roundMoney(actualFees + accruedFees);
   const coveragePercent =
     totalRevenue > 0 ? roundMoney((factoredRevenue / totalRevenue) * 100) : 100;
@@ -591,6 +785,7 @@ export function calculateFactoringAccrual(
     coverageTargetPercent,
     belowCoverageTarget,
     defaultFeePercent,
+    byLoadId,
   };
 }
 
@@ -609,7 +804,8 @@ export function calculateFactoringFees(
 /** Loads that are factored either on the load record or via a factored invoice. */
 export function getFactoredLoads(
   loads: Load[],
-  invoices: Invoice[]
+  invoices: Invoice[],
+  invoiceFeesByLoad: InvoiceFeesByLoad = getInvoiceFeeAllocations(loads, invoices)
 ): Array<{ load: Load; invoice?: Invoice }> {
   const byLoadId = new Map<string, { load: Load; invoice?: Invoice }>();
 
@@ -618,7 +814,7 @@ export function getFactoredLoads(
       const invoice = invoices.find(
         inv => inv.loadIds?.includes(load.id) || inv.loadId === load.id
       );
-      const fee = resolveLoadFactoringFee(load, invoice);
+      const fee = invoiceFeesByLoad.get(load.id) ?? resolveLoadFactoringFee(load, invoice);
       byLoadId.set(load.id, {
         load: { ...load, factoringFee: fee },
         invoice,
@@ -643,7 +839,7 @@ export function getFactoredLoads(
         byLoadId.set(loadId, {
           load: {
             ...enriched,
-            factoringFee: resolveLoadFactoringFee(enriched, invoice),
+            factoringFee: invoiceFeesByLoad.get(loadId) ?? resolveLoadFactoringFee(enriched, invoice),
           },
           invoice,
         });
@@ -664,23 +860,44 @@ export interface ResolvedDriverPayment {
   flatRate: number;
 }
 
+/** Owner driver applies only to a Company driver; the box is ignored on an owner operator. */
+export function isOwnerDriver(driver?: { type?: string; payment?: { ownerDriver?: boolean } } | null): boolean {
+  return !!driver?.payment?.ownerDriver && driver.type !== 'OwnerOperator' && driver.type !== 'owner_operator';
+}
+
+/** Older owner-driver loads can have a mileage or flat amount saved at delivery. */
+export function shouldRefreshOwnerPay(load: Load, driver?: Driver): boolean {
+  return isOwnerDriver(driver) && !load.settlementId && !isTonuLoad(load);
+}
+
+/** Display corrected owner pay for earned, unsettled loads without changing the stored snapshot. */
+export function displayedDriverGross(load: Load, driver?: Driver): number | undefined {
+  if (isFinancialRevenueLoad(load) && shouldRefreshOwnerPay(load, driver)) return calculateDriverPay(load, driver);
+  return load.driverTotalGross;
+}
+
 /**
  * Resolve driver pay type/rate from payment.* with legacy field fallbacks.
  * Heuristic: rateOrSplit ≤ 2 without an explicit % type → $/mi (e.g. 0.65).
  * rateOrSplit > 2 → percent (e.g. 65 or 88).
  */
 export function resolveDriverPayment(driver: Driver): ResolvedDriverPayment {
+  if (isOwnerDriver(driver)) {
+    return { type: 'percentage', perMileRate: 0, percentageFraction: 1, percentageDisplay: 100, flatRate: 0 };
+  }
   const payment = driver.payment;
   const explicitType = payment?.type;
   const perMileRate = Number(payment?.perMileRate) || 0;
   const flatRate = Number(payment?.flatRate) || 0;
 
-  const rawPct =
+  const paymentPct =
     payment?.percentage !== undefined && payment.percentage !== null
       ? Number(payment.percentage)
-      : driver.payPercentage !== undefined && driver.payPercentage !== null
-        ? Number(driver.payPercentage)
-        : NaN;
+      : NaN;
+  const legacyPct =
+    driver.payPercentage !== undefined && driver.payPercentage !== null
+      ? Number(driver.payPercentage)
+      : NaN;
 
   const legacy = Number(driver.rateOrSplit ?? driver.payRate);
   const hasLegacy = Number.isFinite(legacy) && legacy > 0;
@@ -695,21 +912,26 @@ export function resolveDriverPayment(driver: Driver): ResolvedDriverPayment {
   }
 
   if (explicitType === 'percentage' || driver.type === 'OwnerOperator') {
-    let pct = Number.isFinite(rawPct) ? rawPct : (hasLegacy ? legacy : 0);
-    // Owner operators often store 88 meaning 88%
-    if (pct > 1) pct = pct / 100;
+    // payment.percentage is always percentage points (70 = 70%, 1 = 1%).
+    // Legacy payPercentage/rateOrSplit may still hold a fraction such as 0.88.
+    const pctFraction = Number.isFinite(paymentPct)
+      ? (paymentPct <= 1 ? paymentPct : paymentPct / 100)
+      : Number.isFinite(legacyPct)
+        ? (legacyPct > 1 ? legacyPct / 100 : legacyPct)
+        : (hasLegacy ? (legacy > 1 ? legacy / 100 : legacy) : 0);
     return {
       type: 'percentage',
       perMileRate: 0,
-      percentageFraction: pct,
-      percentageDisplay: pct * 100,
+      percentageFraction: pctFraction,
+      percentageDisplay: pctFraction * 100,
       flatRate: 0,
     };
   }
 
   // Infer from legacy fields when payment.type is missing
-  if (Number.isFinite(rawPct) && rawPct > 0) {
-    const pct = rawPct > 1 ? rawPct / 100 : rawPct;
+  const inferredPct = Number.isFinite(paymentPct) ? paymentPct : legacyPct;
+  if (Number.isFinite(inferredPct) && inferredPct > 0) {
+    const pct = inferredPct > 1 ? inferredPct / 100 : inferredPct;
     return {
       type: 'percentage',
       perMileRate: 0,
@@ -748,7 +970,7 @@ export function formatDriverPayRate(driver: Driver): string {
   if (pay.type === 'flat_rate') {
     return `$${pay.flatRate.toFixed(2)}/load`;
   }
-  return '—';
+  return '-';
 }
 
 /**
@@ -768,6 +990,8 @@ export function formatDriverPayRate(driver: Driver): string {
 export function calculateDriverPay(load: Load, driver?: Driver): number {
   if (!driver) return 0;
 
+  if (shouldRefreshOwnerPay(load, driver)) return computeStoredDriverPayFields(load, driver).driverTotalGross;
+
   // PRIORITY 1: Use stored driver pay from load (most accurate)
   if (load.driverTotalGross !== undefined && load.driverTotalGross > 0) {
     return load.driverTotalGross;
@@ -777,6 +1001,8 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
   if (load.driverBasePay !== undefined && load.driverBasePay > 0) {
     return load.driverBasePay + (load.driverDetentionPay || 0) + (load.driverLayoverPay || 0);
   }
+
+  if (isTonuWithoutStoredPay(load)) return calculateTonuOnlyPay(load, driver);
 
   // PRIORITY 3: Calculate from resolved payment profile
   const loadRate = getLoadRevenue(load);
@@ -796,7 +1022,9 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
       console.warn(`[BUSINESS LOGIC] Driver ${driver.firstName} ${driver.lastName} has no pay percentage configured. Pay = 0.`);
       return 0;
     }
-    return loadRate * pay.percentageFraction;
+    const base = getDriverPercentageBaseAmount(load, driver) * pay.percentageFraction;
+    const passThrough = (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + driverTonuFee(load, driver);
+    return roundMoney(base + passThrough);
   }
 
   if (pay.type === 'flat_rate') {
@@ -812,13 +1040,51 @@ export function calculateDriverPay(load: Load, driver?: Driver): number {
 }
 
 /**
+ * A TONU load, also after it was invoiced or paid (TONU can only move on to
+ * Invoiced or Cancelled, so the status history keeps the TONU mark).
+ */
+export function isTonuLoad(load: Partial<Load>): boolean {
+  const status = String(load.status || '');
+  if (status === 'tonu') return true;
+  if (!['invoiced', 'paid', 'completed'].includes(status)) return false;
+  let tonu = false;
+  for (const entry of load.statusHistory || []) {
+    const s = String(entry?.status || '');
+    if (s === 'tonu') tonu = true;
+    else if (s === 'delivered' || s === 'delivered_with_bol' || s === 'in_transit' || s === 'dispatched') tonu = false;
+  }
+  return tonu;
+}
+
+/** TONU with no stored driver pay: driver gets the TONU fee only, plus pass-through accessorials. */
+export function isTonuWithoutStoredPay(load: Load): boolean {
+  return isTonuLoad(load) &&
+    !(Number(load.driverTotalGross) > 0) &&
+    !(Number(load.driverBasePay) > 0);
+}
+
+/** Driver setting: does the TONU fee go to the driver? Yes unless turned off. */
+export function driverGetsTonu(driver?: Partial<Driver> | null): boolean {
+  return driver?.payment?.tonuToDriver !== false;
+}
+
+/** TONU fee owed to this driver (0 when the company keeps TONU). */
+export function driverTonuFee(load: Partial<Load>, driver?: Partial<Driver> | null): number {
+  return driverGetsTonu(driver) ? (Number(load.tonuFee) || 0) : 0;
+}
+
+export function calculateTonuOnlyPay(load: Load, driver?: Partial<Driver> | null): number {
+  return roundMoney(driverTonuFee(load, driver) + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0));
+}
+
+/**
  * Calculate driver base pay (before accessorials)
  */
 export function calculateDriverBasePay(load: Load, driver?: Driver): number {
   if (!driver) return 0;
 
   // Use stored base pay if available
-  if (load.driverBasePay !== undefined && load.driverBasePay > 0) {
+  if (load.driverBasePay !== undefined && load.driverBasePay > 0 && !shouldRefreshOwnerPay(load, driver)) {
     return load.driverBasePay;
   }
 
@@ -827,14 +1093,14 @@ export function calculateDriverBasePay(load: Load, driver?: Driver): number {
   const pay = resolveDriverPayment(driver);
 
   if (pay.type === 'per_mile') return loadMiles * pay.perMileRate;
-  if (pay.type === 'percentage') return loadRate * pay.percentageFraction;
+  if (pay.type === 'percentage') return getDriverPercentageBaseAmount(load, driver) * pay.percentageFraction;
   if (pay.type === 'flat_rate') return pay.flatRate;
   return 0;
 }
 
 /**
  * Compute canonical stored driver pay fields for a load.
- * Percentage drivers: % of company gross (includes detention/FSC) — do NOT add accessorials again.
+ * Percentage drivers: % of linehaul, plus FSC only when checked; detention/layover pass through once.
  * Per-mile / flat: base + detention + layover pass-through.
  */
 export function computeStoredDriverPayFields(
@@ -855,6 +1121,14 @@ export function computeStoredDriverPayFields(
     };
   }
 
+  if (isTonuLoad(load)) {
+    // TONU: the fee once plus detention/layover, never linehaul pay.
+    const tonuPay = driverTonuFee(load, driver);
+    const det = coerceMoney(load.detentionAmount);
+    const lay = coerceMoney(load.layoverAmount);
+    return { driverBasePay: tonuPay, driverDetentionPay: det, driverLayoverPay: lay, driverTotalGross: roundMoney(tonuPay + det + lay) };
+  }
+
   const pay = resolveDriverPayment(driver);
   const scratch: Load = {
     ...load,
@@ -872,7 +1146,7 @@ export function computeStoredDriverPayFields(
       driverBasePay,
       driverDetentionPay,
       driverLayoverPay,
-      driverTotalGross: driverBasePay,
+      driverTotalGross: roundMoney(driverBasePay + driverDetentionPay + driverLayoverPay),
     };
   }
 
@@ -894,7 +1168,6 @@ export function calculateSettlementGrossPay(
 ): number {
   let grossPay = 0;
   const payProfile = resolveDriverPayment(driver);
-  const percentageIncludesAccessorials = payProfile.type === 'percentage';
 
   settlementLoads.forEach(settlementLoad => {
     const load = loads.find(l => l.id === settlementLoad.loadId);
@@ -907,16 +1180,51 @@ export function calculateSettlementGrossPay(
       grossPay += calculateDriverBasePay(load, driver);
     }
 
-    // Percentage of gross already includes accessorials — do not add again
-    if (percentageIncludesAccessorials) return;
-
-    // Add accessorials (100% pass-through for per-mile / flat)
+    // Detention/layover/TONU are 100% pass-through for every pay type.
     grossPay += settlementLoad.detention || load.driverDetentionPay || 0;
     grossPay += settlementLoad.layover || load.driverLayoverPay || 0;
     grossPay += settlementLoad.tonu || load.tonuFee || 0;
   });
 
   return grossPay;
+}
+
+/** Driver-paid lumper is reimbursed, never gross pay or a deduction. */
+export function calculateSettlementLumperReimbursement(loads: Load[]): number {
+  return roundMoney((loads || []).reduce((sum, load) => {
+    if ((load.lumperPaidBy || 'company') !== 'driver') return sum;
+    return sum + getLumperAmount(load);
+  }, 0));
+}
+
+/** Monthly lease/loan payments due on truck start date and the 1st of later months. */
+export function calculateTruckPaymentsForPeriod(
+  trucks: Array<{ monthlyPayment?: number; purchaseDate?: string; leaseStartDate?: string; loanStartDate?: string; createdAt?: string }>,
+  periodStart: Date,
+  periodEnd: Date,
+  today: Date = new Date()
+): number {
+  let total = 0;
+  const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate(), 23, 59, 59, 999);
+  for (const truck of trucks || []) {
+    const payment = coerceMoney(truck.monthlyPayment);
+    if (payment <= 0) continue;
+    const rawStart = truck.leaseStartDate || truck.loanStartDate || truck.purchaseDate || truck.createdAt;
+    if (!rawStart) continue;
+    const start = tryParseDateOnlyLocal(String(rawStart)) || new Date(rawStart);
+    if (Number.isNaN(start.getTime())) continue;
+    const effectiveEnd = new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999).getTime()));
+    let guard = 0;
+    for (let n = 0; guard < 600; n++) {
+      const cursor = n === 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate())
+        : new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if (cursor > effectiveEnd) break;
+      if (cursor >= periodStart) total += payment;
+      guard++;
+    }
+  }
+  return roundMoney(total);
 }
 
 /**
@@ -963,9 +1271,7 @@ export function calculateSettlementNetPay(settlement: Settlement): number {
  * Calculate invoice total from loads
  */
 export function calculateInvoiceTotal(loads: Load[]): number {
-  return loads.reduce((sum, load) => {
-    return sum + (load.grandTotal || load.rate || 0);
-  }, 0);
+  return loads.reduce((sum, load) => sum + Math.round(getLoadRevenue(load) * 100), 0) / 100;
 }
 
 /**
@@ -1023,6 +1329,14 @@ export type AccruedDriverPayResult = {
  *   unsettled loads → estimate from driver profile
  * Never drops unsettled loads just because some settlements exist.
  */
+/** Unsettled load estimate with the settlement split: per-mile and flat add detention, layover and TONU at 100%. */
+function estimateDriverLoadPay(load: Load, driver: Driver): number {
+  const base = calculateDriverPay(load, driver);
+  const hasStored = Number(load.driverTotalGross) > 0 || Number(load.driverBasePay) > 0;
+  if (hasStored || isTonuWithoutStoredPay(load) || resolveDriverPayment(driver).type === 'percentage') return base;
+  return roundMoney(base + (Number(load.detentionAmount) || 0) + (Number(load.layoverAmount) || 0) + driverTonuFee(load, driver));
+}
+
 export function calculateAccruedDriverPay(
   revenueLoads: Load[],
   settlements: Settlement[],
@@ -1064,11 +1378,11 @@ export function calculateAccruedDriverPay(
       settled += pay;
     } else if (isSettled) {
       isEstimated = true;
-      pay = calculateDriverPay(load, driver);
+      pay = estimateDriverLoadPay(load, driver);
       settled += pay;
     } else {
       isEstimated = true;
-      pay = calculateDriverPay(load, driver);
+      pay = estimateDriverLoadPay(load, driver);
       unsettled += pay;
     }
     byLoadId[load.id] = pay;
@@ -1086,6 +1400,7 @@ export function calculateAccruedDriverPay(
 /**
  * Calculate period driver pay (settled lines + estimates for unsettled loads).
  */
+/** @deprecated Not used by any screen; the P&L uses calculatePeriodFinancials. */
 export function calculatePeriodDriverPay(
   loads: Load[],
   settlements: Settlement[],
@@ -1093,17 +1408,8 @@ export function calculatePeriodDriverPay(
   periodEnd: Date,
   drivers: Driver[]
 ): number {
-  const periodLoads = loads.filter(load => {
-    const isDelivered =
-      load.status === 'delivered' ||
-      load.status === 'completed' ||
-      load.status === LoadStatus.Delivered ||
-      load.status === LoadStatus.Completed;
-    if (!isDelivered || !load.driverId) return false;
-    const deliveryDate = new Date(load.deliveryDate || load.pickupDate || '');
-    if (isNaN(deliveryDate.getTime())) return false;
-    return deliveryDate >= periodStart && deliveryDate <= periodEnd;
-  });
+  // Same loads and local dates as the P&L (older copy counted only delivered and completed).
+  const periodLoads = filterRevenueLoadsInPeriod(loads, periodStart, periodEnd).filter(load => !!load.driverId);
 
   return calculateAccruedDriverPay(periodLoads, settlements, drivers).total;
 }
@@ -1182,6 +1488,7 @@ export function calculateAccruedDispatcherCommission(
 /**
  * Calculate period profit (revenue - driver pay - expenses)
  */
+/** @deprecated Not used by any screen; use calculatePeriodFinancials (the P&L). */
 export function calculatePeriodProfit(
   loads: Load[],
   expenses: Expense[],
@@ -1193,16 +1500,7 @@ export function calculatePeriodProfit(
   const revenue = calculatePeriodRevenue(loads, periodStart, periodEnd, drivers);
   const driverPay = calculatePeriodDriverPay(loads, settlements, periodStart, periodEnd, drivers);
   
-  // Filter expenses by date
-  const periodExpenses = expenses.filter(exp => {
-    const expenseDate = new Date(exp.date);
-    if (isNaN(expenseDate.getTime())) return false;
-    return expenseDate >= periodStart && expenseDate <= periodEnd;
-  });
-
-  const companyExpenses = periodExpenses.filter(exp =>
-    isCompanyRecognizedExpense(exp, drivers)
-  );
+  const companyExpenses = periodCompanyExpenseRows(expenses, drivers, settlements, periodStart, periodEnd);
 
   const totalExpenses = companyExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
 
@@ -1210,3 +1508,98 @@ export function calculatePeriodProfit(
 }
 
 
+
+/** Dispatcher commission for display: no dispatcher pay on TONU, else stored amount. */
+export function getLoadDispatcherCommissionAmount(load: Load): number {
+  if (isTonuLoad(load)) return 0;
+  const stored = Number(load.dispatcherCommissionAmount) || 0;
+  if (stored > 0) return stored;
+  // Not stored yet: work it out from the load's own commission type and rate.
+  return resolveDispatcherCommission(load).amount;
+}
+
+const DRIVER_PAY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status', 'driverId'] as const;
+
+/**
+ * Stored driver pay for a load edit. Pay follows the load: it is worked out
+ * when a driver is set and again when the money, miles, status or driver
+ * change, so a settlement never uses an old amount. Pay set in the edit
+ * itself (the Edit Load form works it out) is kept as sent.
+ */
+export function driverPayForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  nextLoad: Load,
+  driver: Driver | undefined | null
+): Partial<Load> {
+  if (updates.driverTotalGross !== undefined || updates.driverBasePay !== undefined) return {};
+  if (!nextLoad.driverId || !driver) return {};
+  const changed = DRIVER_PAY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !(Number(oldLoad.driverTotalGross) > 0);
+  if (!changed && !missing) return {};
+  return computeStoredDriverPayFields(nextLoad, driver);
+}
+
+const COMMISSION_MONEY_FIELDS = ['rate', 'fscAmount', 'detentionAmount', 'layoverAmount', 'lumperAmount', 'lumperFee', 'tonuFee', 'otherAccessorials', 'grandTotal', 'miles', 'status'] as const;
+
+/**
+ * Commission fields for a load edit. The stored amount follows the load: it is
+ * worked out again when the money (or miles, or status) changes, and a new
+ * dispatcher brings his own type and rate unless the edit sets them. An amount
+ * set in the edit itself is kept as typed.
+ */
+export function dispatcherCommissionForUpdate(
+  oldLoad: Load,
+  updates: Partial<Load>,
+  dispatcher: Employee | undefined | null
+): Partial<Load> {
+  if (updates.dispatcherCommissionAmount !== undefined) return {};
+  const nextDispatcherId = updates.dispatcherId !== undefined ? updates.dispatcherId : oldLoad.dispatcherId;
+  const dispatcherChanged = updates.dispatcherId !== undefined && updates.dispatcherId !== oldLoad.dispatcherId;
+  const termsChanged = updates.dispatcherCommissionType !== undefined || updates.dispatcherCommissionRate !== undefined;
+  const moneyChanged = COMMISSION_MONEY_FIELDS.some(k => updates[k] !== undefined && String(updates[k]) !== String(oldLoad[k] ?? ''));
+  const missing = !oldLoad.dispatcherCommissionAmount && !!nextDispatcherId;
+  if (!dispatcherChanged && !termsChanged && !moneyChanged && !missing) return {};
+  if (!nextDispatcherId) return dispatcherChanged ? { dispatcherCommissionAmount: 0 } : {};
+  const merged = { ...oldLoad, ...updates, dispatcherCommissionAmount: undefined } as Load;
+  // New money without a new total in the edit: use the new total, not the stored old one.
+  if (moneyChanged && updates.grandTotal === undefined) merged.grandTotal = calculateLoadGrandTotal(merged);
+  if (dispatcherChanged && !termsChanged) {
+    merged.dispatcherCommissionType = undefined;
+    merged.dispatcherCommissionRate = undefined;
+  }
+  const resolved = resolveDispatcherCommission(merged, dispatcher, { ignoreStored: true });
+  if (!resolved.type) return {};
+  return {
+    dispatcherCommissionType: resolved.type,
+    dispatcherCommissionRate: resolved.rate,
+    dispatcherCommissionAmount: resolved.amount,
+  };
+}
+
+export function calculateOOInsuranceRecoveredByTruck(
+  settlements: Settlement[],
+  drivers: Driver[],
+  expenses: Expense[],
+  periodStart: Date,
+  periodEnd: Date
+): Record<string, number> {
+  const byId = new Map(expenses.map(e => [e.id, e]));
+  const out: Record<string, number> = {};
+  for (const s of settlements) {
+    if (s.type !== 'driver' || s.status === 'void') continue;
+    const d = drivers.find(x => x.id === s.driverId);
+    const isOO = d?.employeeType === 'owner_operator' || String(d?.type || '').replace(/[^a-z]/gi, '').toLowerCase() === 'owneroperator';
+    if (!isOO || !d) continue;
+    const end = tryParseDateOnlyLocal(String(s.periodEnd || s.periodStart || '').slice(0, 10));
+    if (!end || end < periodStart || end > periodEnd) continue;
+    const linked = (s.recoveredExpenses || []).reduce((sum, r) => {
+      const src = byId.get(r.expenseId);
+      return String(src?.type || src?.category || '').toLowerCase().includes('insurance') ? sum + (Number(r.amount) || 0) : sum;
+    }, 0);
+    const recovered = Math.max(0, (Number(s.deductions?.insurance) || 0) - linked);
+    const truckId = d.currentTruckId || d.truckId;
+    if (truckId) out[truckId] = roundMoney((out[truckId] || 0) + recovered);
+  }
+  return out;
+}

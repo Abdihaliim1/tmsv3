@@ -1,15 +1,23 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useCompany } from '../context/CompanyContext';
+import { useRememberedState } from '../hooks/useRememberedState';
+import { alertOnce } from '../services/notifications';
 import {
   Calendar, Plus, Search, Eye, Edit, Copy, ChevronLeft, ChevronRight,
   Download, X, MapPin, Truck, DollarSign, FileText, Users, Box, Clock, Check, Trash2
 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
-import { LoadStatus, Load, StatusChangeInfo } from '../types';
+import { hasPermission } from '../services/rbac';
+import { Driver, LoadStatus, Load, StatusChangeInfo } from '../types';
+import { buildLoadCopy } from '../services/loadCopy';
+import { editRequiresReason } from '../services/loadReason';
 import { PageType } from '../App';
 import { formatDateOnly } from '../utils/dateOnly';
-import { withDispatcherCommission } from '../services/businessLogic';
-import { getAllowedLoadStatusOptions } from '../services/loadLifecycle';
+import { matchesDeliveryFilter, deliveryDateSortKey, isLateNotDelivered, pastDeliveryDispatchWarning } from '../services/loadSearch';
+import { displayedDriverGross, getLoadRevenue, isTonuLoad, withDispatcherCommission } from '../services/businessLogic';
+import { getAllowedLoadStatusOptions, tonuBillingMessage } from '../services/loadLifecycle';
+import { calculateLoadProfit, estimateFleetMpg } from '../services/loadProfit';
 
 // ============================================================================
 // Helper Functions
@@ -29,6 +37,11 @@ const getTruckLabel = (truck: { number?: string; truckNumber?: string; make?: st
   return num ? `${num} - ${truck.make || ''} ${truck.model || ''}`.trim() : `${truck.make || ''} ${truck.model || ''}`.trim() || 'Truck';
 };
 
+function driverGrossText(load: Load, driver?: Driver): string {
+  const amount = displayedDriverGross(load, driver);
+  return amount == null ? '-' : formatCurrency(amount);
+}
+
 // ============================================================================
 // View Load Modal Component
 // ============================================================================
@@ -37,12 +50,17 @@ interface ViewLoadModalProps {
   isOpen: boolean;
   onClose: () => void;
   load: Load | null;
-  onEdit: () => void;
+  onEdit?: () => void;
+  limitedRole?: boolean;
+  driver?: Driver;
 }
 
-const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, onEdit }) => {
+export const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, driver, onEdit, limitedRole = false }) => {
   if (!isOpen || !load) return null;
 
+  const tonu = isTonuLoad(load);
+  const rate = tonu && Number(load.tonuFee) > 0 ? load.tonuFee : load.rate;
+  const total = getLoadRevenue(load);
   const getStatusColor = (status: LoadStatus) => {
     const colors: Record<LoadStatus, string> = {
       [LoadStatus.Available]: 'bg-slate-100 text-slate-700',
@@ -52,6 +70,9 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
       [LoadStatus.Completed]: 'bg-purple-100 text-purple-700',
       [LoadStatus.Cancelled]: 'bg-red-100 text-red-700',
       [LoadStatus.TONU]: 'bg-orange-100 text-orange-700',
+      [LoadStatus.DeliveredWithBOL]: 'bg-green-100 text-green-700',
+      [LoadStatus.Invoiced]: 'bg-indigo-100 text-indigo-700',
+      [LoadStatus.Paid]: 'bg-emerald-100 text-emerald-700',
     };
     return colors[status] || 'bg-slate-100 text-slate-700';
   };
@@ -103,6 +124,10 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
               </div>
             </div>
 
+            {isTonuLoad(load) && !(Number(load.tonuFee) > 0) && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-sm">TONU fee not entered: billing the rate until a fee is entered</div>
+            )}
+
             {/* Schedule */}
             <div className="bg-slate-50 rounded-lg p-4">
               <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
@@ -122,28 +147,38 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
             </div>
 
             {/* Financial */}
-            <div className="bg-slate-50 rounded-lg p-4">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                <DollarSign size={16} />
-                Financial
-              </h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Rate:</span>
-                  <span className="font-medium text-green-600">{formatCurrency(load.rate)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Rate/Mile:</span>
-                  <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
-                </div>
-                {load.grandTotal && load.grandTotal !== load.rate && (
+            {!limitedRole && (
+              <div className="bg-slate-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                  <DollarSign size={16} />
+                  Financial
+                </h3>
+                <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Total:</span>
-                    <span className="font-medium">{formatCurrency(load.grandTotal)}</span>
+                    <span className="text-slate-600">{tonu ? 'TONU fee:' : 'Rate:'}</span>
+                    <span className="font-medium text-green-600">{formatCurrency(rate)}</span>
                   </div>
-                )}
+                  {!tonu && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Rate/Mile:</span>
+                      <span className="font-medium">{formatCurrency(load.miles > 0 ? load.rate / load.miles : 0)}</span>
+                    </div>
+                  )}
+                  {total !== rate && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Total:</span>
+                      <span className="font-medium">{formatCurrency(total)}</span>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
+            {limitedRole && (
+              <div className="bg-slate-50 rounded-lg p-4 text-sm">
+                <span className="text-slate-600">Your pay: </span>
+                <span className="font-medium">{driverGrossText(load, driver)}</span>
+              </div>
+            )}
           </div>
 
           {/* Details Grid */}
@@ -208,7 +243,7 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
           </div>
 
           {/* Accessorials */}
-          {!!(load.hasFSC || load.hasDetention || load.hasLumper || (load.totalAccessorials ?? 0) > 0) && (
+          {!limitedRole && !!(load.hasFSC || load.hasDetention || load.hasLumper || (load.totalAccessorials ?? 0) > 0) && (
             <div className="border border-slate-200 rounded-lg p-4">
               <h3 className="text-sm font-semibold text-slate-700 mb-3">Accessorials</h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
@@ -260,16 +295,18 @@ const ViewLoadModal: React.FC<ViewLoadModalProps> = ({ isOpen, onClose, load, on
           >
             Close
           </button>
-          <button
-            onClick={() => {
-              onClose();
-              onEdit();
-            }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
-          >
-            <Edit size={16} />
-            Edit Load
-          </button>
+          {!limitedRole && onEdit && (
+            <button
+              onClick={() => {
+                onClose();
+                onEdit();
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
+            >
+              <Edit size={16} />
+              Edit Load
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -284,15 +321,17 @@ interface EditLoadModalProps {
   isOpen: boolean;
   onClose: () => void;
   load: Load | null;
-  onSave: (updates: Partial<Load>) => void;
+  onSave: (updates: Partial<Load>) => Promise<void>;
   onLinkToTrip: (loadId: string, tripId: string | null) => void;
 }
 
 const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, onSave, onLinkToTrip }) => {
   const { drivers, trucks, trailers, trips, employees } = useTMS();
+  const { user: editUser } = useAuth();
   const dispatchers = employees.filter(e => e.employeeType === 'dispatcher' && e.status === 'active');
 
   const [formData, setFormData] = useState<Partial<Load>>({});
+  const [saving, setSaving] = useState(false);
   const [selectedTripId, setSelectedTripId] = useState<string>('');
 
   // Populate form when load changes
@@ -317,6 +356,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
         pickupDate: load.pickupDate,
         deliveryDate: load.deliveryDate,
         rate: load.rate,
+        ...(load.tonuFee != null ? { tonuFee: load.tonuFee, hasTONU: load.hasTONU ?? true } : {}),
         miles: load.miles,
         customerName: load.customerName || '',
         brokerName: load.brokerName || '',
@@ -374,8 +414,13 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
     setSelectedTripId(tripId);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    if (String(formData.status) === 'tonu' && !(Number(formData.tonuFee) > 0)) {
+      alert('Enter the TONU fee first');
+      return;
+    }
 
     // Handle trip linking/unlinking
     if (load) {
@@ -386,11 +431,13 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
       }
     }
 
-    onSave({
-      ...formData,
-      updatedAt: new Date().toISOString(),
-    });
-    onClose();
+    // The parent closes this draft only after the write succeeds.
+    setSaving(true);
+    try {
+      await onSave(formData);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!isOpen || !load) return null;
@@ -420,7 +467,8 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                 onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as LoadStatus }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                {getAllowedLoadStatusOptions(formData.status || LoadStatus.Available).map(status => (
+                {getAllowedLoadStatusOptions(load.status, editUser?.role ?? 'unknown')
+                  .filter(status => !tonuBillingMessage(load, status)).map(status => (
                   <option key={status} value={status}>
                     {status.replace(/_/g, ' ').toUpperCase()}
                   </option>
@@ -636,6 +684,24 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+              {String(formData.status) === 'tonu' && (
+                <div>
+                  <label htmlFor="edit-load-tonu-fee" className="block text-sm font-medium text-slate-700 mb-1">TONU Fee *</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                    <input
+                      id="edit-load-tonu-fee"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.tonuFee || ''}
+                      onChange={(e) => setFormData(prev => ({ ...prev, tonuFee: parseFloat(e.target.value) || 0, hasTONU: true }))}
+                      className="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">A TONU load bills only this fee plus detention and layover.</p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -686,6 +752,7 @@ const EditLoadModal: React.FC<EditLoadModalProps> = ({ isOpen, onClose, load, on
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
             >
               <Check size={16} />
@@ -707,18 +774,51 @@ interface LoadsProps {
 }
 
 const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
-  const { loads, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
+  const { loads, drivers, invoices, invoiceFeesByLoad, factoringCompanies, expenses, updateLoad, addLoad, linkLoadToTrip, deleteLoad } = useTMS();
   const { user } = useAuth();
+  const limitedRole = user?.role === 'driver' || user?.role === 'viewer';
+  // Buttons follow the database rules: admin and dispatcher add and edit loads,
+  // only admin deletes. The accountant bills from Invoices, not from Edit Load.
+  const canEditLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'update');
+  const canCreateLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'create');
+  const canDeleteLoads = !limitedRole && !!user && hasPermission(user.role as never, 'loads', 'delete');
 
   // State
-  const [deliveryFilter, setDeliveryFilter] = useState<'future' | 'today' | 'past' | 'all'>('today');
+  const [deliveryFilter, setDeliveryFilter] = useRememberedState<'future' | 'today' | 'past' | 'all'>('loads.delivery', 'today');
   const [alertLoadIds, setAlertLoadIds] = useState<string[] | null>(null);
+  // Status filter opened from the Dashboard Load Status list.
+  const [statusOnly, setStatusOnly] = useState<{ label: string; statuses: string[] } | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [itemsPerPage, setItemsPerPage] = useRememberedState('loads.perPage', 25);
+
+  // "We factor every load" on: the profit shows the estimated factoring fee, as the P&L does.
+  const companyForProfit = useCompany()?.companyProfile;
+  const estimateFactoringPercent = companyForProfit?.factorAllLoads !== false ? (companyForProfit?.factoringFeePercent || 2.5) : 0;
+  const driverById = useMemo(() => new Map(drivers.map(d => [d.id, d])), [drivers]);
+  // Profit and rate per mile for each load, worked out once per data change.
+  const profitByLoadId = useMemo(() => {
+    if (limitedRole) return {} as Record<string, ReturnType<typeof calculateLoadProfit>>;
+    const fuelExpenses = (expenses || []).filter(e => e.type === 'fuel');
+    const fleetMpg = estimateFleetMpg(loads, fuelExpenses, l => driverById.get(l.driverId || '')?.type !== 'OwnerOperator');
+    const out: Record<string, ReturnType<typeof calculateLoadProfit>> = {};
+    for (const load of loads) {
+      // A cancelled load earns nothing and costs nothing: no profit shown.
+      if (String(load.status) === 'cancelled') continue;
+      out[load.id] = calculateLoadProfit(load, { driver: driverById.get(load.driverId || ''), invoices, invoiceFeesByLoad, factoringCompanies, fuelExpenses, fleetMpg, estimateFactoringPercent });
+    }
+    return out;
+  }, [limitedRole, loads, driverById, invoices, invoiceFeesByLoad, factoringCompanies, expenses, estimateFactoringPercent]);
 
   // Modal states
   const [viewingLoad, setViewingLoad] = useState<Load | null>(null);
+  useEffect(() => {
+    const id = sessionStorage.getItem('openLoadId');
+    if (!id) return;
+    sessionStorage.removeItem('openLoadId');
+    const target = loads.find(l => l.id === id);
+    if (target) setViewingLoad(target);
+  }, [loads]);
   const [editingLoad, setEditingLoad] = useState<Load | null>(null);
 
   // Consume Dashboard alert / selected-load navigation keys
@@ -728,6 +828,15 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       if (filterOverride === 'all' || filterOverride === 'future' || filterOverride === 'today' || filterOverride === 'past') {
         setDeliveryFilter(filterOverride);
         sessionStorage.removeItem('loadsDeliveryFilter');
+      }
+      const rawStatus = sessionStorage.getItem('loadsStatusFilter');
+      if (rawStatus) {
+        sessionStorage.removeItem('loadsStatusFilter');
+        const parsed = JSON.parse(rawStatus);
+        if (parsed && Array.isArray(parsed.statuses)) {
+          setStatusOnly({ label: String(parsed.label || ''), statuses: parsed.statuses.map(String) });
+          setDeliveryFilter('all');
+        }
       }
       const rawAlertIds = sessionStorage.getItem('alertLoadIds');
       if (rawAlertIds) {
@@ -764,20 +873,10 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       if (!load) return false;
 
       if (alertSet && !alertSet.has(load.id)) return false;
+      if (statusOnly && !statusOnly.statuses.includes(String(load.status))) return false;
 
       // Date filter
-      if (deliveryFilter !== 'all') {
-        const deliveryDate = load.deliveryDate ? new Date(load.deliveryDate) : null;
-        if (deliveryDate) {
-          deliveryDate.setHours(0, 0, 0, 0);
-
-          if (deliveryFilter === 'future' && deliveryDate <= today) return false;
-          if (deliveryFilter === 'today' && deliveryDate.getTime() !== today.getTime()) return false;
-          if (deliveryFilter === 'past' && deliveryDate >= today) return false;
-        } else if (deliveryFilter === 'today') {
-          return false;
-        }
-      }
+      if (!matchesDeliveryFilter(load.deliveryDate, deliveryFilter, today)) return false;
 
       // Search filter
       if (searchTerm) {
@@ -796,11 +895,11 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       return true;
     }).sort((a, b) => {
       // Sort by delivery date descending
-      const dateA = a.deliveryDate ? new Date(a.deliveryDate).getTime() : 0;
-      const dateB = b.deliveryDate ? new Date(b.deliveryDate).getTime() : 0;
+      const dateA = deliveryDateSortKey(a.deliveryDate);
+      const dateB = deliveryDateSortKey(b.deliveryDate);
       return dateB - dateA;
     });
-  }, [loads, deliveryFilter, searchTerm, alertLoadIds]);
+  }, [loads, deliveryFilter, searchTerm, alertLoadIds, statusOnly]);
 
   // Pagination
   const totalPages = Math.ceil(filteredLoads.length / itemsPerPage);
@@ -819,31 +918,30 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
   }, []);
 
   const handleCopyLoad = useCallback((load: Load) => {
-    // Create a copy of the load with new ID
-    const newLoad = {
-      ...load,
-      loadNumber: `${load.loadNumber}-COPY`,
-      status: LoadStatus.Available,
-      invoiceId: undefined,
-      invoiceNumber: undefined,
-      settlementId: undefined,
-      settlementNumber: undefined,
-      tripId: undefined,
-      tripNumber: undefined,
-    };
-    delete (newLoad as any).id;
-    delete (newLoad as any).createdAt;
-    delete (newLoad as any).updatedAt;
-    delete (newLoad as any).statusHistory;
-
-    addLoad(newLoad);
+    const newLoad = buildLoadCopy(load);
+    addLoad(newLoad as never);
     alert(`Load copied as ${newLoad.loadNumber}`);
   }, [addLoad]);
 
-  const handleUpdateLoad = useCallback((updates: Partial<Load>) => {
+  const handleUpdateLoad = useCallback(async (updates: Partial<Load>) => {
     if (editingLoad) {
-      updateLoad(editingLoad.id, updates);
-      setEditingLoad(null);
+      if (updates.status === LoadStatus.Dispatched && editingLoad.status !== LoadStatus.Dispatched) {
+        const pastWarning = pastDeliveryDispatchWarning([updates.deliveryDate ?? editingLoad.deliveryDate]);
+        if (pastWarning && !window.confirm(pastWarning)) return;
+      }
+      try {
+        const reason = editRequiresReason(editingLoad, updates)
+          ? window.prompt('Changes to a delivered load require a reason:') || ''
+          : undefined;
+        if (editRequiresReason(editingLoad, updates) && !reason.trim()) {
+          alert('A reason is required to change a delivered load.');
+          return;
+        }
+        await updateLoad(editingLoad.id, { ...updates, updatedAt: editingLoad.updatedAt }, reason || undefined);
+        setEditingLoad(null);
+      } catch (error) {
+        alertOnce(error, error instanceof Error ? error.message : 'Failed to save load.');
+      }
     }
   }, [editingLoad, updateLoad]);
 
@@ -859,7 +957,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
     try {
       await deleteLoad(load.id, false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete load.');
+      alertOnce(err, err instanceof Error ? err.message : 'Failed to delete load.');
     }
   }, [deleteLoad]);
 
@@ -872,6 +970,9 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
       [LoadStatus.Completed]: 'text-purple-600',
       [LoadStatus.Cancelled]: 'text-red-600',
       [LoadStatus.TONU]: 'text-orange-600',
+      [LoadStatus.DeliveredWithBOL]: 'text-green-600',
+      [LoadStatus.Invoiced]: 'text-indigo-600',
+      [LoadStatus.Paid]: 'text-emerald-600',
     };
     return colors[status] || 'text-slate-600';
   };
@@ -889,22 +990,31 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <Calendar size={18} />
             Planned Loads
           </button>
-          <button
+          {canCreateLoads && <button
             onClick={() => onNavigate?.('LoadPlanner')}
             className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-800 flex items-center gap-2"
           >
             <Plus size={18} />
             Add Planned Load
-          </button>
-          <button
+          </button>}
+          {canCreateLoads && <button
             onClick={() => onNavigate?.('Trips')}
             className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-800 flex items-center gap-2"
           >
             <Plus size={18} />
             Add Trip
-          </button>
+          </button>}
         </div>
       </div>
+
+      {statusOnly && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">
+          <span>Showing only <strong>{statusOnly.label}</strong> loads (from the Dashboard): {filteredLoads.length}</span>
+          <button type="button" onClick={() => { setStatusOnly(null); setCurrentPage(1); }} className="px-2 py-1 rounded border border-blue-300 bg-white hover:bg-blue-100">
+            Show all statuses
+          </button>
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2">
@@ -926,7 +1036,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered in the future
+          Upcoming deliveries
         </button>
         <button
           onClick={() => { setDeliveryFilter('today'); setAlertLoadIds(null); setCurrentPage(1); }}
@@ -936,7 +1046,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered today
+          Due today
         </button>
         <button
           onClick={() => { setDeliveryFilter('past'); setAlertLoadIds(null); setCurrentPage(1); }}
@@ -946,7 +1056,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
               : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Loads delivered in the past
+          Past delivery date
         </button>
       </div>
 
@@ -1004,7 +1114,24 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
 
       {/* Loads Table */}
       <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="sm:hidden divide-y divide-slate-200">
+          {paginatedLoads.map(load => (
+            <div key={load.id} className="p-4 space-y-2" data-testid="load-card">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-blue-600">{load.loadNumber}</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(load.status)}`}>{(load.status || '').replace('_',' ')}</span>{isLateNotDelivered(load) && <span className="ml-1 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Late: not delivered</span>}
+              </div>
+              <p className="text-sm text-slate-600">{load.customerName || '-'} · {load.driverName || 'Unassigned'}</p>
+              <p className="text-sm text-slate-600">{load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
+              <p className="text-xs text-slate-500">{load.pickupDate || '-'} → {load.deliveryDate || '-'}</p>
+              <div className="flex items-center justify-between">
+                <span className="font-medium">{limitedRole ? driverGrossText(load, driverById.get(load.driverId)) : formatCurrency(getLoadRevenue(load))}</span>
+                <button onClick={() => handleViewLoad(load)} className="px-3 py-1 text-sm bg-slate-100 rounded">View</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
@@ -1019,6 +1146,8 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">From</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">To</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">BOL</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Profit</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">RPM</th>
                 <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Total</th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Actions</th>
               </tr>
@@ -1026,7 +1155,7 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
             <tbody className="divide-y divide-slate-200">
               {paginatedLoads.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={15} className="px-4 py-12 text-center text-slate-500">
                     <Box size={40} className="mx-auto mb-2 text-slate-300" />
                     <p>No loads found for this filter.</p>
                     <p className="text-sm mt-1">Loads are created when trips are dispatched from the Load Planner.</p>
@@ -1055,6 +1184,14 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                       <span className={`font-medium ${getStatusColor(load.status)}`}>
                         {load.status.replace('_', ' ').charAt(0).toUpperCase() + load.status.replace('_', ' ').slice(1)}
                       </span>
+                      {isTonuLoad(load) && !(Number(load.tonuFee) > 0) && (
+                        <span className="block text-xs text-amber-700" title="TONU fee not entered: billing the rate until a fee is entered">TONU fee not entered</span>
+                      )}
+                      {isLateNotDelivered(load) && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700" title="Delivery date has passed but the load is not marked delivered">
+                          Late: not delivered
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {formatDate(load.pickupDate)}
@@ -1080,8 +1217,21 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                     <td className="px-4 py-3 text-sm text-slate-600">
                       {load.bolNumber || '-'}
                     </td>
+                    <td className="px-4 py-3 text-sm text-right font-medium">
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : (
+                        <span
+                          className={profitByLoadId[load.id].profit >= 0 ? 'text-green-700' : 'text-red-700'}
+                          title={`Profit per mile ${formatCurrency(profitByLoadId[load.id].profitPerMile)}${profitByLoadId[load.id].fuelEstimate != null ? `, includes fuel estimate ${formatCurrency(profitByLoadId[load.id].fuelEstimate || 0)}` : ', no fuel estimate (no fuel data)'}`}
+                        >
+                          {formatCurrency(profitByLoadId[load.id].profit)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-600 text-right">
+                      {limitedRole || !profitByLoadId[load.id] ? '-' : formatCurrency(profitByLoadId[load.id].ratePerMile)}
+                    </td>
                     <td className="px-4 py-3 text-sm text-slate-900 text-right font-medium">
-                      {formatCurrency(load.grandTotal || load.rate)}
+                      {limitedRole ? driverGrossText(load, driverById.get(load.driverId)) : formatCurrency(getLoadRevenue(load))}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
@@ -1093,30 +1243,30 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
                           <Eye size={12} />
                           View
                         </button>
-                        <button
+                        {canEditLoads && <button
                           onClick={() => handleEditLoad(load)}
                           className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 flex items-center gap-1"
                           title="Edit"
                         >
                           <Edit size={12} />
                           Edit
-                        </button>
-                        <button
+                        </button>}
+                        {canCreateLoads && <button
                           onClick={() => handleCopyLoad(load)}
                           className="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200 flex items-center gap-1"
                           title="Copy"
                         >
                           <Copy size={12} />
                           Copy
-                        </button>
-                        <button
+                        </button>}
+                        {canDeleteLoads && <button
                           onClick={() => handleDeleteLoad(load)}
                           className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 flex items-center gap-1"
                           title="Delete"
                         >
                           <Trash2 size={12} />
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -1132,12 +1282,14 @@ const Loads: React.FC<LoadsProps> = ({ onNavigate }) => {
         isOpen={viewingLoad !== null}
         onClose={() => setViewingLoad(null)}
         load={viewingLoad}
-        onEdit={() => {
+        driver={driverById.get(viewingLoad?.driverId)}
+        limitedRole={limitedRole}
+        onEdit={canEditLoads ? () => {
           if (viewingLoad) {
             setEditingLoad(viewingLoad);
             setViewingLoad(null);
           }
-        }}
+        } : undefined}
       />
 
       {/* Edit Load Modal */}

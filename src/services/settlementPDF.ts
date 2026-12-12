@@ -1,12 +1,39 @@
+export function calculatePdfGrossShareRow(li: any, isDispatcher: boolean): number {
+  return isDispatcher
+    ? (li.basePay || li.dispatchFee || 0)
+    : ((li.basePay || 0) + (li.detention || 0) + (li.layover || 0) + (li.tonu || 0));
+}
+
+export function buildSettlementEarningsLines(loads: any[], grossShare: number, fallbackLabel = 'Driver gross share'): Array<{ description: string; amount: number }> {
+  const total = (key: string) => loads.reduce((sum, l) => sum + (Number(l?.[key]) || 0), 0);
+  const parts = [
+    { description: 'Base pay', amount: total('payBase') },
+    { description: 'Detention', amount: total('payDetention') },
+    { description: 'Layover', amount: total('payLayover') },
+    { description: 'TONU', amount: total('payTonu') },
+  ].filter(p => p.amount > 0);
+  const sum = parts.reduce((s, p) => s + p.amount, 0);
+  if (!parts.length || Math.abs(sum - grossShare) > 0.005) return [{ description: fallbackLabel, amount: grossShare }];
+  return parts;
+}
+
 import { jsPDF } from 'jspdf';
 import { Settlement, Employee, Load, CompanyProfile } from '../types';
 import { formatDateOnly, yearFromDateOnly } from '../utils/dateOnly';
 import { drawPdfLogo, loadLogoForPdf } from '../utils/pdfLogo';
-import { getLoadRevenue } from './businessLogic';
+import { getLoadDispatcherCommissionAmount, getLoadRevenue } from './businessLogic';
 
 /** =========================
  *  Helpers - Company Profile to PDF Info
  *  ========================= */
+
+export function settlementTypeLabel(settlement: any, driver: any): string {
+  const isOwnerOperator = driver?.employeeType === 'owner_operator' || driver?.type === 'OwnerOperator';
+  const isDispatcher = settlement?.type === 'dispatcher';
+  if (isDispatcher) return 'Settlement Type: Dispatcher | This document is not a payroll paystub';
+  if (isOwnerOperator) return 'Settlement Type: Owner-Operator (Independent Contractor) | This document is not a payroll paystub';
+  return 'Settlement Type: Company Driver | This document is not a payroll paystub';
+}
 
 const getCompanyInfo = (profile: CompanyProfile) => ({
   name: (profile.companyName || '').toUpperCase(),
@@ -416,10 +443,7 @@ export const generateDriverSettlementPDF = async (
 
   // Settlement type sits below the logo/company header so it never overlaps the logo box
   y = Math.max(y + logoSize + 0.12, cy + 0.08);
-  const isOwnerOperator = (driver as any).employeeType === 'owner_operator' || (driver as any).type === 'OwnerOperator';
-  const settlementTypeText = isOwnerOperator
-    ? 'Settlement Type: Owner-Operator (Independent Contractor) | This document is not a payroll paystub'
-    : 'Settlement Type: Company Driver | This document is not a payroll paystub';
+  const settlementTypeText = settlementTypeLabel(settlement, driver as any);
   drawText(doc, settlementTypeText, margin, y, {
     size: FONT_SIZES.small,
     bold: false,
@@ -481,7 +505,8 @@ export const generateDriverSettlementPDF = async (
   const payShareLabel = isDispatcher ? 'DISPATCH COMMISSION' : 'DRIVER GROSS SHARE';
   const loadCols = ['LOAD #', 'DATE', 'ROUTE', 'COMPANY GROSS', payShareLabel];
   // Wider LOAD # so CORE-TEST-* style numbers fit; route may wrap with dynamic row height
-  const loadW = [1.45, 0.95, 2.45, 1.15, 1.15];
+  // Full content width (7.5in); last column wide enough for 'DRIVER GROSS SHARE'.
+  const loadW = [1.35, 0.85, 2.30, 1.30, 1.70];
 
   const headH = drawTableHeader(doc, margin, y, loadW, loadCols);
   y += headH;
@@ -505,12 +530,12 @@ export const generateDriverSettlementPDF = async (
         miles: load?.miles || 0,
         // Legacy settlements without snapshots: use stored driver pay fields only — never recalculate
         basePay: isDispatcher
-          ? (load?.dispatcherCommissionAmount || 0)
+          ? (load ? getLoadDispatcherCommissionAmount(load) : 0)
           : (load?.driverBasePay || load?.driverTotalGross || 0),
         detention: load?.driverDetentionPay || 0,
         tonu: load?.tonuFee || 0,
         layover: load?.driverLayoverPay || 0,
-        dispatchFee: load?.dispatcherCommissionAmount || 0,
+        dispatchFee: load ? getLoadDispatcherCommissionAmount(load) : 0,
       };
     });
   }
@@ -522,9 +547,7 @@ export const generateDriverSettlementPDF = async (
     const load = loads.find((l) => l.id === li.loadId);
 
     // Money from snapshot only — never recalculate from live employee rates
-    const rowShare = isDispatcher
-      ? (li.basePay || li.dispatchFee || 0)
-      : (li.basePay || 0);
+    const rowShare = calculatePdfGrossShareRow(li, isDispatcher);
     const loadAmount =
       li.companyGross != null && li.companyGross > 0
         ? li.companyGross
@@ -642,21 +665,11 @@ export const generateDriverSettlementPDF = async (
   const earnHeadH = drawTableHeader(doc, margin, y, earnW, earnCols);
   y += earnHeadH;
 
-  const earnRows = [
-    { desc: 'DETENTION FEES', amt: totalDetention },
-    { desc: 'TONU FEE', amt: totalTonu },
-    { desc: 'LAYOVER FEE', amt: totalLayover },
-  ].filter((r) => r.amt > 0);
-
-  if (earnRows.length === 0) {
-    drawTableRow(doc, margin, y, earnW, ['N/A', '$0.00'], { altFill: true, rightCols: [1], rowHeight: 0.16 });
+  const earningLines = buildSettlementEarningsLines(settlementLoads, totalGrossPay, isDispatcher ? 'Dispatch commission' : 'Driver gross share');
+  earningLines.forEach((r, idx) => {
+    drawTableRow(doc, margin, y, earnW, [r.description.toUpperCase(), formatCurrency(r.amount)], { altFill: idx % 2 === 0, rightCols: [1], rowHeight: 0.16 });
     y += 0.16;
-  } else {
-    earnRows.forEach((r, idx) => {
-      drawTableRow(doc, margin, y, earnW, [r.desc, formatCurrency(r.amt)], { altFill: idx % 2 === 0, rightCols: [1], rowHeight: 0.16 });
-      y += 0.16;
-    });
-  }
+  });
 
   // Total earnings row
   y += 0.06;
@@ -664,14 +677,14 @@ export const generateDriverSettlementPDF = async (
   setBorder(doc);
   doc.line(margin + earnW[0], y, margin + earnW[0], y + 0.20);
   drawText(doc, 'TOTAL EARNINGS', margin + 0.06, y + 0.13, { size: FONT_SIZES.body, bold: true });
-  drawText(doc, formatCurrency(totalEarnings), margin + earnW[0] + earnW[1] - 0.06, y + 0.13, {
+  drawText(doc, formatCurrency(totalGrossPay), margin + earnW[0] + earnW[1] - 0.06, y + 0.13, {
     size: FONT_SIZES.body,
     bold: true,
     align: 'right',
   });
   y += 0.28;
 
-  const adjustedGrossPay = totalGrossPay + totalEarnings;
+  const adjustedGrossPay = totalGrossPay;
 
   /** ====== OTHER EARNINGS (optional section) ====== */
   const otherEarnings = settlement.otherEarnings || [];
@@ -720,6 +733,7 @@ export const generateDriverSettlementPDF = async (
   /** ====== DEDUCTIONS MATRIX ====== */
   y = ensurePageSpace(doc, y, 1.0, margin);
 
+  y += 0.12; // keep the title clear of the earnings total above
   drawText(doc, 'DEDUCTIONS', margin, y, { size: FONT_SIZES.header, bold: true });
   y += 0.12;
 
@@ -766,13 +780,15 @@ export const generateDriverSettlementPDF = async (
     doc.line(margin + contentW, y, margin + contentW, y + hRow);
     y += hRow + 0.22;
   } else {
-    const cols = ['CASH', 'ESCROW', 'OCC.ACC', 'UNIFORM', 'OTHER'];
+    const cols = ['DISPATCH FEE', 'BAL. FWD', 'CASH', 'ESCROW', 'OCC.ACC', 'UNIFORM', 'OTHER'];
     const w = contentW / cols.length;
 
     const headerH = drawTableHeader(doc, margin, y, Array(cols.length).fill(w), cols);
     y += headerH;
 
     const values = [
+      formatCurrency((deductions as any).ownerDispatchFee || 0),
+      formatCurrency((deductions as any).carryForward || 0),
       formatCurrency(deductions.cashAdvance || 0),
       formatCurrency(deductions.escrow || 0),
       formatCurrency(deductions.occupationalAccident || 0),
@@ -804,7 +820,7 @@ export const generateDriverSettlementPDF = async (
   const bandH = drawTotalsBand(doc, margin, y, contentW, [
     { label: 'TOTAL COMPANY GROSS', value: formatCurrency(totalLoadAmount) },
     { label: isDispatcher ? 'DISPATCH COMMISSION' : 'DRIVER GROSS SHARE', value: formatCurrency(totalGrossPay) },
-    { label: 'ACCESSORIALS', value: formatCurrency(totalEarnings + totalOtherEarnings) },
+    { label: 'OTHER EARNINGS', value: formatCurrency(totalOtherEarnings) },
     { label: 'GROSS SETTLEMENT', value: formatCurrency(grossPay) },
   ]);
   y += bandH + 0.18;
@@ -815,6 +831,18 @@ export const generateDriverSettlementPDF = async (
 
   y = ensurePageSpace(doc, y, 0.9, margin);
   y += drawSummaryBox(doc, boxX, y, boxW, 'TOTAL DEDUCTIONS', formatCurrency(totalDeductions)) + 0.16;
+
+  // Taxes and lumper add-back change net too: show them so the page adds up.
+  const taxTotal = Number(settlement.taxes?.total) || 0;
+  const lumperBack = Number(settlement.lumperReimbursement) || 0;
+  const netAdjustments = [
+    ...(taxTotal > 0 ? [{ label: 'TAXES WITHHELD', value: formatCurrency(taxTotal) }] : []),
+    ...(lumperBack > 0 ? [{ label: 'LUMPER REIMBURSEMENT (ADDED)', value: formatCurrency(lumperBack) }] : []),
+  ];
+  if (netAdjustments.length > 0) {
+    y = ensurePageSpace(doc, y, 0.5, margin);
+    y += drawTotalsBand(doc, boxX, y, boxW, netAdjustments) + 0.16;
+  }
 
   y = ensurePageSpace(doc, y, 0.9, margin);
   y += drawSummaryBox(doc, boxX, y, boxW, 'NET SETTLEMENT AMOUNT', formatCurrency(netPay)) + 0.18;
@@ -879,9 +907,24 @@ export const generateDriverSettlementPDF = async (
     );
   }
   
+  if (settlement.lumperReimbursement && settlement.lumperReimbursement > 0) {
+    drawText(doc, `Lumper reimbursement: ${formatCurrency(settlement.lumperReimbursement)}`, margin, pageHeight - margin - 1.20, { size: FONT_SIZES.small });
+  }
+  if (settlement.recoveredExpenses && settlement.recoveredExpenses.length > 0) {
+    drawText(doc, 'Recovered expenses: ' + settlement.recoveredExpenses.map(r => `${r.description || 'Expense'} ${formatCurrency(r.amount)}`).join('; '),
+      margin, pageHeight - margin - 1.07, { size: FONT_SIZES.small, maxWidth: contentW });
+  }
+  if (settlement.taxes && settlement.taxes.total > 0) {
+    const taxY = pageHeight - margin - 0.95;
+    drawText(doc, 'Tax withholdings', margin, taxY, { size: FONT_SIZES.small, bold: true });
+    drawText(doc, `Federal 7.5%: ${formatCurrency(settlement.taxes.federal)}   State 2%: ${formatCurrency(settlement.taxes.state)}   Social Security 6.2%: ${formatCurrency(settlement.taxes.socialSecurity)}   Medicare 1.45%: ${formatCurrency(settlement.taxes.medicare)}`,
+      margin, taxY + 0.13, { size: FONT_SIZES.small, maxWidth: contentW });
+  }
   drawText(
     doc,
-    '* This is an independent contractor settlement statement. All payments are made to 1099 Independent Contractors. No tax withholdings are applied.',
+    settlement.taxType === 'w2'
+      ? '* W-2 employee settlement. Federal, state, Social Security and Medicare withholdings are shown above.'
+      : '* This is an independent contractor settlement statement. All payments are made to 1099 Independent Contractors. No tax withholdings are applied.',
     margin + contentW / 2,
     pageHeight - margin - 0.21,
     { size: FONT_SIZES.small, align: 'center', maxWidth: contentW }

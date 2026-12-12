@@ -1,16 +1,23 @@
 import React, { useState, useMemo } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useCompany } from '../context/CompanyContext';
 import { Plus, Truck, CheckCircle, Wrench, Search, Edit, Trash2, X, Calculator, Package } from 'lucide-react';
+import { fleetProfitDateDefaults } from '../utils/dateOnly';
+import { validateTruckPaymentStart } from '../services/truckPaymentValidation';
 import { useTMS } from '../context/TMSContext';
 import { Truck as TruckType, TruckStatus, TruckOwnership, NewTruckInput, Trailer, TrailerStatus, TrailerType, NewTrailerInput } from '../types';
 import { useDebounce } from '../utils/debounce';
 import {
   getLoadMiles,
-  getLoadRevenue,
-  isRevenueLoadStatus,
+  isFinancialRevenueLoad,
+  getLoadBusinessDate,
+  getReportingRevenue,
   calculateAccruedDriverPay,
   calculateAccruedDispatcherCommission,
   calculateFactoringAccrual,
+  calculateTruckPaymentsForPeriod,
 } from '../services/businessLogic';
+import { calculateTruckPeriodCosts } from '../services/fleetProfit';
 import { tryParseDateOnlyLocal } from '../utils/dateOnly';
 
 type ViewType = 'trucks' | 'trailers';
@@ -33,8 +40,13 @@ const fmtMoney = (n: number) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const Fleet: React.FC = () => {
+  const { user } = useAuth();
+  const canDelete = user?.role === 'admin';
+  const canEdit = canDelete || user?.role === 'dispatcher';
+  // Company setting: estimate the factoring fee on loads not factored yet (default on).
+  const factorAllLoads = useCompany()?.companyProfile?.factorAllLoads !== false;
   const {
-    trucks, trailers, drivers, loads, employees, settlements, invoices, factoringCompanies,
+    trucks, trailers, drivers, loads, employees, settlements, invoices, invoiceFeesByLoad, factoringCompanies,
     addTruck, updateTruck, deleteTruck, addTrailer, updateTrailer, deleteTrailer, addExpense, expenses,
   } = useTMS();
   const [activeView, setActiveView] = useState<ViewType>('trucks');
@@ -44,14 +56,9 @@ const Fleet: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-  const [profitDateFrom, setProfitDateFrom] = useState<string>(() => {
-    const today = new Date();
-    const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-    return firstDay.toISOString().split('T')[0];
-  });
-  const [profitDateTo, setProfitDateTo] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
-  });
+  const initialProfitDates = fleetProfitDateDefaults();
+  const [profitDateFrom, setProfitDateFrom] = useState<string>(initialProfitDates.from);
+  const [profitDateTo, setProfitDateTo] = useState<string>(initialProfitDates.to);
   const [truckProfitRows, setTruckProfitRows] = useState<TruckProfitRow[] | null>(null);
 
   // Filter trucks
@@ -161,9 +168,7 @@ const Fleet: React.FC = () => {
   };
 
   const handleDelete = (truckId: string) => {
-    if (window.confirm('Are you sure you want to delete this truck?')) {
-      deleteTruck(truckId);
-    }
+    deleteTruck(truckId);
   };
 
   const handleDeleteTrailer = (trailerId: string) => {
@@ -254,12 +259,13 @@ const Fleet: React.FC = () => {
     const rows: TruckProfitRow[] = companyTrucks.map(truck => {
       const truckNumber = truck.number || truck.truckNumber || truck.id;
       const truckLoads = loads.filter(l => {
-        if (!isRevenueLoadStatus(l.status)) return false;
+        // Same loads as the P&L: TONU counts too.
+        if (!isFinancialRevenueLoad(l)) return false;
         const matchesTruck =
           l.truckId === truck.id ||
           (!!truckNumber && (l.truckNumber === truckNumber || l.truckNumber === truck.number));
         if (!matchesTruck) return false;
-        const d = tryParseDateOnlyLocal(l.deliveryDate || l.pickupDate || '');
+        const d = getLoadBusinessDate(l);
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
@@ -274,7 +280,8 @@ const Fleet: React.FC = () => {
         if (!d) return false;
         return d >= startDate && d <= endDate;
       });
-      const revenue = truckLoads.reduce((sum, l) => sum + getLoadRevenue(l), 0);
+      // Broker-paid lumper is pass-through, as in the P&L.
+      const revenue = truckLoads.reduce((sum, l) => sum + getReportingRevenue(l), 0);
       const operatingExpenses = truckExpenses.reduce((sum, e) => {
         const amount = typeof e.amount === 'number' ? e.amount : parseFloat(String(e.amount ?? ''));
         return sum + (Number.isFinite(amount) ? amount : 0);
@@ -288,10 +295,12 @@ const Fleet: React.FC = () => {
       const factoringFees = calculateFactoringAccrual(
         truckLoads,
         invoices,
-        factoringCompanies
+        factoringCompanies,
+        { invoiceFeesByLoad, accrueUnfactored: factorAllLoads }
       ).total;
+      const truckPeriodCosts = calculateTruckPeriodCosts(truck, expenses, startDate, endDate);
       const expenseTotal =
-        operatingExpenses + driverPay + dispatcherCommission + factoringFees;
+        truckPeriodCosts.total + driverPay + dispatcherCommission + factoringFees;
       const miles = truckLoads.reduce((sum, l) => sum + getLoadMiles(l), 0);
       return {
         truckId: truck.id,
@@ -323,7 +332,7 @@ const Fleet: React.FC = () => {
           <h1 className="text-3xl font-bold text-slate-900">Fleet Management</h1>
           <p className="text-slate-600 mt-2">Manage your trucks, trailers, and maintenance schedules</p>
         </div>
-        <button
+        {canEdit && <button
           onClick={() => {
             if (activeView === 'trucks') {
               setEditingTruck(null);
@@ -338,7 +347,7 @@ const Fleet: React.FC = () => {
         >
           <Plus size={20} />
           Add {activeView === 'trucks' ? 'Truck' : 'Trailer'}
-        </button>
+        </button>}
       </div>
 
       {/* Tabs */}
@@ -680,20 +689,20 @@ const Fleet: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center gap-2">
-                            <button
+                            {canEdit && <button
                               onClick={() => handleEdit(truck)}
                               className="text-blue-600 hover:text-blue-900"
                               title="Edit"
                             >
                               <Edit size={18} />
-                            </button>
-                            <button
+                            </button>}
+                            {canDelete && <button
                               onClick={() => handleDelete(truck.id)}
                               className="text-red-600 hover:text-red-900"
                               title="Delete"
                             >
                               <Trash2 size={18} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -743,20 +752,20 @@ const Fleet: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center gap-2">
-                            <button
+                            {canEdit && <button
                               onClick={() => handleEditTrailer(trailer)}
                               className="text-blue-600 hover:text-blue-900"
                               title="Edit"
                             >
                               <Edit size={18} />
-                            </button>
-                            <button
+                            </button>}
+                            {canDelete && <button
                               onClick={() => handleDeleteTrailer(trailer.id)}
                               className="text-red-600 hover:text-red-900"
                               title="Delete"
                             >
                               <Trash2 size={18} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -770,7 +779,7 @@ const Fleet: React.FC = () => {
       </div>
 
       {/* Truck Modal */}
-      {isModalOpen && activeView === 'trucks' && (
+      {canEdit && isModalOpen && activeView === 'trucks' && (
         <TruckModal
           truck={editingTruck}
           onClose={() => {
@@ -800,7 +809,7 @@ const Fleet: React.FC = () => {
       )}
 
       {/* Trailer Modal */}
-      {isModalOpen && activeView === 'trailers' && (
+      {canEdit && isModalOpen && activeView === 'trailers' && (
         <TrailerModal
           trailer={editingTrailer}
           trucks={trucks}
@@ -1166,6 +1175,8 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
     monthlyPayment: truck?.monthlyPayment || 0,
     purchasePrice: truck?.purchasePrice || 0,
     leaseEndDate: truck?.leaseEndDate || '',
+    leaseStartDate: truck?.leaseStartDate || '',
+    loanStartDate: truck?.loanStartDate || '',
     payoffAmount: truck?.payoffAmount || 0,
     ownerOperatorDriverId: truck?.ownerOperatorDriverId || '',
     insurancePaidBy: truck?.insurancePaidBy || 'company',
@@ -1184,8 +1195,12 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
     }));
   };
 
+  const [formError, setFormError] = useState('');
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const paymentError = validateTruckPaymentStart(formData);
+    if (paymentError) { setFormError(paymentError); return; }
+    setFormError('');
     const number = (formData.number || formData.truckNumber || '').trim();
     onSave({
       ...formData,
@@ -1445,6 +1460,20 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
                       <p className="text-xs text-slate-500 mt-1">Monthly lease or loan payment</p>
                     </div>
                   )}
+                  {formData.ownership === 'leased' && (
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Lease Start Date *</label>
+                      <input type="date" name="leaseStartDate" value={formData.leaseStartDate || ''} onChange={handleChange} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
+                      {Number(formData.monthlyPayment) > 0 && !formData.leaseStartDate && <p className="text-xs text-red-600 mt-1">Lease start date is required when a monthly payment is entered.</p>}
+                    </div>
+                  )}
+                  {formData.ownership === 'financed' && (
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Loan Start Date *</label>
+                      <input type="date" name="loanStartDate" value={formData.loanStartDate || ''} onChange={handleChange} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
+                      {Number(formData.monthlyPayment) > 0 && !formData.loanStartDate && <p className="text-xs text-red-600 mt-1">Loan start date is required when a monthly payment is entered.</p>}
+                    </div>
+                  )}
                   {(formData.ownership === 'owned' || formData.ownership === 'financed') && (
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">Purchase Price</label>
@@ -1581,6 +1610,7 @@ const TruckModal: React.FC<TruckModalProps> = ({ truck, onClose, onSave }) => {
               >
                 Cancel
               </button>
+              {formError && <p className="text-sm text-red-600 mr-auto">{formError}</p>}
               <button
                 type="submit"
                 className="px-4 py-2 text-white bg-blue-600 rounded-md hover:bg-blue-700"

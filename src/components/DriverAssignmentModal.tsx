@@ -5,10 +5,12 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { alertOnce } from '../services/notifications';
 import { X, User, Truck, Search } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { Load } from '../types';
 import { withDispatcherCommission } from '../services/businessLogic';
+import { formatDateOnly } from '../utils/dateOnly';
 
 interface DriverAssignmentModalProps {
   isOpen: boolean;
@@ -89,7 +91,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
         };
       }
 
-      await updateLoad(load.id, updates);
+      await updateLoad(load.id, { ...updates, updatedAt: load.updatedAt });
 
       if (onAssign && driver) {
         onAssign(selectedDriverId, `${driver.firstName} ${driver.lastName}`);
@@ -98,7 +100,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
       onClose();
     } catch (error) {
       console.error('Failed to assign driver:', error);
-      alert('Failed to assign driver. Please try again.');
+      alertOnce(error, 'Failed to assign driver. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -163,7 +165,12 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
                       name="driver"
                       value={driver.id}
                       checked={selectedDriverId === driver.id}
-                      onChange={(e) => setSelectedDriverId(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedDriverId(e.target.value);
+                        // Pick the new driver's own truck so the load does not keep the old one.
+                        const own = driver.truckId || driver.currentTruckId;
+                        if (own) setSelectedTruckId(own);
+                      }}
                       className="sr-only"
                     />
                     <div className="flex-1">
@@ -255,7 +262,7 @@ const DriverAssignmentModal: React.FC<DriverAssignmentModalProps> = ({
               <p><span className="font-medium">Route:</span> {load.originCity}, {load.originState} → {load.destCity}, {load.destState}</p>
               <p><span className="font-medium">Miles:</span> {load.miles || 'N/A'}</p>
               <p><span className="font-medium">Rate:</span> ${load.rate?.toLocaleString() || 0}</p>
-              <p><span className="font-medium">Pickup:</span> {load.pickupDate ? new Date(load.pickupDate).toLocaleDateString() : 'N/A'}</p>
+              <p><span className="font-medium">Pickup:</span> {load.pickupDate ? formatDateOnly(load.pickupDate) : 'N/A'}</p>
             </div>
           </div>
         </div>

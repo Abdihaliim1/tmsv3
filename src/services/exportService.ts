@@ -1,3 +1,4 @@
+import { getLoadDispatcherCommissionAmount } from './businessLogic';
 /**
  * Export/Backup Service
  * 
@@ -26,10 +27,13 @@ import {
   FactoringTransaction,
   Employee,
 } from '../types';
+import { rowsToCsv } from './dataSafety';
 
 /**
  * Export loads to CSV
  */
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
 export function exportLoadsToCSV(loads: Load[]): string {
   const headers = [
     'Load Number',
@@ -39,7 +43,11 @@ export function exportLoadsToCSV(loads: Load[]): string {
     'Driver',
     'Dispatcher',
     'Origin',
+    'Origin City',
+    'Origin State',
     'Destination',
+    'Destination City',
+    'Destination State',
     'Pickup Date',
     'Delivery Date',
     'Miles',
@@ -54,6 +62,8 @@ export function exportLoadsToCSV(loads: Load[]): string {
     'Settlement Number',
     'Dispatcher Settlement',
     'Created At',
+    'Truck Number',
+    'Trailer Number',
   ];
 
   const rows = loads.map(load => [
@@ -64,26 +74,30 @@ export function exportLoadsToCSV(loads: Load[]): string {
     load.driverName || 'Unassigned',
     load.dispatcherName || '',
     `${load.originCity}, ${load.originState}`,
+    load.originCity || '',
+    load.originState || '',
     `${load.destCity}, ${load.destState}`,
+    load.destCity || '',
+    load.destState || '',
     load.pickupDate || '',
     load.deliveryDate || '',
-    load.miles?.toString() || '0',
-    load.rate?.toFixed(2) || '0.00',
-    (load.fscAmount || 0).toFixed(2),
-    (load.grandTotal || load.rate || 0).toFixed(2),
-    load.ratePerMile?.toFixed(2) || '0.00',
-    load.driverBasePay?.toFixed(2) || '0.00',
-    (load.dispatcherCommissionAmount || 0).toFixed(2),
-    ((load.grandTotal || load.rate || 0) - (load.driverBasePay || 0) - (load.dispatcherCommissionAmount || 0)).toFixed(2),
+    load.miles ?? 0,
+    round2(load.rate ?? 0),
+    round2(load.fscAmount ?? 0),
+    round2(load.grandTotal ?? load.rate ?? 0),
+    round2(load.ratePerMile ?? 0),
+    round2(load.driverBasePay ?? 0),
+    round2(getLoadDispatcherCommissionAmount(load)),
+    round2((load.grandTotal ?? load.rate ?? 0) - (load.driverBasePay ?? 0) - getLoadDispatcherCommissionAmount(load)),
     load.invoiceNumber || '',
     load.settlementNumber || '',
     load.dispatcherSettlementNumber || '',
     load.createdAt || '',
+    load.truckNumber || '',
+    load.trailerNumber || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -128,9 +142,7 @@ export function exportInvoicesToCSV(invoices: Invoice[]): string {
     invoice.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -147,6 +159,12 @@ export function exportSettlementsToCSV(settlements: Settlement[]): string {
     'Period End',
     'Total Miles',
     'Gross Pay',
+    'Lumper Reimbursement',
+    'Federal Tax',
+    'State Tax',
+    'Social Security',
+    'Medicare',
+    'Recovered Expenses',
     'Total Deductions',
     'Net Pay',
     'Status',
@@ -166,6 +184,12 @@ export function exportSettlementsToCSV(settlements: Settlement[]): string {
     settlement.periodEnd || '',
     String(settlement.totalMiles ?? 0),
     settlement.grossPay?.toFixed(2) || '0.00',
+    settlement.lumperReimbursement?.toFixed(2) || '0.00',
+    settlement.taxes?.federal?.toFixed(2) || '0.00',
+    settlement.taxes?.state?.toFixed(2) || '0.00',
+    settlement.taxes?.socialSecurity?.toFixed(2) || '0.00',
+    settlement.taxes?.medicare?.toFixed(2) || '0.00',
+    (settlement.recoveredExpenses || []).map(r => `${r.description}: ${r.amount.toFixed(2)}`).join('; '),
     settlement.totalDeductions?.toFixed(2) || '0.00',
     settlement.netPay?.toFixed(2) || '0.00',
     settlement.status || '',
@@ -175,9 +199,7 @@ export function exportSettlementsToCSV(settlements: Settlement[]): string {
     settlement.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 /**
@@ -195,7 +217,7 @@ export function exportDriversToCSV(drivers: Driver[]): string {
     'License Number',
     'License State',
     'Payment Type',
-    'Payment Rate',
+    'Payment Rate (percent or $/mi)',
     'Created At',
   ];
 
@@ -210,15 +232,13 @@ export function exportDriversToCSV(drivers: Driver[]): string {
     driver.licenseNumber || '',
     driver.licenseState || '',
     driver.payment?.type || '',
-    driver.payment?.type === 'percentage' 
-      ? `${driver.payment?.percentage || 0}%`
-      : driver.payment?.perMileRate?.toFixed(2) || '0.00',
+    driver.payment?.type === 'percentage'
+      ? (driver.payment?.percentage ?? 0)
+      : (driver.payment?.perMileRate ?? driver.payment?.flatRate ?? 0),
     driver.createdAt || '',
   ]);
 
-  return [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return rowsToCsv([headers, ...rows]);
 }
 
 export type TenantSnapshotParams = {

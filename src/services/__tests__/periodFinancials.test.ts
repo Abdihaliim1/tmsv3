@@ -77,7 +77,7 @@ describe('isCompanyRecognizedExpense', () => {
     expect(isCompanyRecognizedExpense(pending)).toBe(false);
   });
 
-  it('excludes O/O pass-through fuel', () => {
+  it('includes unrecovered company-paid O/O fuel', () => {
     const oo = makeDriver('d1', 'OwnerOperator');
     const fuel = {
       id: 'e1',
@@ -89,7 +89,7 @@ describe('isCompanyRecognizedExpense', () => {
       paidBy: 'company',
       driverId: 'd1',
     } as Expense;
-    expect(isCompanyRecognizedExpense(fuel, [oo])).toBe(false);
+    expect(isCompanyRecognizedExpense(fuel, [oo])).toBe(true);
   });
 });
 

@@ -21,7 +21,7 @@
 
 ```javascript
 const firebaseConfig = {
-  apiKey: "AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+  apiKey: "your_firebase_web_api_key",
   authDomain: "your-project.firebaseapp.com",
   projectId: "your-project-id",
   storageBucket: "your-project.appspot.com",
@@ -34,7 +34,7 @@ const firebaseConfig = {
 Open `.env` file in the project root and replace the placeholders:
 
 ```env
-VITE_FIREBASE_API_KEY=AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
@@ -103,7 +103,7 @@ Open `.env` and replace all `REPLACE_WITH_*` values with your actual Firebase co
 
 **Example:**
 ```env
-VITE_FIREBASE_API_KEY=AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz1234567
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
 VITE_FIREBASE_AUTH_DOMAIN=tms-pro-abc123.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=tms-pro-abc123
 VITE_FIREBASE_STORAGE_BUCKET=tms-pro-abc123.appspot.com

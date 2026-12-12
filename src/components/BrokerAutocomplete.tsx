@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Broker, NewBrokerInput } from '../types';
 import { normalize, searchBrokers } from '../services/brokerUtils';
+import { isActiveBroker } from '../services/dataSafety';
 import { ChevronDown, X, Plus } from 'lucide-react';
 
 interface BrokerAutocompleteProps {
@@ -42,6 +43,7 @@ export const BrokerAutocomplete: React.FC<BrokerAutocompleteProps> = ({
     
     // Filter and sort brokers
     const matched = brokers.filter(broker => {
+      if (!isActiveBroker(broker)) return false;
       // Check if searchKey starts with the query (exact prefix match)
       if (broker.searchKey.startsWith(normalizedQuery)) {
         return true;
@@ -310,7 +312,7 @@ export const BrokerAutocomplete: React.FC<BrokerAutocompleteProps> = ({
                       }`}
                       onMouseEnter={() => setHighlightedIndex(index)}
                     >
-                      <div className="font-medium">{broker.name}</div>
+                      <div className="font-medium">{broker.name}{!isActiveBroker(broker) ? ' (inactive)' : ''}</div>
                       {broker.aliases && broker.aliases.length > 0 && (
                         <div className="text-xs text-slate-500 mt-0.5">
                           Also known as: {broker.aliases.join(', ')}

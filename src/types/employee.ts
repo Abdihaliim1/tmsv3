@@ -39,7 +39,7 @@ export interface Employee {
   employeeId?: string;
   employeeType: EmployeeType;
   status: EmployeeStatus;
-  /** App RBAC role — controls who can manage employees/pay/etc. */
+  /** Legacy metadata only. The active company membership controls access. */
   appRole?: AppRole;
   
   // Legacy fields
@@ -79,7 +79,15 @@ export interface Employee {
     detention?: number;
     layover?: number;
     fuelSurcharge?: number | boolean;
+    weeklyInsurance?: number;
+    /** TONU fee goes to the driver (default). false: the company keeps the TONU fee. */
+    tonuToDriver?: boolean;
+    /** Company owner who drives: no W-2 tax; company asset. */
+    ownerDriver?: boolean;
+    /** Owner driver: deduct each load's dispatcher commission from pay. */
+    deductDispatchFee?: boolean;
   };
+  taxType?: 'w2' | '1099';
   
   // Legacy payment fields
   payPercentage?: number;
@@ -95,6 +103,7 @@ export interface Employee {
   // Tax ID
   taxIdType?: 'ssn' | 'ein';
   ssn?: string;
+  ssnLast4?: string;
   ein?: string;
   
   // Dispatcher-specific
@@ -138,7 +147,7 @@ export interface Employee {
   deactivatedAt?: string;
   /** Immutable history of rate / role / status changes */
   history?: EmployeeHistoryEntry[];
-  /** Linked Firebase Auth uid when appRole was synced */
+  /** Firebase Auth UID linked through trusted provisioning. */
   linkedUserId?: string;
 }
 
@@ -153,7 +162,7 @@ export interface Driver extends Omit<Employee, 'employeeType'> {
   type: DriverType;
 }
 
-export type NewDriverInput = Omit<Driver, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewDriverInput = Omit<Driver, 'id' | 'createdAt' | 'updatedAt'> & { updatedAt?: string };
 
 // ============================================================================
 // Legacy Dispatcher Interface

@@ -25,7 +25,7 @@ const PERMISSIONS: Record<UserRole, RolePermissions> = {
     permissions: [
       { resource: 'loads', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'drivers', actions: ['create', 'read', 'update', 'delete'] },
-      { resource: 'employees', actions: ['create', 'read', 'update', 'delete', 'configure_pay', 'manage_roles'] },
+      { resource: 'employees', actions: ['create', 'read', 'update', 'delete', 'configure_pay', 'suspend_access'] },
       { resource: 'invoices', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'settlements', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'expenses', actions: ['create', 'read', 'update', 'delete'] },
@@ -33,7 +33,6 @@ const PERMISSIONS: Record<UserRole, RolePermissions> = {
       { resource: 'reports', actions: ['read'] },
       { resource: 'settings', actions: ['read', 'update'] },
       { resource: 'tasks', actions: ['read', 'update', 'delete'] },
-      { resource: 'admin', actions: ['access', 'manage_tenants', 'impersonate'] },
     ],
   },
   dispatcher: {
@@ -112,6 +111,10 @@ export function getRolePermissions(role: UserRole): Permission[] {
 /**
  * Check if user can access a page/route
  */
+export function canSeeInvoicesNav(role?: string): boolean {
+  return role !== 'driver' && role !== 'viewer';
+}
+
 export function canAccessPage(role: UserRole, page: string): boolean {
   // Map pages to resources
   const pageResourceMap: Record<string, string> = {
@@ -139,19 +142,10 @@ export function canAccessPage(role: UserRole, page: string): boolean {
 
   const resource = pageResourceMap[page] || page.toLowerCase();
 
-  // AdminConsole requires explicit admin access
-  if (page === 'AdminConsole') {
-    return hasPermission(role, 'admin', 'access');
-  }
+  // App checks the authenticated platform claim separately. No company role can grant it.
+  if (page === 'AdminConsole') return false;
 
   return hasPermission(role, resource, 'read');
-}
-
-/**
- * Check if user is a platform admin
- */
-export function isPlatformAdmin(role: UserRole): boolean {
-  return hasPermission(role, 'admin', 'access');
 }
 
 /**

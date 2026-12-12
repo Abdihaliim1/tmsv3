@@ -172,7 +172,7 @@ export interface NewPlannedLoadInput extends Omit<PlannedLoad, 'id' | 'systemLoa
 // ============================================================================
 
 export type TripType = 'company' | 'broker';
-export type TripStatus = 'future' | 'today' | 'past' | 'in_progress' | 'completed' | 'cancelled';
+export type TripStatus = 'future' | 'today' | 'past' | 'in_progress' | 'completed' | 'cancelled' | 'late';
 
 export interface Trip {
   id: string;
@@ -210,6 +210,7 @@ export interface Trip {
   totalMiles: number;
   revenue: number;
   driverPay?: number;
+  isEmptyMove?: boolean;
   
   // Metadata
   createdAt: string;

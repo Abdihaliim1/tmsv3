@@ -6,14 +6,18 @@ export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
       server: {
-        port: 4441,
+        port: Number(env.VITE_DEV_PORT) || 4441,
         host: '0.0.0.0',
       },
       plugins: [react()],
-      define: {
-        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
+      optimizeDeps: {
+        include: ['react', 'react-dom', 'recharts', 'jspdf', 'firebase/firestore', 'firebase/storage'],
       },
+      test: {
+        exclude: ['**/node_modules/**', '**/dist/**', 'tests/rules/**'],
+      },
+      // No server secrets are put into the browser bundle. (GEMINI_API_KEY used
+      // to be substituted here; nothing in the app reads it.)
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),

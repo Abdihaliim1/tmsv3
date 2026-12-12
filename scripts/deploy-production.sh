@@ -24,6 +24,12 @@ if ! command -v gcloud &> /dev/null; then
   exit 1
 fi
 
+# Build application
+echo ""
+echo "🔨 Building application..."
+npm ci
+GCLOUD_PROJECT="$PROJECT_ID" npm run build:release
+
 # Set project
 echo "📝 Setting project..."
 gcloud config set project $PROJECT_ID
@@ -38,12 +44,6 @@ gcloud services enable \
   compute.googleapis.com \
   dns.googleapis.com \
   --quiet
-
-# Build application
-echo ""
-echo "🔨 Building application..."
-npm ci
-npm run build
 
 # Deploy to Cloud Run
 echo ""

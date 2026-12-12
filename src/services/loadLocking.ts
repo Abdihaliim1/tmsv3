@@ -46,8 +46,13 @@ const NO_REASON_REQUIRED_FIELDS = [
  * Check if a load is delivered/completed (requires reason for most changes)
  */
 export function isLoadLocked(load: Load): boolean {
-  return load.status === LoadStatus.Delivered || 
+  if (load.status === LoadStatus.Available || load.status === LoadStatus.Dispatched || load.status === LoadStatus.InTransit) {
+    return false;
+  }
+  return load.status === LoadStatus.Delivered ||
          load.status === LoadStatus.Completed ||
+         load.status === LoadStatus.Invoiced ||
+         load.status === LoadStatus.Paid ||
          load.isLocked === true;
 }
 

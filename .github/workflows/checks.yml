@@ -1,0 +1,37 @@
+name: Checks
+
+# Runs the test suite on every pull request and on pushes to work branches.
+# Uses only local emulators (demo projects). No secrets, no deploy.
+on:
+  pull_request:
+  push:
+    branches: [ 'rules/**', 'claude/**', 'fix/codex-r1-r2' ]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Unit and integration tests
+        run: npx vitest run
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+      - name: Firestore and Storage rules tests (emulators)
+        run: |
+          node -e "if (!require('./package.json').scripts['test:rules'].includes('firestore,auth,storage')) process.exit(1)"
+          npm run test:rules

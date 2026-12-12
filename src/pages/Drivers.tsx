@@ -2,10 +2,13 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { Plus, UserCheck, Clock, Route, Shield, Search, Edit, Trash2, Eye, X, Download, UserX } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { useAuth } from '../context/AuthContext';
+import { CompanyMembers } from '../components/CompanyMembers';
+import { useCompany } from '../context/CompanyContext';
 import { Driver, Employee, EmployeeStatus, PaymentType, DriverType, NewDriverInput, EmployeeType, AppRole } from '../types';
 import { useDebounce } from '../utils/debounce';
 import { formatDriverPayRate } from '../services/businessLogic';
 import { hydrateDriverPaymentForm, buildNormalizedPaymentSave } from '../services/driverPaymentNormalize';
+import { maskSsn, sanitizeDriverSsn, ssnLast4, validateNonNegative, rowsToCsv, defaultTaxTypeForNewDriver } from '../services/dataSafety';
 import { canPerformAction, UserRole } from '../services/rbac';
 
 export type EmployeeViewMode = 'all' | 'drivers' | 'dispatchers';
@@ -18,12 +21,13 @@ interface DriversProps {
 const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
   const { employees, loads, trucks, addEmployee, updateEmployee, deleteEmployee } = useTMS();
   const { user } = useAuth();
-  const role = (user?.role || 'admin') as UserRole;
+  const role = (user?.role || 'viewer') as UserRole;
   const canCreate = canPerformAction(role, 'employees', 'create') || canPerformAction(role, 'drivers', 'create');
   const canUpdate = canPerformAction(role, 'employees', 'update') || canPerformAction(role, 'drivers', 'update');
   const canDelete = canPerformAction(role, 'employees', 'delete') || canPerformAction(role, 'drivers', 'delete');
   const canConfigurePay = canPerformAction(role, 'employees', 'configure_pay') || canPerformAction(role, 'employees', 'update') || role === 'admin';
-  const canManageRoles = canPerformAction(role, 'employees', 'manage_roles') || role === 'admin';
+  // Only a company admin gives sign-in access (the database refuses anyone else).
+  const canManageRoles = role === 'admin';
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
@@ -172,8 +176,8 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
 
   // Export handler - memoized
   const handleExport = useCallback(() => {
-    const csv = [
-      ['Employee #', 'Name', 'Employee Type', 'Status', 'Type', 'Payment Type', 'Rate', 'Phone', 'Email'].join(','),
+    const csv = rowsToCsv([
+      ['Employee #', 'Name', 'Employee Type', 'Status', 'Type', 'Payment Type', 'Rate', 'Phone', 'Email'],
       ...filteredEmployees.map(employee => [
         employee.employeeNumber || employee.driverNumber || '',
         `${employee.firstName} ${employee.lastName}`,
@@ -184,8 +188,8 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
         (employee.employeeType === 'driver' || employee.employeeType === 'owner_operator') ? getPaymentDisplay(employee as Driver) : 'N/A',
         employee.phone,
         employee.email,
-      ].join(','))
-    ].join('\n');
+      ]),
+    ]);
 
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -216,6 +220,10 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
           </button>
         )}
       </div>
+
+      {role === 'admin' && user?.tenantId && (
+        <CompanyMembers key={user.tenantId} tenantId={user.tenantId} uid={user.uid} />
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -506,7 +514,7 @@ const Drivers: React.FC<DriversProps> = ({ mode = 'all' }) => {
                               alert(
                                 `Employee: ${employee.firstName} ${employee.lastName}\n` +
                                 `Type: ${getEmployeeTypeLabel(employee.employeeType)}\n` +
-                                `App Role: ${employee.appRole || '—'}\n` +
+                                `App Role: ${employee.appRole || '-'}\n` +
                                 `Status: ${employee.status}\n\n` +
                                 `Recent changes:\n${hist}`
                               );
@@ -638,13 +646,15 @@ const DriverModal: React.FC<DriverModalProps> = ({
   defaultEmployeeType = 'driver',
   lockEmployeeType = false,
   canConfigurePay = true,
-  canManageRoles = true,
+  canManageRoles = false,
   onClose,
   onSave,
 }) => {
   const { trucks } = useTMS();
+  const { companyProfile } = useCompany();
   const [formData, setFormData] = useState<Partial<NewDriverInput>>({
     employeeNumber: driver?.employeeNumber || driver?.driverNumber || '',
+    updatedAt: driver?.updatedAt,
     driverNumber: driver?.driverNumber || driver?.employeeNumber || '',
     firstName: driver?.firstName || '',
     lastName: driver?.lastName || '',
@@ -659,7 +669,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
     dispatcherCommissionRate: driver?.dispatcherCommissionRate || 0,
     commissionBase: driver?.commissionBase || 'gross',
     dob: driver?.dob || '',
-    ssn: driver?.ssn || '',
+    ssn: driver?.ssnLast4 ? maskSsn(driver.ssnLast4) : (driver?.ssn ? maskSsn(driver.ssn) : ''),
     address: driver?.address || '',
     city: driver?.city || '',
     state: driver?.state || '',
@@ -682,12 +692,17 @@ const DriverModal: React.FC<DriverModalProps> = ({
         detention: driver?.payment?.detention || 0,
         layover: driver?.payment?.layover || 0,
         fuelSurcharge: driver?.payment?.fuelSurcharge || false,
+        weeklyInsurance: driver?.payment?.weeklyInsurance || 0,
+        tonuToDriver: driver ? driver.payment?.tonuToDriver !== false : companyProfile.tonuToDriverDefault !== false,
+        ownerDriver: driver?.payment?.ownerDriver || false,
+        deductDispatchFee: driver?.payment?.deductDispatchFee || false,
       };
     })(),
     payPercentage: hydrateDriverPaymentForm(driver || null).payPercentage,
     payType: hydrateDriverPaymentForm(driver || null).type,
     payRate: hydrateDriverPaymentForm(driver || null).payRate,
     rateOrSplit: hydrateDriverPaymentForm(driver || null).rateOrSplit,
+    taxType: driver?.taxType || (defaultTaxTypeForNewDriver(driver?.type) as 'w2' | '1099' | undefined),
     deductionPreferences: {
       fuel: driver?.deductionPreferences?.fuel || false,
       insurance: driver?.deductionPreferences?.insurance || false,
@@ -776,17 +791,27 @@ const DriverModal: React.FC<DriverModalProps> = ({
     e.preventDefault();
 
     formData.employeeType = employeeType;
-    formData.appRole = appRole;
+    // Only an admin sets the App Role; others keep the saved one.
+    if (canManageRoles) formData.appRole = appRole;
+    if (driverType === 'Company' && !formData.taxType && !formData.payment?.ownerDriver) {
+      alert('Set the tax type (W-2 or 1099) in the driver profile.');
+      return;
+    }
 
     if (isDriverOrOwnerOperator && canConfigurePay) {
       const percentageInput = paymentType === 'percentage'
         ? parseFloat((document.getElementById('percentageRate') as HTMLInputElement)?.value || '0')
         : undefined;
-      const normalized = buildNormalizedPaymentSave(
-        paymentType,
-        formData.payment || {},
-        percentageInput
-      );
+      let normalized;
+      try {
+        const payment = driverType === 'Company'
+          ? formData.payment || {}
+          : { ...formData.payment, ownerDriver: false, deductDispatchFee: false };
+        normalized = buildNormalizedPaymentSave(paymentType, payment, percentageInput);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Invalid pay percentage.');
+        return;
+      }
       if (normalized.payType === 'per_mile' && (!normalized.payRate || normalized.payRate <= 0)) {
         alert('Per-mile drivers require a rate greater than $0.00/mi (e.g. 0.65).');
         return;
@@ -795,7 +820,7 @@ const DriverModal: React.FC<DriverModalProps> = ({
         alert('Percentage drivers require a pay percentage greater than 0.');
         return;
       }
-      formData.payment = normalized.payment;
+      formData.payment = { ...normalized.payment, weeklyInsurance: formData.payment?.weeklyInsurance || 0 };
       formData.payType = normalized.payType;
       formData.payRate = normalized.payRate;
       formData.rateOrSplit = normalized.rateOrSplit;
@@ -820,7 +845,13 @@ const DriverModal: React.FC<DriverModalProps> = ({
       }
     }
 
-    onSave(formData as NewDriverInput);
+    if (formData.payment?.weeklyInsurance != null) {
+      const weekly = validateNonNegative(formData.payment.weeklyInsurance, 'Weekly insurance');
+      if (!weekly.ok) { alert(weekly.error); return; }
+    }
+    const safe = sanitizeDriverSsn(formData as any);
+    safe.ssnLast4 = ssnLast4((formData as any).ssn) || safe.ssnLast4;
+    onSave(safe as NewDriverInput);
   };
 
   const US_STATES = [
@@ -917,20 +948,21 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     value={appRole}
                     disabled={!canManageRoles}
                     onChange={(e) => {
-                      const role = e.target.value as AppRole;
-                      setAppRole(role);
-                      setFormData(prev => ({ ...prev, appRole: role }));
+                      const next = e.target.value as AppRole;
+                      setAppRole(next);
+                      setFormData(prev => ({ ...prev, appRole: next }));
                     }}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
                   >
-                    <option value="admin">Admin — full access</option>
-                    <option value="dispatcher">Dispatcher — loads/ops</option>
-                    <option value="accountant">Accountant — AR/pay</option>
-                    <option value="driver">Driver — limited</option>
-                    <option value="viewer">Viewer — read only</option>
+                    <option value="admin">Admin: full access</option>
+                    <option value="dispatcher">Dispatcher: loads and operations</option>
+                    <option value="accountant">Accountant: billing and pay</option>
+                    <option value="driver">Driver: limited</option>
+                    <option value="viewer">Viewer: read only</option>
                   </select>
                   <p className="text-xs text-slate-500 mt-1">
-                    Controls application permissions. Separate from employee type (one person = one employee record).
+                    Controls what this person can do after signing in with the email above (they must have
+                    created an account once). Only an admin of this company can change it.
                   </p>
                 </div>
                 {isDriverOrOwnerOperator && (
@@ -1060,6 +1092,23 @@ const DriverModal: React.FC<DriverModalProps> = ({
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
+                {/* W-2 / 1099 tax type for company drivers */}
+                {driverType === 'Company' && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Tax type</label>
+                    <select
+                      name="taxType"
+                      value={formData.taxType || ''}
+                      onChange={handleChange}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    >
+                      <option value="">Select tax type…</option>
+                      <option value="w2">W-2</option>
+                      <option value="1099">1099</option>
+                    </select>
+                  </div>
+                )}
+
                 {/* Tax ID Section - SSN or EIN for Owner Operators */}
                 <div className="col-span-1 md:col-span-2">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1254,66 +1303,72 @@ const DriverModal: React.FC<DriverModalProps> = ({
             <div className="border-t pt-6">
               <h4 className="text-lg font-semibold text-slate-900 mb-4">Payment Configuration</h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Payment Type</label>
-                  <select
-                    name="paymentType"
-                    value={paymentType}
-                    onChange={handleChange}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Type</option>
-                    <option value="per_mile">Per Mile</option>
-                    <option value="percentage">Percentage</option>
-                    <option value="flat_rate">Flat Rate</option>
-                  </select>
-                </div>
-                {paymentType === 'per_mile' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Rate Per Mile</label>
-                    <input
-                      type="number"
-                      name="payment.perMileRate"
-                      value={formData.payment?.perMileRate}
-                      onChange={handleChange}
-                      step="0.01"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                )}
-                {paymentType === 'percentage' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Percentage Rate *</label>
-                    <input
-                      type="number"
-                      id="percentageRate"
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      required
-                      defaultValue={formData.payPercentage ? (formData.payPercentage > 1 ? formData.payPercentage : formData.payPercentage * 100) : ''}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                      placeholder="Enter percentage (e.g., 65 for 65%)"
-                    />
-                    <p className="text-xs text-slate-500 mt-1">
-                      {driverType === 'OwnerOperator' 
-                        ? 'Enter percentage (typically 85-90% for Owner Operators)'
-                        : 'Enter this driver\'s specific percentage (varies by driver)'}
-                    </p>
-                  </div>
-                )}
-                {paymentType === 'flat_rate' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Flat Rate Per Load</label>
-                    <input
-                      type="number"
-                      name="payment.flatRate"
-                      value={formData.payment?.flatRate}
-                      onChange={handleChange}
-                      step="0.01"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
+                {driverType === 'Company' && formData.payment?.ownerDriver ? (
+                  <p className="col-span-full text-sm text-slate-700">Owner driver pay is 100% of linehaul.</p>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Payment Type</label>
+                      <select
+                        name="paymentType"
+                        value={paymentType}
+                        onChange={handleChange}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">Select Type</option>
+                        <option value="per_mile">Per Mile</option>
+                        <option value="percentage">Percentage</option>
+                        <option value="flat_rate">Flat Rate</option>
+                      </select>
+                    </div>
+                    {paymentType === 'per_mile' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Rate Per Mile</label>
+                        <input
+                          type="number"
+                          name="payment.perMileRate"
+                          value={formData.payment?.perMileRate}
+                          onChange={handleChange}
+                          step="0.01"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    )}
+                    {paymentType === 'percentage' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Percentage Rate *</label>
+                        <input
+                          type="number"
+                          id="percentageRate"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          required
+                          defaultValue={formData.payPercentage ? (formData.payPercentage > 1 ? formData.payPercentage : formData.payPercentage * 100) : ''}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                          placeholder="Enter percentage (e.g., 65 for 65%)"
+                        />
+                        <p className="text-xs text-slate-500 mt-1">
+                          {driverType === 'OwnerOperator'
+                            ? 'Enter percentage (typically 85-90% for Owner Operators)'
+                            : 'Enter this driver\'s specific percentage (varies by driver)'}
+                        </p>
+                      </div>
+                    )}
+                    {paymentType === 'flat_rate' && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Flat Rate Per Load</label>
+                        <input
+                          type="number"
+                          name="payment.flatRate"
+                          value={formData.payment?.flatRate}
+                          onChange={handleChange}
+                          step="0.01"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Detention Pay</label>
@@ -1347,6 +1402,43 @@ const DriverModal: React.FC<DriverModalProps> = ({
                   />
                   <label className="ml-2 block text-sm text-slate-900">Fuel Surcharge</label>
                 </div>
+                <div className="flex items-center pt-6">
+                  <input
+                    type="checkbox"
+                    id="payment-tonuToDriver"
+                    name="payment.tonuToDriver"
+                    checked={formData.payment?.tonuToDriver !== false}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                  />
+                  <label htmlFor="payment-tonuToDriver" className="ml-2 block text-sm text-slate-900">Driver gets TONU fee</label>
+                </div>
+                {driverType === 'Company' && (<>
+                <div className="flex items-center pt-6">
+                  <input
+                    type="checkbox"
+                    id="payment-ownerDriver"
+                    name="payment.ownerDriver"
+                    checked={!!formData.payment?.ownerDriver}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                  />
+                  <label htmlFor="payment-ownerDriver" className="ml-2 block text-sm text-slate-900">Owner driver (company owner who drives)</label>
+                </div>
+                {formData.payment?.ownerDriver && (
+                  <div className="flex items-center pt-6">
+                    <input
+                      type="checkbox"
+                      id="payment-deductDispatchFee"
+                      name="payment.deductDispatchFee"
+                      checked={!!formData.payment?.deductDispatchFee}
+                      onChange={handleChange}
+                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300 rounded"
+                    />
+                    <label htmlFor="payment-deductDispatchFee" className="ml-2 block text-sm text-slate-900">Take off the dispatch fee from my pay</label>
+                  </div>
+                )}
+                </>)}
               </div>
             </div>
             )}
@@ -1356,6 +1448,14 @@ const DriverModal: React.FC<DriverModalProps> = ({
               <div className="border-t pt-6">
                 <h4 className="text-lg font-semibold text-slate-900 mb-4">Deduction Preferences (Owner Operator Only)</h4>
                 <p className="text-sm text-slate-600 mb-4">Select which expenses should be deducted from settlement.</p>
+                <div className="mb-4 max-w-xs">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Weekly insurance ($)</label>
+                  <input
+                    type="number" min="0" step="0.01" name="payment.weeklyInsurance"
+                    value={formData.payment?.weeklyInsurance ?? ''} onChange={handleChange}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {([
                     { key: 'fuel', label: 'Fuel', description: 'Fuel card deductions' },

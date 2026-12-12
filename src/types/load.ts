@@ -50,6 +50,7 @@ export interface Load {
   
   // Driver Assignment
   driverId?: string;
+  userId?: string;
   driverName?: string;
   
   // Team Driver Support
@@ -76,6 +77,7 @@ export interface Load {
    * When empty, reports allocate miles from origin/dest (50/50).
    */
   stateMiles?: Array<{ state: string; miles: number }>;
+  importedAsDelivered?: boolean;
   
   // Dates
   pickupDate: string;
@@ -213,6 +215,7 @@ export interface Load {
   hasLumper?: boolean;
   lumperFee?: number;
   lumperAmount?: number;
+  lumperPaidBy?: 'driver' | 'company' | 'broker';
   
   // Accessorials - FSC
   hasFSC?: boolean;
@@ -239,6 +242,7 @@ export interface Load {
 
 export interface NewLoadInput extends Omit<Load, 'id' | 'loadNumber' | 'createdAt' | 'updatedAt' | 'statusHistory'> {
   loadNumber?: string;
+  importedAsDelivered?: boolean;
 }
 
 // ============================================================================

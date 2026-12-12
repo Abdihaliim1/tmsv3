@@ -6,6 +6,9 @@
  * netPay = grossPay - totalDeductions
  */
 
+import type { Settlement } from '../types';
+import { calculateSettlementTaxes, type SettlementTaxes, type TaxType } from './settlementRulesT2';
+
 export type SettlementMoneyInputs = {
   insurance?: number | string | null;
   fuel?: number | string | null;
@@ -17,6 +20,13 @@ export type SettlementMoneyInputs = {
   layover?: number | string | null;
   detention?: number | string | null;
   otherEarnings?: number | string | null;
+  taxType?: TaxType;
+  driverType?: string;
+  ownerDriver?: boolean;
+  ownerDispatchFee?: number | string | null;
+  carryForward?: number | string | null;
+  weeklyInsurance?: number | string | null;
+  insuranceEnabled?: boolean;
 };
 
 export type SettlementLoadPay = {
@@ -24,6 +34,7 @@ export type SettlementLoadPay = {
   detention?: number;
   layover?: number;
   tonu?: number;
+  lumperReimbursement?: number;
 };
 
 export type SettlementDeductionsStored = {
@@ -33,6 +44,8 @@ export type SettlementDeductionsStored = {
   cashAdvance: number;
   other: number;
   escrow: number;
+  ownerDispatchFee?: number;
+  carryForward?: number;
 };
 
 export type SettlementPayResult = {
@@ -47,6 +60,8 @@ export type SettlementPayResult = {
   grossPay: number;
   deductions: SettlementDeductionsStored;
   totalDeductions: number;
+  lumperReimbursement: number;
+  taxes: SettlementTaxes;
   netPay: number;
   earningsBreakdown: {
     basePay: number;
@@ -105,7 +120,7 @@ function requireMoney(
   errors: string[]
 ): number {
   const parsed = parseMoneyAmount(raw);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     errors.push(`${label}: ${parsed.error}`);
     return 0;
   }
@@ -128,26 +143,33 @@ export function computeSettlementPay(
   let loadDetention = 0;
   let loadLayover = 0;
   let loadTonu = 0;
+  let lumperReimbursement = 0;
 
   for (const lp of loadPays) {
     loadBasePay += Number(lp.basePay) || 0;
     loadDetention += Number(lp.detention) || 0;
     loadLayover += Number(lp.layover) || 0;
     loadTonu += Number(lp.tonu) || 0;
+    lumperReimbursement += Number(lp.lumperReimbursement) || 0;
   }
 
   loadBasePay = roundCents(loadBasePay);
   loadDetention = roundCents(loadDetention);
   loadLayover = roundCents(loadLayover);
   loadTonu = roundCents(loadTonu);
+  lumperReimbursement = roundCents(lumperReimbursement);
 
   const insurance = includeDriverDeductions
-    ? requireMoney('Insurance', inputs.insurance, errors)
+    ? (inputs.insuranceEnabled
+        ? requireMoney('Insurance', inputs.insurance ?? inputs.weeklyInsurance, errors)
+        : requireMoney('Insurance', inputs.insurance, errors))
     : 0;
   const fuel = includeDriverDeductions
     ? requireMoney('Fuel', inputs.fuel, errors)
     : 0;
   const dispatch = requireMoney('Dispatch', inputs.dispatch, errors);
+  const ownerDispatchFee = includeDriverDeductions ? requireMoney('Dispatch fee', inputs.ownerDispatchFee, errors) : 0;
+  const carryForward = includeDriverDeductions ? requireMoney('Carried balance', inputs.carryForward, errors) : 0;
   const advances = requireMoney('Advances', inputs.advances, errors);
   const other = requireMoney('Others', inputs.other, errors);
   const manualTonu = requireMoney('TONU', inputs.tonu, errors);
@@ -174,7 +196,10 @@ export function computeSettlementPay(
     cashAdvance: advances,
     other,
     escrow: 0,
+    ownerDispatchFee,
+    carryForward,
   };
+
 
   const totalDeductions = roundCents(
     deductions.insurance +
@@ -182,10 +207,12 @@ export function computeSettlementPay(
       deductions.dispatch +
       deductions.cashAdvance +
       deductions.other +
-      deductions.escrow
+      deductions.escrow +
+      ownerDispatchFee + carryForward
   );
 
-  const netPay = roundCents(grossPay - totalDeductions);
+  const taxes = calculateSettlementTaxes(grossPay, inputs.taxType, inputs.driverType, !!inputs.ownerDriver);
+  const netPay = roundCents(grossPay + lumperReimbursement - totalDeductions - taxes.total);
 
   return {
     loadBasePay,
@@ -199,6 +226,8 @@ export function computeSettlementPay(
     grossPay,
     deductions,
     totalDeductions,
+    lumperReimbursement,
+    taxes,
     netPay,
     earningsBreakdown: {
       basePay: loadBasePay,
@@ -214,7 +243,8 @@ export function computeSettlementPay(
  * Validate that money inputs are clean and that saved totals are self-consistent.
  */
 export function validateSettlementPay(
-  result: SettlementPayResult,
+  result: Pick<SettlementPayResult, 'grossPay' | 'totalDeductions' | 'taxes' | 'lumperReimbursement' | 'netPay'> &
+    Pick<Settlement, 'deductions'>,
   inputs: SettlementMoneyInputs,
   options?: { includeDriverDeductions?: boolean; allowNegativeNet?: boolean }
 ): SettlementPayValidation {
@@ -236,17 +266,11 @@ export function validateSettlementPay(
   for (const [label, raw, required] of fields) {
     if (!required) continue;
     const parsed = parseMoneyAmount(raw);
-    if (!parsed.ok) errors.push(`${label}: ${parsed.error}`);
+    if (parsed.ok === false) errors.push(`${label}: ${parsed.error}`);
   }
 
-  const breakdownSum = roundCents(
-    result.deductions.insurance +
-      result.deductions.fuel +
-      result.deductions.dispatch +
-      result.deductions.cashAdvance +
-      result.deductions.other +
-      result.deductions.escrow
-  );
+  // The final settlement also includes incoming carry and any recovered repairs.
+  const breakdownSum = sumStoredDeductions(result.deductions);
 
   if (breakdownSum !== result.totalDeductions) {
     errors.push(
@@ -254,16 +278,19 @@ export function validateSettlementPay(
     );
   }
 
-  const expectedNet = roundCents(result.grossPay - result.totalDeductions);
+  // Same formula as computeSettlementPay: lumper paid back is added, taxes are taken out.
+  const taxTotal = result.taxes?.total || 0;
+  const lumper = result.lumperReimbursement || 0;
+  const expectedNet = roundCents(result.grossPay + lumper - result.totalDeductions - taxTotal);
   if (expectedNet !== result.netPay) {
     errors.push(
-      `grossPay - deductions ($${expectedNet.toFixed(2)}) does not equal netPay ($${result.netPay.toFixed(2)})`
+      `grossPay + lumper - deductions - taxes ($${expectedNet.toFixed(2)}) does not equal netPay ($${result.netPay.toFixed(2)})`
     );
   }
 
   if (!options?.allowNegativeNet && result.netPay < 0) {
     errors.push(
-      `Deductions ($${result.totalDeductions.toFixed(2)}) exceed gross pay ($${result.grossPay.toFixed(2)}) by $${(result.totalDeductions - result.grossPay).toFixed(2)}. Reduce deductions before saving.`
+      `Taxes and deductions exceed pay by $${(-result.netPay).toFixed(2)}. Reduce deductions before saving.`
     );
   }
 
@@ -298,6 +325,8 @@ export function sumStoredDeductions(
     'escrow',
     'occupationalAccident',
     'other',
+    'ownerDispatchFee',
+    'carryForward',
   ] as const;
   let sum = 0;
   for (const key of keys) {

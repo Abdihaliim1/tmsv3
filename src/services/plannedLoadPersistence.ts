@@ -6,7 +6,7 @@
 
 import type { NewPlannedLoadInput, PlannedLoad } from '../types';
 import { assertDeliveryOnOrAfterPickup } from '../utils/dateOnly';
-import { generateShortId } from '../utils/idGenerator';
+import { generateRecordId } from '../utils/idGenerator';
 
 export type PlannedLoadSaveFn = (tenantId: string, plannedLoad: PlannedLoad) => Promise<void>;
 export type PlannedLoadUpdateFn = (
@@ -35,7 +35,7 @@ export function buildNewPlannedLoad(
   if (dateOrderError) throw new Error(dateOrderError);
 
   const now = opts.now || new Date().toISOString();
-  const id = opts.id || generateShortId();
+  const id = opts.id || generateRecordId();
   const systemLoadNumber = input.systemLoadNumber || generatePlannedLoadNumber();
 
   // Drop optional undefined customer fields so nested writes never hit Firestore.
@@ -53,7 +53,7 @@ export function buildNewPlannedLoad(
           contactName: input.customer.contactName,
           rateConAttached: input.customer.rateConAttached,
         }).filter(([, v]) => v !== undefined)
-      ) as PlannedLoad['customer']
+      ) as unknown as PlannedLoad['customer']
     : undefined;
 
   return {

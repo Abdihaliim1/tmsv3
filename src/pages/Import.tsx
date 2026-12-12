@@ -1,5 +1,11 @@
+import { importedExpenseExtras, MAX_CSV_BYTES, expenseImportKey, DuplicateExpenseImport } from '../services/importCsv';
+import { stripCsvGuard } from '../services/dataSafety';
+import { isDuplicateLoadNumber, duplicateSkipResult } from '../services/importDuplicates';
+import { defaultExpenseDate } from '../utils/dateOnly';
+import { LOAD_IMPORT_MONEY_FIELDS, importedLoadFields, importedLoadBroker, csvRowsToObjects, normalizeImportedLoadStatus, parseImportedMiles, skippedRowsCsvFromErrors, shouldAutoHideImportResult, IMPORT_ERRORS_SHOWN, clearedImportState, mapImportColumns, validateNonNegativeImportNumber, validateImportRowNumbers } from '../services/importCsv';
+import { runImportFilesWithHistory, runImportRows, importHistoryStatus } from '../services/importRunner';
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, Download, X, CheckCircle, FileText, Database, Cloud, BarChart3 } from 'lucide-react';
+import { Upload, Download, X, CheckCircle, FileText, BarChart3 } from 'lucide-react';
 import { useTMS } from '../context/TMSContext';
 import { LoadStatus, NewLoadInput, NewEmployeeInput, NewExpenseInput, NewTruckInput, NewBrokerInput } from '../types';
 import { generateLoadNumber } from '../utils/idGenerator';
@@ -23,6 +29,7 @@ const Import: React.FC = () => {
   const {
     loads,
     employees,
+    expenses = [],
     trucks,
     trailers,
     brokers,
@@ -52,25 +59,16 @@ const Import: React.FC = () => {
     errorList: [] as string[]
   });
   const [importHistory, setImportHistory] = useState<ImportHistory[]>([]);
-  const [datStatus, setDatStatus] = useState<'Not Configured' | 'Connected'>('Not Configured');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadImportHistory();
-    checkDATStatus();
   }, []);
 
   const loadImportHistory = () => {
     const history = localStorage.getItem('importHistory');
     if (history) {
       setImportHistory(JSON.parse(history));
-    }
-  };
-
-  const checkDATStatus = () => {
-    const apiKey = localStorage.getItem('datApiKey');
-    if (apiKey) {
-      setDatStatus('Connected');
     }
   };
 
@@ -97,12 +95,9 @@ const Import: React.FC = () => {
   };
 
   const handleFiles = (files: File[]) => {
-    const validFiles = files.filter(f => 
-      f.name.endsWith('.csv') || 
-      f.name.endsWith('.xlsx') || 
-      f.name.endsWith('.xls')
-    );
-    setSelectedFiles(prev => [...prev, ...validFiles]);
+    const validFiles = files.filter(f => f.name.toLowerCase().endsWith('.csv') && f.size <= MAX_CSV_BYTES);
+    if (validFiles.length < files.length) alert('Only CSV files up to 50 MB can be imported. Other files were skipped.');
+    if (validFiles.length) setSelectedFiles(prev => [...prev, ...validFiles]);
   };
 
   const parseFile = async (file: File): Promise<any[]> => {
@@ -113,24 +108,14 @@ const Import: React.FC = () => {
         try {
           const text = e.target?.result as string;
           
-          if (file.name.endsWith('.csv')) {
-            // Simple CSV parser
-            const lines = text.split('\n').filter(line => line.trim());
-            if (lines.length === 0) {
+          if (file.name.toLowerCase().endsWith('.csv')) {
+            const data = csvRowsToObjects(text).map(row =>
+              Object.fromEntries(Object.entries(row).map(([k, v]) => [k, stripCsvGuard(v)]))
+            );
+            if (data.length === 0 && !text.trim()) {
               reject(new Error('Empty file'));
               return;
             }
-            
-            const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-            const data = lines.slice(1).map(line => {
-              const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-              const obj: any = {};
-              headers.forEach((header, index) => {
-                obj[header] = values[index] || '';
-              });
-              return obj;
-            });
-            
             resolve(data);
           } else {
             // For Excel files, we'll need a library - for now, show error
@@ -143,7 +128,7 @@ const Import: React.FC = () => {
       
       reader.onerror = reject;
       
-      if (file.name.endsWith('.csv')) {
+      if (file.name.toLowerCase().endsWith('.csv')) {
         reader.readAsText(file);
       } else {
         reader.readAsBinaryString(file);
@@ -155,11 +140,13 @@ const Import: React.FC = () => {
     const fields: { [key: string]: { [key: string]: string[] } } = {
       loads: {
         loadNumber: ['loadnumber', 'load', 'pro', 'pronumber', 'customloadnumber'],
+        status: ['status', 'loadstatus'],
         originCity: ['origincity', 'origin', 'pickupcity', 'fromcity'],
         originState: ['originstate', 'pickupstate', 'fromstate'],
         destCity: ['destcity', 'destinationcity', 'deliverycity', 'tocity'],
         destState: ['deststate', 'destinationstate', 'deliverystate', 'tostate'],
         rate: ['rate', 'price', 'amount', 'revenue'],
+        ...LOAD_IMPORT_MONEY_FIELDS,
         miles: ['miles', 'mileage', 'distance'],
         customerName: ['customer', 'customername', 'broker', 'brokername'],
         pickupDate: ['pickupdate', 'pickup', 'shipdate'],
@@ -184,7 +171,14 @@ const Import: React.FC = () => {
         type: ['type', 'category', 'expensetype'],
         amount: ['amount', 'cost', 'price'],
         date: ['date', 'expensedate', 'transactiondate'],
-        description: ['description', 'desc', 'notes', 'memo']
+        description: ['description', 'desc', 'notes', 'memo'],
+        state: ['state', 'fuelstate'],
+        gallons: ['gallons', 'gal', 'fuelgallons'],
+        truck: ['truck', 'trucknumber', 'unit', 'unitnumber'],
+        status: ['status', 'approval'],
+        paidBy: ['paidby', 'payer'],
+        transactionId: ['transactionid', 'expenseid'],
+        vendor: ['vendor', 'shop', 'merchant']
       },
       customers: {
         name: ['name', 'customername', 'companyname', 'brokername'],
@@ -206,21 +200,8 @@ const Import: React.FC = () => {
   };
 
   const autoDetectMapping = (firstRow: any, type: string): FieldMapping => {
-    const mapping: FieldMapping = {};
-    const fileColumns = Object.keys(firstRow);
-    const systemFields = getSystemFields(type);
-
-    fileColumns.forEach(col => {
-      const normalizedCol = col.toLowerCase().trim().replace(/[^a-z0-9]/g, '');
-      for (const [sysField, aliases] of Object.entries(systemFields)) {
-        if (Array.isArray(aliases) && aliases.some(alias => normalizedCol.includes(alias) || alias.includes(normalizedCol))) {
-          mapping[col] = sysField;
-          break;
-        }
-      }
-    });
-
-    return mapping;
+    const systemFields = getSystemFields(type) as Record<string, string[]>;
+    return mapImportColumns(Object.keys(firstRow || {}), systemFields) as FieldMapping;
   };
 
   const startFileImport = async () => {
@@ -229,34 +210,32 @@ const Import: React.FC = () => {
       return;
     }
 
-    try {
-      const file = selectedFiles[0];
-      const data = await parseFile(file);
-      
-      if (!data || data.length === 0) {
-        alert('No data found in file');
-        return;
+    let data: any[] | null = null;
+    let firstError = '';
+    for (const file of selectedFiles) {
+      try {
+        const parsed = await parseFile(file);
+        if (parsed && parsed.length > 0) { data = parsed; break; }
+      } catch (error) {
+        firstError = error instanceof Error ? error.message : 'Unknown error';
       }
-
-      const mapping = autoDetectMapping(data[0], dataType);
-      setFieldMapping(mapping);
-      setParsedData(data);
-
-      if (validateData) {
-        setShowFieldMapping(true);
-      } else {
-        setShowPreview(true);
-      }
-    } catch (error: any) {
-      alert('Error parsing file: ' + error.message);
     }
+    if (!data) {
+      alert(firstError ? `No importable rows. ${firstError}` : 'No data found in file');
+      return;
+    }
+    const mapping = autoDetectMapping(data[0], dataType);
+    setFieldMapping(mapping);
+    setParsedData(data);
+    if (validateData) setShowFieldMapping(true);
+    else setShowPreview(true);
   };
 
   const transformData = (data: any[]): any[] => {
     return data.map(row => {
       const transformed: any = {};
       Object.entries(fieldMapping).forEach(([fileCol, sysField]) => {
-        transformed[sysField] = row[fileCol];
+        transformed[sysField] = typeof row[fileCol] === 'string' ? stripCsvGuard(row[fileCol]) : row[fileCol];
       });
       return transformed;
     });
@@ -336,13 +315,13 @@ const Import: React.FC = () => {
       : { trailerId: undefined, trailerNumber: String(row.trailerNumber).trim() };
   };
 
-  const importRow = async (type: string, row: any, skipDup: boolean): Promise<string> => {
+  const importRow = async (type: string, row: any, skipDup: boolean, seen: Set<string>, occurrences: Map<string, number>): Promise<string> => {
     try {
       if (type === 'loads') {
         const loadNumber = String(row.loadNumber || '').trim() || generateLoadNumber();
 
-        if (skipDup && loads.find(l => l.loadNumber === loadNumber)) {
-          return 'warning';
+        if (skipDup && isDuplicateLoadNumber(loads, loadNumber)) {
+          return `warning:Duplicate load number ${loadNumber} (skipped)`;
         }
 
         const pickupDate = normalizeImportDate(row.pickupDate);
@@ -351,6 +330,10 @@ const Import: React.FC = () => {
           return `Load ${loadNumber}: delivery date is before pickup date`;
         }
 
+        const numberError = validateImportRowNumbers('loads', row);
+        if (numberError) return `Load ${loadNumber}: ${numberError}`;
+        const milesCheck = parseImportedMiles(row.miles);
+        if (!milesCheck.ok) return `Load ${loadNumber}: ${milesCheck.error}`;
         const driver = resolveDriver(row);
         const dispatcher = resolveDispatcher(row);
         const truck = resolveTruck(row);
@@ -358,14 +341,16 @@ const Import: React.FC = () => {
 
         const newLoad: NewLoadInput = {
           loadNumber,
-          status: LoadStatus.Available,
+          status: normalizeImportedLoadStatus(row.status),
+          importedAsDelivered: normalizeImportedLoadStatus(row.status) === 'delivered',
           customerName: row.customerName || 'Imported Customer',
           originCity: row.originCity || '',
           originState: row.originState || '',
           destCity: row.destCity || '',
           destState: row.destState || '',
-          rate: parseFloat(row.rate || 0) || 0,
-          miles: parseFloat(row.miles || 0) || 0,
+          ...importedLoadFields(row),
+          ...importedLoadBroker(row.customerName, brokers || []),
+          miles: parseImportedMiles(row.miles).value,
           pickupDate: pickupDate || undefined,
           deliveryDate: deliveryDate || undefined,
           driverId: driver.driverId,
@@ -410,14 +395,22 @@ const Import: React.FC = () => {
         const newExpense: NewExpenseInput = {
           type: row.type,
           category: row.type,
-          amount: parseFloat(row.amount || 0),
-          date: normalizeImportDate(row.date) || new Date().toISOString().split('T')[0],
+          amount: (() => {
+            const numberError = validateImportRowNumbers('expenses', row);
+            if (numberError) throw new Error(numberError);
+            return Number(row.amount);
+          })(),
+          date: normalizeImportDate(row.date) || defaultExpenseDate(),
           description: row.description || '',
-          paidBy: 'company',
-          status: 'pending'
+          ...importedExpenseExtras(row, trucks),
+          state: row.state ? String(row.state).toUpperCase() : undefined,
+          gallons: row.gallons ? Number(row.gallons) : undefined,
         };
 
-        await Promise.resolve(addExpense(newExpense));
+        const key = expenseImportKey(row, occurrences);
+        if (seen.has(key)) return 'warning:Expense already imported (skipped)';
+        await addExpense({ ...newExpense, importKey: key });
+        seen.add(key);
         return 'success';
       } else if (type === 'customers') {
         if (!row.name) {
@@ -468,7 +461,13 @@ const Import: React.FC = () => {
       }
       return 'success';
     } catch (err: any) {
-      return err.message || 'Unknown error';
+      if (err instanceof DuplicateExpenseImport) return 'warning:' + err.message;
+      const message = err?.message || 'Unknown error';
+      if (type === 'loads') {
+        const dup = duplicateSkipResult(message, String(row.loadNumber || '').trim(), skipDup);
+        if (dup) return dup;
+      }
+      return message;
     }
   };
 
@@ -489,68 +488,57 @@ const Import: React.FC = () => {
     let total = 0, success = 0, warnings = 0, errors = 0;
     const errorList: string[] = [];
 
-    for (const file of selectedFiles) {
-      try {
+    const seen = new Set(expenses.map(expense => expense.importKey).filter((key): key is string => !!key));
+    let counted: Awaited<ReturnType<typeof runImportFilesWithHistory>> | undefined;
+    try {
+    counted = await runImportFilesWithHistory({
+      files: selectedFiles,
+      type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
+      source: selectedFiles.map(f => f.name).join(', '),
+      getName: (file) => file.name,
+      importFile: async (file) => {
         const data = await parseFile(file);
         const transformed = transformData(data);
         total += transformed.length;
-
-        for (let i = 0; i < transformed.length; i++) {
-          const row = transformed[i];
-          const result = await importRow(dataType, row, skipDuplicates);
-          
-          if (result === 'success') success++;
-          else if (result === 'warning') warnings++;
-          else {
-            errors++;
-            errorList.push(`Row ${i + 1}: ${result}`);
-          }
-
-          const progress = ((success + warnings + errors) / total) * 100;
-          setImportProgress({
-            visible: true,
-            status: 'Processing...',
-            percentage: Math.round(progress),
-            total,
-            success,
-            warnings,
-            errors,
-            errorList: errorList.slice(-10)
-          });
-        }
-      } catch (error: any) {
-        errors++;
-        errorList.push(`File ${file.name}: ${error.message}`);
-      }
+        const occurrences = new Map<string, number>();
+        const rows = await runImportRows({
+          rows: transformed, startRow: 2,
+          importRow: (row) => importRow(dataType, row, skipDuplicates, seen, occurrences),
+          onProgress: (done, ok, warn, errCount, errList) => {
+            const progress = ((success + warnings + errors + done) / Math.max(total, 1)) * 100;
+            setImportProgress({ visible:true, status:'Processing...', percentage:Math.round(progress), total,
+              success: success + ok, warnings: warnings + warn, errors: errors + errCount, errorList: errList.slice(-10) });
+          },
+        });
+        return { ...rows, total: transformed.length };
+      },
+      onHistory: (entry) => {
+        setImportHistory(prev => {
+          const updated = [entry as ImportHistory, ...prev].slice(0, 20);
+          localStorage.setItem('importHistory', JSON.stringify(updated));
+          return updated;
+        });
+      },
+    });
+    success += counted.success; warnings += counted.warnings; errors += counted.errors;
+    errorList.push(...counted.errorList);
+    } finally {
+      setImportProgress(prev => ({
+        ...prev,
+        status: errors > 0 ? 'Finished with errors' : 'Complete!',
+        success, warnings, errors, errorList: [...errorList]
+      }));
     }
 
-    const historyEntry: ImportHistory = {
-      id: Date.now().toString(),
-      dateTime: new Date().toISOString(),
-      type: dataType.charAt(0).toUpperCase() + dataType.slice(1),
-      source: selectedFiles.map(f => f.name).join(', '),
-      total,
-      success,
-      warnings,
-      errors
-    };
-
-    const updatedHistory = [historyEntry, ...importHistory].slice(0, 20);
-    setImportHistory(updatedHistory);
-    localStorage.setItem('importHistory', JSON.stringify(updatedHistory));
-
-    setImportProgress(prev => ({
-      ...prev,
-      status: 'Complete!',
-      errorList: errorList.slice(-10)
-    }));
-
-    setTimeout(() => {
-      setImportProgress(prev => ({ ...prev, visible: false }));
-      setSelectedFiles([]);
-      setParsedData([]);
-      setFieldMapping({});
-    }, 5000);
+    // Keep the result (and its skipped-rows CSV) on screen when rows were skipped.
+    if (shouldAutoHideImportResult(errors + warnings)) {
+      setTimeout(() => {
+        setImportProgress(prev => ({ ...prev, visible: false }));
+        setSelectedFiles([]);
+        setParsedData([]);
+        setFieldMapping({});
+      }, 5000);
+    }
   };
 
   const downloadTemplate = () => {
@@ -575,7 +563,7 @@ const Import: React.FC = () => {
 
   const stats = importHistory.reduce((acc, entry) => {
     acc.total += 1;
-    if (entry.errors === 0) acc.success += 1;
+    if (importHistoryStatus(entry) === 'Success') acc.success += 1;
     else acc.failed += 1;
     return acc;
   }, { total: 0, success: 0, failed: 0 });
@@ -587,7 +575,7 @@ const Import: React.FC = () => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Data Import</h1>
-            <p className="text-slate-600 mt-2">Import data from files or external sources</p>
+            <p className="text-slate-600 mt-2">Import loads, drivers, customers, expenses and fleet records from CSV files.</p>
           </div>
           <button
             onClick={downloadTemplate}
@@ -600,7 +588,7 @@ const Import: React.FC = () => {
       </div>
 
       {/* Import Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* File Import */}
         <div className="bg-white rounded-lg p-6 shadow-sm border border-slate-200">
           <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -654,7 +642,7 @@ const Import: React.FC = () => {
               <label className="block text-sm font-medium text-slate-700 mb-1">Data Type</label>
               <select
                 value={dataType}
-                onChange={(e) => setDataType(e.target.value as any)}
+                onChange={(e) => { setDataType(e.target.value as any); const blank = clearedImportState(); setSelectedFiles(blank.selectedFiles); setParsedData(blank.parsedData); setFieldMapping(blank.fieldMapping); setShowFieldMapping(false); setShowPreview(false); }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
                 <option value="loads">Loads</option>
@@ -667,7 +655,8 @@ const Import: React.FC = () => {
             <label className="flex items-center">
               <input
                 type="checkbox"
-                checked={skipDuplicates}
+                checked={dataType === 'expenses' || skipDuplicates}
+                disabled={dataType === 'expenses'}
                 onChange={(e) => setSkipDuplicates(e.target.checked)}
                 className="mr-2"
               />
@@ -690,41 +679,6 @@ const Import: React.FC = () => {
               Start Import
             </button>
           </div>
-        </div>
-
-        {/* DAT Integration */}
-        <div className="bg-white rounded-lg p-6 shadow-sm border border-slate-200">
-          <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Database size={20} />
-            DAT Load Board
-          </h3>
-          <div className="flex justify-between items-center mb-3">
-            <span className="font-medium text-slate-700">Status</span>
-            <span className={`px-2 py-1 text-xs font-semibold rounded-full ${
-              datStatus === 'Connected' 
-                ? 'bg-green-100 text-green-800' 
-                : 'bg-slate-100 text-slate-800'
-            }`}>
-              {datStatus}
-            </span>
-          </div>
-          <button
-            onClick={() => {
-              const key = prompt('Enter DAT API Key:');
-              if (key) {
-                localStorage.setItem('datApiKey', key);
-                setDatStatus('Connected');
-                alert('DAT API Key saved');
-              }
-            }}
-            className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 mb-2 flex items-center justify-center gap-2"
-          >
-            <Cloud size={18} />
-            Configure API Key
-          </button>
-          <p className="text-xs text-slate-500 text-center mt-2">
-            DAT integration coming soon
-          </p>
         </div>
 
         {/* Import Stats */}
@@ -864,6 +818,16 @@ const Import: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {validateData && (() => {
+              const rows = transformData(parsedData.slice(0, 10));
+              const errors = rows.map((row, i) => ({ row: i + 2, error: validateImportRowNumbers(dataType, row) })).filter(e => e.error);
+              if (!errors.length) return null;
+              return (
+                <div className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {errors.map(e => <div key={e.row}>Row {e.row}: {e.error}</div>)}
+                </div>
+              );
+            })()}
             <div className="flex justify-end space-x-3 mt-6">
               <button
                 onClick={() => setShowPreview(false)}
@@ -928,12 +892,18 @@ const Import: React.FC = () => {
             </div>
             {importProgress.errorList.length > 0 && (
               <div className="mt-4 max-h-40 overflow-y-auto">
-                <h4 className="font-semibold text-red-600 mb-2">Errors:</h4>
+                <h4 className="font-semibold text-red-600 mb-2">Skipped or failed rows{importProgress.errorList.length > IMPORT_ERRORS_SHOWN ? ` (last ${IMPORT_ERRORS_SHOWN} of ${importProgress.errorList.length}; the CSV has all)` : ''}:</h4>
                 <ul className="text-sm text-red-600 space-y-1">
-                  {importProgress.errorList.map((error, index) => (
+                  {importProgress.errorList.slice(-IMPORT_ERRORS_SHOWN).map((error, index) => (
                     <li key={index}>{error}</li>
                   ))}
                 </ul>
+                <button type="button" onClick={() => {
+                  const csv = skippedRowsCsvFromErrors(importProgress.errorList);
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+                  a.download = 'skipped-rows.csv'; a.click();
+                }} className="mt-2 px-3 py-1 bg-red-600 text-white rounded text-sm">Download skipped rows CSV</button>
               </div>
             )}
           </div>
@@ -974,11 +944,13 @@ const Import: React.FC = () => {
                     <td className="px-6 py-4 text-sm">{entry.total}</td>
                     <td className="px-6 py-4 text-sm">
                       <span className={`px-2 py-1 text-xs rounded-full ${
-                        entry.errors > 0 
-                          ? 'bg-red-100 text-red-800' 
-                          : 'bg-green-100 text-green-800'
+                        importHistoryStatus(entry) === 'Success'
+                          ? 'bg-green-100 text-green-800'
+                          : importHistoryStatus(entry) === 'Partial'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-800'
                       }`}>
-                        {entry.errors > 0 ? 'Failed' : 'Success'}
+                        {importHistoryStatus(entry)}
                       </span>
                     </td>
                   </tr>
